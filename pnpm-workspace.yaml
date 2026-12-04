@@ -59,6 +59,7 @@ allowBuilds:
   # Its install script only rebuilds when no @koromix/koffi-<platform> prebuilt is installed.
   koffi: false
   msw: false
+  protobufjs: false
   node-pty: true
   ssh2: false
   '@orca/windows-notifications': false

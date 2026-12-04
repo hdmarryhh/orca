@@ -6,7 +6,10 @@ import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../shared/orch
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnLifecycleState } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { structuredAgentSessionMessageSendMutation } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
@@ -282,6 +285,37 @@ it('two same-text sends behind a live turn each end with their own turn', async 
     outcome: 'failure'
   })
   expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', outcome: 'success' })
+})
+
+it('returns only the requested turn’s reply after another turn has answered', async () => {
+  const { send, dispatch, rig: current } = await start()
+  for (const [id, turnId, answer] of [
+    [REQUEST_A, 'turn-a', 'Answer A'],
+    [REQUEST_B, 'turn-b', 'Answer B']
+  ] as const) {
+    const sent = receiptOf(await send(id, 'same question'))
+    await current.settleAccepted(sent.chat.operationId, turnId)
+    await writeTurn(current, sent.chat.operationId, turnId, 'running')
+    const root = { provider: 'codex' as const, threadId: HOST_TEST_THREAD, turnId, ordinal: 0 }
+    current.providerEvents().appendLifecycleBatch!(
+      `${turnId}-answer`,
+      [
+        {
+          kind: 'item',
+          identity: { ...root, ordinal: 1 },
+          turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(root) },
+          body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: answer }] }
+        }
+      ],
+      { lifecycle: true }
+    )
+    await writeTurn(current, sent.chat.operationId, turnId, 'completed', 'success')
+  }
+  expect(
+    resultOf<AgentWaitResult>(
+      await dispatch('agent.wait', { requestId: REQUEST_A, includeReply: true })
+    )
+  ).toMatchObject({ status: 'done', turn: 'own', reply: 'Answer A' })
 })
 
 it('an edited card never completes as the message that was sent', async () => {

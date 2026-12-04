@@ -1,0 +1,82 @@
+---
+title: Run an Orca chat from Feishu
+description: Connect a Feishu or Lark bot to a dedicated Orca chat and return replies to the originating conversation.
+---
+
+A local listener receives a message, checks the sender and conversation, submits a turn to a dedicated Orca chat, and replies to the original message. Group replies stay in the thread. The connector can use a local Orca runtime or a saved remote environment.
+
+## Connect a chat
+
+1. Create a Feishu or Lark custom app, enable its bot, configure a long connection and subscribe to `im.message.receive_v1`. Enable receiving direct messages and group mentions where needed, and sending messages as the bot. Publish the app version and have a tenant administrator approve the requested scopes. Add the bot to each intended group.
+2. Install the [official Lark CLI](https://github.com/larksuite/cli) on the listener host. Use its configuration wizard to create a named profile for the app. Run `lark-cli --profile my-bot api GET /open-apis/bot/v3/info/ --as bot` to obtain the bot's open ID. Use conversation and sender IDs from this same app. Keep the app secret in the CLI's credential store.
+3. Create a fresh native Orca chat in the intended workspace. Obtain its ID with `orca agent list`. Each route needs a dedicated session. People and bots admitted to a route can trigger work with the permissions of that session. Choose operators who are authorized for its workspace and tools. For a shared audience, use a dedicated runtime account with appropriate filesystem and credential access.
+4. Save the following JSON on the listener host, replacing the example IDs. A group route accepts mentions and replies to previously accepted messages or bot replies. A direct conversation accepts messages from its configured operators. An optional `thread` pins a route to one thread or root message.
+
+```json
+{
+  "profile": "my-bot",
+  "botOpenId": "ou_example_bot",
+  "routes": [
+    {
+      "kind": "group",
+      "chat": "oc_example_room",
+      "operators": ["ou_example_operator"],
+      "session": "orca_session_id:example",
+      "actions": {
+        "notes": { "operation": "doc.read", "bind": { "doc": "example_document" } }
+      }
+    }
+  ]
+}
+```
+
+```sh
+orca feishu check --config feishu.json
+orca feishu listen --config feishu.json
+```
+
+`check` verifies the CLI profile's bot ID and resolves each native chat. Keep `listen` running for delivery, meeting polling and reminders. For a remote runtime, pass the same `--environment <saved-host>` to both commands. A listener uses the app profile on its own machine. Mobile and desktop Feishu clients use the same bot conversation.
+
+## Conversation and project work
+
+| Route option                              | Effect and prerequisites                                                                                                                                                                                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `history: true`                           | Add up to 12 recent messages to the prompt. A pinned thread only reads thread history. Grant message-read permission for the intended audience.                                                                                                              |
+| `extractMedia: true`                      | Retrieve an attachment as the bot. Read plain text locally. Image OCR uses Tesseract, PDF uses pdftotext, DOCX uses pandoc and XLSX uses Gnumeric ssconvert for the first worksheet. Install the extractors you need on the listener host.                   |
+| `recoverHistory: true`                    | On a group-wide route, page through messages since the first listener checkpoint and apply the same admission rules. Full group recovery requires approval to read group messages.                                                                           |
+| `alertSenders: ["ou_example_alert_bot"]`  | Admit interactive cards from these senders and submit them for triage. Use `muteAlertsContaining` for literal case-sensitive exclusions. `/alert list`, `/alert search <text>` and `/alert ack <message-id>` operate on the local alert inbox for the route. |
+| `tracking: {"timezone":"Asia/Singapore"}` | Admit messages from listed operators even without a mention. Ask the agent to identify action items and status changes, and accept changes supported by an exact quote. Follow-ups return to the originating message during the configured working calendar. |
+| `meetingName: "Orca"`                     | Enable meeting commands and allow operators to address the assistant by this name in a meeting. Grant meeting bot join, event-read, leave and message-send access.                                                                                           |
+
+For an unthreaded group, set `continuationSession` to a second dedicated, tool-free Orca chat to recognize unmentioned follow-ups from approved operators. It compares a message with up to eight recent answered prompts from that route in the previous day. The main chat receives it only after an affirmative classification.
+
+Use `/task list` to see open tasks. `/task at 2030-06-03T09:00:00Z Prepare the report` creates a task. Use `/task done <id>` or `/task defer <id> <timestamp>` to update it. `/remind at 2030-06-03T09:00:00Z every=1440 Review the report` schedules a recurring reminder. Use `/remind list` and `/remind cancel <id>` to manage reminders.
+
+To let operators in multiple rooms work on the same issue, give those routes the same explicit `tracking.casebook` name. This shares open task titles and IDs between their agents and permits evidence-backed updates across those audiences. The original route owns reminders and registration. Leave the setting absent to keep rooms independent.
+
+Tracking defaults to Monday–Friday, 09:00–18:00 in the specified time zone and a 24-hour follow-up interval. Set `weekdays` (Monday is 1), `startHour`, `endHour`, `daysOff`, `extraWorkdays` and `followUpHours` as needed. To register new tasks in a Feishu Base, add `register` under `tracking` with `base`, `table`, `titleField` and `sourceField`. Grant the bot record-create permission on that table and use writable text fields for the task title and source message ID.
+
+## Join a meeting
+
+An operator can send `/meeting join <9-digit meeting number>`, `/meeting status`, or `/meeting leave <meeting ID>` to a configured route. The bot polls meeting events. Timely requests from configured speakers can receive a reply in meeting chat. At closeout it asks the Orca chat to produce minutes from up to 500 recent statements and returns them to the originating conversation. Transcript availability depends on the meeting settings and the app's permissions.
+
+To accept native meeting invitations, set top-level `transport` to `"sdk"`, subscribe to `vc.bot.meeting_invited_v1`, and configure a `kind: "p2p"` route with `meetingName` and `inviter` equal to its sole operator. Supply `ORCA_FEISHU_APP_ID` and `ORCA_FEISHU_APP_SECRET` to the listener through your local secret manager. The SDK connection and CLI profile must identify the same bot. Use `brand: "lark"` for Lark. The inviter can send `/meeting publish <meeting ID>` in an authorized group with meeting assistance enabled before closeout to direct the minutes there.
+
+## Grant Feishu actions
+
+The owner assigns operation aliases in the route's `actions` map. `/actions` lists them. For the example above, send `/do notes {"keyword":"milestone"}`. Resource and audience flags in `bind` are fixed by the owner. Operator input uses a JSON object with string values. Use the corresponding official CLI command's help to check available app scopes and the meaning of its flags. A granted operation also needs Feishu resource-level access.
+
+| Area                      | Available operations                                                                                                                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Messaging and contacts    | `chat.list`, `chat.resolve`, `chat.members`, `chat.history`, `chat.search`, `chat.message`, `chat.thread`, `chat.send`, `chat.dm`, `chat.reply`, `chat.recall`, `chat.react`, `chat.unreact`, `contact.find` |
+| Documents and permissions | `wiki.node`, `doc.read`, `doc.create`, `doc.append`, `doc.replace`, `drive.members`, `drive.grant`, `drive.revoke`                                                                                           |
+| Sheets and Base           | `sheet.tabs`, `sheet.read`, `sheet.write`, `base.tables`, `base.fields`, `base.records`, `base.record`, `base.create`, `base.update`                                                                         |
+| Tasks and meetings        | `task.create`, `task.update`, `task.remind`, `meeting.detail`, `minutes.summary`                                                                                                                             |
+| People operations         | `attendance.flows`, `attendance.groups`, `approval.instances`, `approval.tasks`, `recruitment.jobs`, `recruitment.requirements`                                                                              |
+| Mail                      | `mail.search`, `mail.message`, `mail.thread`, `mail.draft`, `mail.send`                                                                                                                                      |
+
+For example, `sheet.write` binds `spreadsheet-token`, `sheet-id` and `range`, and accepts `cells`. A `drive.grant` binds the resource, recipient and permission. HR operations pin the API filters in the config. The additional `attendance.read`, `approval.read` and `recruitment.read` grants pin an exact read-only API path in the corresponding public domain and a JSON `params` string. `attendance.timesheets`, `attendance.adjustments`, `attendance.shifts`, `approval.search` and `recruitment.tests` expose pinned query operations. Personal data operations require a one-operator DM. Mail and contact search additionally require a separately authorized `userProfile` for the same app. The listener verifies the signed-in user's open ID against the sender. Drafting and sending require distinct grants, each with its own fixed recipient.
+
+## Restart and inspect delivery
+
+The listener keeps a local journal at `feishu/<botOpenId>/inbox.json` under the Orca user-data directory. Protect this directory and its backups. It can contain prompts, meeting transcripts, tasks, pending replies and their source IDs. Keep one listener per bot on one host. After interruption, restart with the same config, Orca user data and environment. The listener reuses request receipts and per-part delivery keys. An ambiguous write or expired delivery key can leave a job in the `held` phase. Inspect the original Feishu conversation, the operation target and the dedicated Orca turn before issuing a fresh command. Reassigning a destination requires a fresh Orca session.
