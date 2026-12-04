@@ -1,3 +1,5 @@
+import { feishuOperations } from './feishu-actions'
+import { reviewFeishuIssues } from './feishu-issue-review'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -38,6 +40,9 @@ async function drain(
         )
       }
       for (const route of config.routes) {
+        await reviewFeishuIssues(config, route, inbox, Date.now()).catch(() =>
+          console.error('Feishu issue review could not read its bound table or source message.')
+        )
         await registerTrackedTasks(config, route, inbox).catch((error) =>
           console.error('Feishu task register:', error.message)
         )
@@ -142,6 +147,23 @@ async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void>
 }
 
 export const FEISHU_HANDLERS: Record<string, CommandHandler> = {
+  'feishu actions': async ({ json }) => {
+    const operations = Object.entries(feishuOperations).map(([operation, action]) => ({
+      operation,
+      command: action.command,
+      bind: action.fixed?.split(' ') ?? [],
+      input: action.input?.split(' ') ?? [],
+      identity: action.user ? 'user' : 'bot',
+      write: action.write === true
+    }))
+    if (json) {
+      console.log(JSON.stringify(operations))
+    } else {
+      console.table(
+        operations.map((r) => ({ ...r, bind: r.bind.join(', '), input: r.input.join(', ') }))
+      )
+    }
+  },
   'feishu listen': ({ flags, client }) => serve(configFrom(flags), client),
   'feishu check': async ({ flags, client, json }) => {
     const config = configFrom(flags)

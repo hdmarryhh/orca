@@ -3,6 +3,12 @@ import type { CommandSpec } from '../discovery/command-spec'
 
 export const FEISHU_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['feishu', 'actions'],
+    usage: 'orca feishu actions [--json]',
+    allowedFlags: ['help', 'json'],
+    summary: 'Show the supported Feishu operations, resource bindings and operator inputs'
+  },
+  {
     path: ['feishu', 'check'],
     usage: 'orca feishu check --config <file> [--environment <host>] [--json]',
     allowedFlags: [...CLI_GLOBAL_FLAGS, 'config'],

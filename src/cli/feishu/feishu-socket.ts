@@ -1,3 +1,4 @@
+import { receiveFeishuReaction } from './feishu-reactions'
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { FeishuConfig } from './feishu-routing'
@@ -135,6 +136,8 @@ export async function listenFeishuSocket(
   const socket = new lark.WSClient(options)
   const dispatch = new lark.EventDispatcher({ loggerLevel: lark.LoggerLevel.error }).register({
     'im.message.receive_v1': async (data) => ingestSocketMessage(config, inbox, data),
+    'im.message.reaction.created_v1': (event) => receiveFeishuReaction(config, inbox, event, false),
+    'im.message.reaction.deleted_v1': (event) => receiveFeishuReaction(config, inbox, event, true),
     'vc.bot.meeting_invited_v1': async (data) => ingestMeetingInvite(config, inbox, data)
   })
   try {

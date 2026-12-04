@@ -1,3 +1,4 @@
+import { feishuAlertCommand } from './feishu-alerts'
 import { meetingDocumentContext } from './feishu-meeting-documents'
 import { acceptsContinuation } from './feishu-continuation'
 import { trackingPrompt, applyTrackingAnswer } from './feishu-tracking'
@@ -59,6 +60,10 @@ export async function deliverFeishuJob(
     inbox.finish(job, false)
     return
   }
+  if (message.message_type === 'issue_review' && Date.now() - job.received > 86400000) {
+    inbox.finish(job, false)
+    return
+  }
   if (
     job.meetingId &&
     (!authorized.destination.meetingName ||
@@ -92,31 +97,7 @@ export async function deliverFeishuJob(
       }
     }
     if (message.sender_type === 'user' && /^\/alert(?: |$)/.test(words)) {
-      const [, operation, ...terms] = words.split(/\s+/)
-      const alerts = (inbox.state.alerts ?? []).filter((a) => a.session === job.session)
-      const query = terms.join(' ')
-      if (operation === 'ack') {
-        const alert = alerts.find((a) => a.id === query)
-        if (alert) {
-          alert.ack = true
-        }
-        queueReply(
-          inbox,
-          job,
-          alert ? 'Alert acknowledged.' : 'No matching alert in this conversation.'
-        )
-      } else if (operation === 'list' || operation === 'search') {
-        const rows = alerts
-          .filter((a) => (operation === 'search' ? a.text.includes(query) : !a.ack))
-          .slice(-20)
-        queueReply(
-          inbox,
-          job,
-          rows.map((a) => `${a.id} · ${a.text.slice(0, 400)}`).join('\n') || 'No matching alerts.'
-        )
-      } else {
-        queueReply(inbox, job, 'Use /alert list, /alert search <text>, or /alert ack <message id>.')
-      }
+      queueReply(inbox, job, feishuAlertCommand(inbox, job.session, words))
     }
     const control = followUpCommand(inbox, authorized.destination, message, words)
     if (control !== null) {

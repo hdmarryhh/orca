@@ -18,6 +18,7 @@ const route = z
       .regex(/^orca_session_id:[a-zA-Z0-9_-]+$/)
       .optional(),
     tracking: trackingPolicy.optional(),
+    reactionEvents: z.boolean().default(false),
     recoverHistory: z.boolean().default(false),
     history: z.boolean().default(false),
     extractMedia: z.boolean().default(false),
@@ -38,6 +39,18 @@ const route = z
         r.operators.includes(r.inviter)),
     'Meeting invitations require the inviter’s dedicated direct chat.'
   )
+  .refine((r) => {
+    const review = r.tracking?.register?.review
+    return (
+      !review ||
+      (r.kind === 'group' &&
+        !r.thread &&
+        r.operators.includes(review.operator) &&
+        r.tracking &&
+        review.hour >= r.tracking.startHour &&
+        review.hour < r.tracking.endHour)
+    )
+  }, 'Daily issue review requires a group, a configured operator and an hour inside working hours.')
   .refine(
     (r) => !r.recoverHistory || (r.kind === 'group' && !r.thread),
     'History recovery requires a group route.'
@@ -52,6 +65,10 @@ export const feishuConfig = z
     routes: z.array(route).min(1)
   })
   .strict()
+  .refine(
+    (config) => config.transport === 'sdk' || config.routes.every((r) => !r.reactionEvents),
+    'Reaction events require the SDK transport.'
+  )
   .refine(
     ({ routes }) =>
       new Set(routes.flatMap((r) => (r.inviter ? [r.inviter] : []))).size ===

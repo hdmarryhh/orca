@@ -125,6 +125,8 @@ export async function publishFeishuReply(
             )
       const receipt = confirmedMessage(job, response)
       inbox.state.receipts[receipt.message_id] = {
+        sentTo: message.chat_type,
+        thread: message.thread_id || message.root_id || message.message_id,
         chat: message.chat_id,
         session: job.session,
         at: Date.now()

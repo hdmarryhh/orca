@@ -20,6 +20,7 @@ const page = z.object({
           sender_type: z.string().optional()
         }),
         thread_id: z.string().optional(),
+        reply_to: z.string().optional(),
         mentions: z.array(z.object({ id: z.string() })).optional()
       })
     ),
@@ -83,6 +84,7 @@ export async function recoverFeishuHistory(
       message_type: row.msg_type,
       content: typeof row.content === 'string' ? row.content : JSON.stringify(row.content),
       thread_id: row.thread_id,
+      reply_to: row.reply_to,
       mentions: row.mentions
     })
   }

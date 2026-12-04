@@ -1,3 +1,4 @@
+import type { IssueReview } from './feishu-issue-review'
 import type { HistoryScan } from './feishu-history'
 import type { FeishuMeeting } from './feishu-meetings'
 import type { FollowUp } from './feishu-follow-up'
@@ -31,13 +32,22 @@ export type FeishuJob = {
   part?: number
   firstAttempt?: number
 }
-type Receipt = { linked?: boolean; chat: string; session: string; at: number }
+type Receipt = {
+  sentTo?: 'group' | 'p2p'
+  thread?: string
+  linked?: boolean
+  chat: string
+  session: string
+  at: number
+}
 type Inbox = {
   version: 1
   host?: string
   destinations?: Record<string, string>
+  issueReviews?: Record<string, IssueReview>
   scans: Record<string, HistoryScan>
   topics?: Record<string, { id: string; text: string; at: number }[]>
+  alertMutes?: { session: string; phrase: string; until: number }[]
   alerts?: { session: string; id: string; text: string; at: number; ack: boolean }[]
   followUps: FollowUp[]
   meetings: FeishuMeeting[]
@@ -115,7 +125,15 @@ export class FeishuInbox {
       return
     }
     if (message.sender_type === 'bot') {
-      if (destination.muteAlertsContaining.some((filter) => message.content.includes(filter))) {
+      if (
+        destination.muteAlertsContaining.some((filter) => message.content.includes(filter)) ||
+        this.state.alertMutes?.some(
+          (rule) =>
+            rule.session === destination.session &&
+            rule.until > Date.now() &&
+            message.content.includes(rule.phrase)
+        )
+      ) {
         this.state.receipts[message.message_id] = {
           chat: message.chat_id,
           session: destination.session,

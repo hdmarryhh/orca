@@ -3,7 +3,7 @@ import type { FeishuConfig, FeishuRoute, FeishuMessage } from './feishu-routing'
 import { checkFeishuBot, larkRequest } from './feishu-transport'
 
 type Action = { command: string; fixed?: string; input?: string; write?: true; user?: true }
-const catalogue: Record<string, Action> = {
+export const feishuOperations: Record<string, Action> = {
   'chat.list': { command: 'im +chat-list', input: 'page-token' },
   'chat.history': {
     command: 'im +chat-messages-list',
@@ -168,7 +168,7 @@ const safeValue = z
 const fields = z.record(z.string(), safeValue)
 export const actionGrant = z
   .object({
-    operation: z.string().refine((name) => Object.hasOwn(catalogue, name)),
+    operation: z.string().refine((name) => Object.hasOwn(feishuOperations, name)),
     bind: fields.default({}),
     userProfile: z
       .string()
@@ -177,7 +177,7 @@ export const actionGrant = z
   })
   .strict()
   .refine((grant) => {
-    const action = catalogue[grant.operation]
+    const action = feishuOperations[grant.operation]
     if (grant.bind.path) {
       const domain = grant.operation.split('.')[0]
       const prefix =
@@ -211,7 +211,7 @@ export function feishuActionPlan(route: FeishuRoute, message: FeishuMessage, wor
   if (!grant) {
     throw new Error('This action is unavailable in this conversation.')
   }
-  const action = catalogue[grant.operation]!
+  const action = feishuOperations[grant.operation]!
   if (
     (action.user || /^(attendance|approval|recruitment)\./.test(grant.operation)) &&
     (message.chat_type !== 'p2p' || route.operators.length !== 1)

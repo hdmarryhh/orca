@@ -28,7 +28,18 @@ export const trackingPolicy = z
         base: z.string().regex(/^[A-Za-z0-9]+$/),
         table: z.string().regex(/^tbl[A-Za-z0-9]+$/),
         titleField: z.string().min(1),
-        sourceField: z.string().min(1)
+        sourceField: z.string().min(1),
+        review: z
+          .object({
+            hour: z.number().int().min(0).max(23),
+            operator: z.string().regex(/^ou_[\w-]+$/),
+            statusField: z.string().min(1),
+            ownerField: z.string().min(1),
+            dueField: z.string().min(1),
+            resolvedValues: z.array(z.string()).min(1)
+          })
+          .strict()
+          .optional()
       })
       .strict()
       .optional()
