@@ -1,3 +1,4 @@
+import { findTopic } from './feishu-topics'
 import { workingTime } from './feishu-tracking'
 import { createHash } from 'node:crypto'
 import type { FeishuConfig, FeishuMessage, FeishuRoute } from './feishu-routing'
@@ -13,16 +14,19 @@ export type FollowUp = {
   registerTarget?: string
   firstRegistration?: number
   registerId?: string
+  previewFields?: Record<string, unknown>
   recordId?: string
   id: string
   session: string
   chat: string
+  topic?: string
   thread?: string
   anchor: string
   threaded: boolean
   operator: string
   kind: 'task' | 'remind'
   text: string
+  deadline?: number
   due: number
   repeatMs?: number
   sentAt?: number
@@ -46,10 +50,14 @@ export function followUpCommand(
   }
   const [, kind, verb, rest = ''] = command
   const rows = inbox.state.followUps
+  const topic = route.autoTopics
+    ? (findTopic(inbox, route.session, message)?.id ?? where(message) ?? message.message_id)
+    : undefined
   const visible = rows.filter(
     (row) =>
       row.chat === message.chat_id &&
       row.session === route.session &&
+      (!route.autoTopics || row.topic === topic) &&
       (row.operator === message.sender_id ||
         (row.tracked && route.operators.includes(message.sender_id))) &&
       row.kind === kind
@@ -103,6 +111,7 @@ export function followUpCommand(
       id,
       session: route.session,
       chat: message.chat_id,
+      topic,
       thread: where(message),
       anchor: message.message_id,
       threaded: message.chat_type === 'group',

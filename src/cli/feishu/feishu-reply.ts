@@ -1,18 +1,20 @@
+import { feishuMembers } from './feishu-members'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { larkRequest, sendFeishuReply } from './feishu-transport'
+import { larkRequest, sendFeishuReply, sendFeishuTopicReply } from './feishu-transport'
 import type { FeishuConfig } from './feishu-routing'
 import type { FeishuJob, FeishuInbox } from './feishu-inbox'
 
 function confirmedMessage(job: FeishuJob, result: unknown) {
-  const receipt = z
-    .object({
-      data: z.object({
-        message_id: z.string().regex(/^om_[\w-]+$/),
-        chat_id: z.literal(job.message.chat_id).optional()
-      })
-    })
-    .parse(result)
+  const message = z.object({
+    message_id: z.string().regex(/^om_[\w-]+$/),
+    chat_id: z.literal(job.message.chat_id).optional(),
+    thread_id: z.string().optional()
+  })
+  const parsed = z.object({ data: message }).safeParse(result)
+  const receipt = parsed.success
+    ? parsed.data
+    : z.object({ data: z.object({ data: message }) }).parse(result).data
   if (job.meetingId && !job.liveUntil) {
     job.published ??= receipt.data.message_id
   }
@@ -20,21 +22,7 @@ function confirmedMessage(job: FeishuJob, result: unknown) {
 }
 
 async function sendMeetingPost(config: FeishuConfig, job: FeishuJob, text: string, key: string) {
-  const raw = await larkRequest(config.profile, [
-    'im',
-    '+chat-members-list',
-    '--chat-id',
-    job.message.chat_id,
-    '--member-types',
-    'user',
-    '--member-id-type',
-    'open_id',
-    '--page-all'
-  ])
-  const { data } = z
-    .object({ data: z.object({ users: z.array(z.object({ member_id: z.string() })) }) })
-    .parse(raw)
-  const members = new Set(data.users.map((r) => r.member_id))
+  const members = await feishuMembers(config.profile, job.message.chat_id)
   const owners = (job.mentions ?? []).filter((id) => members.has(id))
   const blocks = [[{ tag: 'text', text }], owners.map((user_id) => ({ tag: 'at', user_id }))]
   return larkRequest(
@@ -60,7 +48,7 @@ export async function publishFeishuReply(
   config: FeishuConfig,
   inbox: FeishuInbox,
   job: FeishuJob,
-  reply = sendFeishuReply
+  reply?: typeof sendFeishuReply
 ) {
   const { message, requestId } = job
   const chunks = job.replies ?? []
@@ -95,6 +83,10 @@ export async function publishFeishuReply(
         '--text',
         chunks[index]!
       ])
+      const meeting = inbox.state.meetings.find((m) => m.id === job.meetingId)
+      if (meeting && job.liveSpeaker) {
+        meeting.lastReply = { speaker: job.liveSpeaker, at: Date.now() }
+      }
     } else if (job.inviter) {
       const result = await larkRequest(
         config.profile,
@@ -116,14 +108,29 @@ export async function publishFeishuReply(
       const response =
         index === 0 && job.mentions?.length
           ? await sendMeetingPost(config, job, chunks[index]!, key)
-          : await reply(
+          : await (
+              reply ?? (job.topic && !job.groupReply ? sendFeishuTopicReply : sendFeishuReply)
+            )(
               config.profile,
               message.message_id,
-              message.chat_type === 'group',
+              message.chat_type === 'group' && !job.groupReply,
               chunks[index]!,
               key
             )
       const receipt = confirmedMessage(job, response)
+      const topic = inbox.state.threadBindings?.find(
+        (t) => t.id === job.topic && t.route === job.session
+      )
+      if (topic) {
+        topic.answered = true
+        topic.aliases = [
+          ...new Set([
+            ...topic.aliases,
+            receipt.message_id,
+            ...(receipt.thread_id ? [receipt.thread_id] : [])
+          ])
+        ]
+      }
       inbox.state.receipts[receipt.message_id] = {
         sentTo: message.chat_type,
         thread: message.thread_id || message.root_id || message.message_id,

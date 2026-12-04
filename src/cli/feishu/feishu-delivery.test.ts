@@ -113,6 +113,9 @@ it('fences resource overrides, local file arguments and replay into a different 
   ])
   expect(() => plan('/do append {"doc":"other","content":"notes"}')).toThrow()
   expect(() => plan('/do append {"content":"@file"}')).toThrow()
+  expect(() =>
+    plan(`/do append ${JSON.stringify({ content: '![Fixture](example.png)' })}`)
+  ).toThrow('embedded resources')
   inbox.bind(config, 'local')
   const next = feishuConfig.parse({
     ...config,

@@ -1,3 +1,4 @@
+import { feishuMembers } from './feishu-members'
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { FeishuInbox } from './feishu-inbox'
@@ -5,7 +6,13 @@ import { routeFingerprint, type FeishuConfig, type FeishuRoute } from './feishu-
 import { larkRequest } from './feishu-transport'
 import { workingTime } from './feishu-tracking'
 
-export type IssueReview = { day: string; policy: string; cursor?: string; done?: boolean }
+export type IssueReview = {
+  preview?: Record<string, { anchor: string; mentions: string[]; reason: string }>
+  day: string
+  policy: string
+  cursor?: string
+  done?: boolean
+}
 
 const records = z.object({
   items: z.array(z.object({ record_id: z.string(), fields: z.record(z.string(), z.unknown()) })),
@@ -76,6 +83,13 @@ export async function reviewFeishuIssues(
     JSON.stringify({ page_size: 50, ...(scan.cursor ? { page_token: scan.cursor } : {}) })
   ])
   const page = apiData(raw, records)
+  const audience = await feishuMembers(config.profile, route.chat)
+  const date = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: tracking.timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  })
   for (const row of page.items) {
     const status = row.fields[review.statusField],
       due = row.fields[review.dueField],
@@ -83,15 +97,19 @@ export async function reviewFeishuIssues(
     if (typeof status !== 'string' || review.resolvedValues.includes(status)) {
       continue
     }
-    const assignees = owners.success ? owners.data.map((p) => p.id) : []
+    const assignees = owners.success
+      ? owners.data.map((p) => p.id).filter((id) => audience.has(id))
+      : []
     const reason = !assignees.length
       ? 'Assign an owner.'
       : due == null
         ? 'Set an expected resolution date.'
-        : typeof due === 'number' && due <= now
+        : typeof due === 'number' &&
+            Number.isFinite(new Date(due).getTime()) &&
+            date.format(due) <= day
           ? 'Update progress on the due issue.'
           : null
-    if (!reason) {
+    if (!reason || (!assignees.length && !audience.has(review.operator))) {
       continue
     }
     const source = row.fields[table.sourceField]
@@ -122,6 +140,14 @@ export async function reviewFeishuIssues(
       continue
     }
     const text = `${reason}\nhttps://${config.brand === 'lark' ? 'www.larksuite.com' : 'www.feishu.cn'}/base/${table.base}?table=${table.table}&record=${encodeURIComponent(row.record_id)}`
+    if (table.preview) {
+      ;(scan.preview ??= {})[row.record_id] = {
+        anchor,
+        mentions: assignees.length ? assignees : [review.operator],
+        reason
+      }
+      continue
+    }
     inbox.state.jobs.push({
       message: {
         type: 'im.message.receive_v1',

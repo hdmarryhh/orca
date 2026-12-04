@@ -1,9 +1,13 @@
+import { currentAlertStage } from './feishu-alert-rules'
+import { advanceMinutes } from './feishu-meeting-minutes'
+import { startProcessing, endProcessing, processingNotice } from './feishu-processing'
+import { resolveTopicSession } from './feishu-topics'
 import { feishuAlertCommand } from './feishu-alerts'
 import { meetingDocumentContext } from './feishu-meeting-documents'
 import { acceptsContinuation } from './feishu-continuation'
 import { trackingPrompt, applyTrackingAnswer } from './feishu-tracking'
 import { meetingCommand } from './feishu-meetings'
-import { sendFeishuReply } from './feishu-transport'
+import type { sendFeishuReply } from './feishu-transport'
 import { feishuActionPlan, executeFeishuAction } from './feishu-actions'
 import { followUpCommand } from './feishu-follow-up'
 import { publishFeishuReply } from './feishu-reply'
@@ -49,7 +53,7 @@ export async function deliverFeishuJob(
   inbox: FeishuInbox,
   job: FeishuJob,
   client: Pick<RuntimeClient, 'call'>,
-  reply = sendFeishuReply
+  reply?: typeof sendFeishuReply
 ): Promise<void> {
   const { message, requestId } = job
   const authorized = routeFeishuMessage(config, message, inbox.followed)
@@ -76,6 +80,17 @@ export async function deliverFeishuJob(
   }
   if (
     !(await acceptsContinuation(inbox, job, authorized.destination.continuationSession, client))
+  ) {
+    return
+  }
+  if (
+    job.minutes &&
+    !(await advanceMinutes(
+      inbox,
+      job,
+      client,
+      await resolveTopicSession(inbox, job, authorized.destination, client)
+    ))
   ) {
     return
   }
@@ -131,6 +146,15 @@ export async function deliverFeishuJob(
     }
   }
   if (job.phase === 'received' || job.phase === 'sending') {
+    const target = await resolveTopicSession(inbox, job, authorized.destination, client)
+    if (
+      authorized.destination.processingStatus &&
+      message.sender_type === 'user' &&
+      !job.meetingId &&
+      !job.eventKey
+    ) {
+      await startProcessing(config.profile, inbox, job)
+    }
     const replay = job.phase === 'sending'
     job.prompt ??= await feishuContext(config, authorized.destination, message)
     if (!replay && job.meetingId) {
@@ -150,13 +174,16 @@ export async function deliverFeishuJob(
     inbox.save()
     const { result } = await client.call<AgentSendResult>(
       'agent.send',
-      { id: job.session, text: job.prompt },
+      { id: target, text: job.prompt },
       { orchestrationRequestId: requestId, ...(replay ? { orchestrationReplayOnly: true } : {}) }
     )
     if (result.status === 'accepted') {
       job.phase = 'waiting'
       inbox.save()
     } else {
+      if (job.processing) {
+        job.processing.failed = true
+      }
       queueReply(inbox, job, 'Orca declined this request. Check the dedicated chat in Orca.')
     }
   }
@@ -167,7 +194,11 @@ export async function deliverFeishuJob(
       { timeoutMs: 14000 }
     )
     if (result.status === 'timed_out') {
+      await processingNotice(config.profile, inbox, job)
       return
+    }
+    if (job.processing) {
+      job.processing.failed = result.status === 'done' && result.outcome === 'failure'
     }
     const text =
       result.status === 'done' &&
@@ -191,7 +222,17 @@ export async function deliverFeishuJob(
   if (job.phase !== 'replying') {
     return
   }
+  const incident =
+    job.alertStage && currentAlertStage(inbox, job, authorized.destination, Date.now())
+  if (job.alertStage && !incident) {
+    inbox.finish(job, false)
+    return
+  }
+  await endProcessing(config.profile, inbox, job)
   await publishFeishuReply(config, inbox, job, reply)
+  if (incident) {
+    incident.stage++
+  }
   if (
     authorized.destination.continuationSession &&
     !job.meetingId &&

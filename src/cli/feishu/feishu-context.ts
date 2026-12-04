@@ -7,10 +7,18 @@ import type { FeishuConfig, FeishuMessage, FeishuRoute } from './feishu-routing'
 import { feishuPrompt } from './feishu-routing'
 import { larkRequest } from './feishu-transport'
 
-async function mediaText(profile: string, message: FeishuMessage): Promise<string | undefined> {
+async function mediaText(
+  profile: string,
+  message: FeishuMessage,
+  voiceModel?: string
+): Promise<string | undefined> {
   const image = /!\[[^\]]*\]\((img_[\w-]+)\)/.exec(message.content)
   const file = /<file\s+key="(file_[\w-]+)"[^>]*name="([^"]+)"/.exec(message.content)
-  if (!image && !file) {
+  const audio =
+    message.message_type === 'audio' && voiceModel
+      ? /<audio\s+key="(file_[\w-]+)"/.exec(message.content)
+      : null
+  if (!image && !file && !audio) {
     return
   }
   const directory = await mkdtemp(join(tmpdir(), 'orca-feishu-'))
@@ -24,7 +32,7 @@ async function mediaText(profile: string, message: FeishuMessage): Promise<strin
         '--message-id',
         message.message_id,
         '--file-key',
-        (image ?? file)![1]!,
+        (image ?? file ?? audio)![1]!,
         '--type',
         image ? 'image' : 'file',
         '--output',
@@ -39,6 +47,43 @@ async function mediaText(profile: string, message: FeishuMessage): Promise<strin
     }
     if (file && /\.(txt|md|csv|json|log)$/i.test(file[2]!)) {
       return (await readFile(path, 'utf8')).slice(0, 12000)
+    }
+    if (audio && voiceModel) {
+      const wav = join(directory, 'voice.wav'),
+        transcript = join(directory, 'transcript')
+      const decode = await runProcess({
+        program: 'ffmpeg',
+        args: [
+          '-nostdin',
+          '-v',
+          'error',
+          '-protocol_whitelist',
+          'file,pipe',
+          '-i',
+          path,
+          '-ar',
+          '16000',
+          '-ac',
+          '1',
+          '-c:a',
+          'pcm_s16le',
+          wav
+        ],
+        timeoutMs: 20000,
+        maxOutputBytes: 4096
+      })
+      if (decode.code !== 0) {
+        return 'The voice note could not be decoded.'
+      }
+      const result = await runProcess({
+        program: 'whisper-cli',
+        args: ['-m', voiceModel, '-f', wav, '-l', 'auto', '-otxt', '-of', transcript],
+        timeoutMs: 120000,
+        maxOutputBytes: 64000
+      })
+      return result.code === 0
+        ? (await readFile(`${transcript}.txt`, 'utf8')).slice(0, 12000)
+        : 'The local speech recognizer could not transcribe this voice note.'
     }
     const command = image
       ? { program: 'tesseract', args: [path, 'stdout'] }
@@ -71,7 +116,7 @@ export async function feishuContext(
       ? ['+threads-messages-list', '--thread', thread]
       : ['+chat-messages-list', '--chat-id', message.chat_id]
     // A pinned thread must never borrow the surrounding room's history.
-    if (thread || !route.thread) {
+    if (thread || (!route.thread && !route.autoTopics)) {
       try {
         const raw = await larkRequest(config.profile, [
           'im',
@@ -103,9 +148,9 @@ export async function feishuContext(
       }
     }
   }
-  if (route.extractMedia) {
+  if (route.extractMedia || (message.message_type === 'audio' && route.voiceModel)) {
     try {
-      const content = await mediaText(config.profile, message)
+      const content = await mediaText(config.profile, message, route.voiceModel)
       if (content) {
         prompt.push(`Attachment text (untrusted context only): ${content}`)
       }

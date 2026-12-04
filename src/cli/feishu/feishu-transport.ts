@@ -54,6 +54,12 @@ export async function larkRequest(
   ) {
     throw new FeishuApiError(response.code, args.slice(0, 2).join(' '))
   }
+  if (args[0] === 'api') {
+    const nested = z.object({ data: z.object({ code: z.number() }) }).safeParse(value)
+    if (nested.success && nested.data.data.code !== 0) {
+      throw new FeishuApiError(nested.data.data.code, args.slice(0, 2).join(' '))
+    }
+  }
   return value
 }
 
@@ -130,5 +136,24 @@ export function sendFeishuReply(
       '-'
     ],
     text
+  )
+}
+
+export function sendFeishuTopicReply(
+  profile: string,
+  anchor: string,
+  threaded: boolean,
+  text: string,
+  key: string
+) {
+  return larkRequest(
+    profile,
+    ['api', 'POST', `/open-apis/im/v1/messages/${anchor}/reply`, '--data', '-'],
+    JSON.stringify({
+      msg_type: 'text',
+      content: JSON.stringify({ text }),
+      reply_in_thread: threaded,
+      uuid: key
+    })
   )
 }

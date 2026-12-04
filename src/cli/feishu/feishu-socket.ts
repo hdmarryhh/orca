@@ -45,6 +45,11 @@ export function ingestSocketMessage(config: FeishuConfig, inbox: FeishuInbox, ra
       .object({ image_key: z.string().regex(/^img_[\w-]+$/) })
       .parse(JSON.parse(content))
     content = `![Image](${image.image_key})`
+  } else if (message.message_type === 'audio') {
+    const audio = z
+      .object({ file_key: z.string().regex(/^file_[\w-]+$/) })
+      .parse(JSON.parse(content))
+    content = `<audio key="${audio.file_key}"/>`
   } else if (message.message_type === 'file') {
     const file = z
       .object({ file_key: z.string().regex(/^file_[\w-]+$/), file_name: z.string() })

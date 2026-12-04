@@ -8,12 +8,22 @@ export function feishuAlertCommand(inbox: FeishuInbox, session: string, words: s
     const alert = alerts.find((a) => a.id === query)
     if (alert) {
       alert.ack = true
+      for (const incident of inbox.state.incidents ?? []) {
+        if (incident.route === session && incident.ids.includes(query)) {
+          incident.closed = true
+        }
+      }
     }
     return alert ? 'Alert acknowledged.' : 'No matching alert in this conversation.'
   }
   if (operation === 'list' || operation === 'search') {
+    const closed = new Set(
+      inbox.state.incidents?.filter((i) => i.route === session && i.closed).flatMap((i) => i.ids)
+    )
     const rows = alerts
-      .filter((a) => (operation === 'search' ? a.text.includes(query) : !a.ack))
+      .filter((a) =>
+        operation === 'search' ? a.text.includes(query) : !a.ack && !closed.has(a.id)
+      )
       .slice(-20)
     return rows.map((a) => `${a.id} · ${a.text.slice(0, 400)}`).join('\n') || 'No matching alerts.'
   }

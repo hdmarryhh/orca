@@ -1,3 +1,5 @@
+import { retryStatusCleanup, endProcessing } from './feishu-processing'
+import { queueAlertReminders } from './feishu-alert-rules'
 import { feishuOperations } from './feishu-actions'
 import { reviewFeishuIssues } from './feishu-issue-review'
 import { readFileSync, mkdirSync } from 'node:fs'
@@ -34,6 +36,7 @@ async function drain(
   let nextFollowUp = 0
   while (!signal.aborted) {
     if (Date.now() >= nextScan) {
+      await retryStatusCleanup(config, inbox)
       for (const route of config.routes) {
         await recoverFeishuHistory(config, route, inbox).catch((error) =>
           console.error('Feishu history:', error.message)
@@ -50,6 +53,7 @@ async function drain(
       nextScan = Date.now() + 60_000
     }
     if (Date.now() >= nextFollowUp) {
+      queueAlertReminders(config, inbox, Date.now())
       await sendDueFollowUps(config, inbox).catch((error) =>
         console.error('Feishu reminder delivery:', error.message)
       )
@@ -75,6 +79,10 @@ async function drain(
           retries.delete(job.requestId)
         } catch (error) {
           if (error instanceof RuntimeClientError && error.code === 'retry_not_replayable') {
+            if (job.processing) {
+              job.processing.failed = true
+              await endProcessing(config.profile, inbox, job)
+            }
             job.phase = 'held'
             inbox.save()
           }

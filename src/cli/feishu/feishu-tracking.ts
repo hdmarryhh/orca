@@ -1,3 +1,4 @@
+import { feishuMembers } from './feishu-members'
 import { quietBotResultText } from '../../shared/bot-quiet-result'
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -29,6 +30,13 @@ export const trackingPolicy = z
         table: z.string().regex(/^tbl[A-Za-z0-9]+$/),
         titleField: z.string().min(1),
         sourceField: z.string().min(1),
+        preview: z.boolean().optional(),
+        initialStatus: z
+          .object({ field: z.string().min(1), value: z.string().min(1) })
+          .strict()
+          .optional(),
+        ownerField: z.string().min(1).optional(),
+        deadlineField: z.string().min(1).optional(),
         review: z
           .object({
             hour: z.number().int().min(0).max(23),
@@ -100,7 +108,8 @@ function visibleTasks(config: FeishuConfig, inbox: FeishuInbox, job: FeishuJob, 
   return inbox.state.followUps.filter(
     (r) =>
       r.kind === 'task' &&
-      (r.session === job.session || (r.casebook === policy.casebook && sessions.has(r.session)))
+      ((r.session === job.session && (!job.topic || r.topic === job.topic)) ||
+        (r.casebook === policy.casebook && sessions.has(r.session)))
   )
 }
 
@@ -149,11 +158,11 @@ export function applyTrackingAnswer(
       task.deadline && task.evidence.includes(task.deadline.slice(0, 10))
         ? Date.parse(task.deadline)
         : undefined
-    const owner = meeting?.rows.some(
-      (r) => r.speaker === task.owner && r.text.includes(task.evidence)
-    )
-      ? task.owner
-      : undefined
+    const owner =
+      (!meeting && task.owner === job.message.sender_id && task.evidence.includes(task.owner)) ||
+      meeting?.rows.some((r) => r.speaker === task.owner && r.text.includes(task.evidence))
+        ? task.owner
+        : undefined
     if (
       owner &&
       policy.mentionOwners &&
@@ -168,6 +177,9 @@ export function applyTrackingAnswer(
         existing.owner = owner
       }
       existing.closed = task.state !== 'open'
+      if (deadline) {
+        existing.deadline = deadline
+      }
       existing.due = deadline ?? Date.now() + policy.followUpHours * 3600000
       delete existing.sentAt
       continue
@@ -181,6 +193,7 @@ export function applyTrackingAnswer(
       .slice(0, 16)
     inbox.state.followUps.push({
       id,
+      topic: job.topic,
       session: job.session,
       chat: job.message.chat_id,
       waitForPublication: job.meetingId ? job.requestId : undefined,
@@ -190,6 +203,7 @@ export function applyTrackingAnswer(
       threaded: job.message.chat_type === 'group',
       operator: job.message.sender_id,
       kind: 'task',
+      deadline,
       text: task.title,
       due: deadline ?? Date.now() + policy.followUpHours * 3600000,
       casebook: policy.casebook,
@@ -226,6 +240,7 @@ export async function registerTrackedTasks(
       !task.registerId ||
       task.registerTarget !== JSON.stringify(register) ||
       (task.firstRegistration && Date.now() - task.firstRegistration > 55 * 60000) ||
+      task.previewFields ||
       task.recordId ||
       (!route.operators.includes(task.operator) && !route.alertSenders.includes(task.operator))
     ) {
@@ -234,6 +249,29 @@ export async function registerTrackedTasks(
     task.firstRegistration ??= Date.now()
     inbox.save()
     try {
+      const owner =
+        register.ownerField &&
+        task.owner &&
+        route.kind === 'group' &&
+        (await feishuMembers(config.profile, route.chat)).has(task.owner)
+          ? task.owner
+          : undefined
+      const fields = {
+        [register.titleField]: task.text,
+        [register.sourceField]: task.anchor,
+        ...(register.initialStatus
+          ? { [register.initialStatus.field]: register.initialStatus.value }
+          : {}),
+        ...(register.ownerField && owner ? { [register.ownerField]: [{ id: owner }] } : {}),
+        ...(register.deadlineField && task.deadline
+          ? { [register.deadlineField]: task.deadline }
+          : {})
+      }
+      if (register.preview) {
+        task.previewFields = fields
+        inbox.save()
+        continue
+      }
       const value = await larkRequest(
         config.profile,
         [
@@ -246,7 +284,7 @@ export async function registerTrackedTasks(
           '-'
         ],
         JSON.stringify({
-          fields: { [register.titleField]: task.text, [register.sourceField]: task.anchor }
+          fields
         })
       )
       const record = z.object({ record: z.object({ record_id: z.string() }) })

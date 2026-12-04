@@ -1,3 +1,5 @@
+import { isAbsolute } from 'node:path'
+import { alertRule } from './feishu-alert-policy'
 import { createHash } from 'node:crypto'
 import { trackingPolicy } from './feishu-tracking'
 import { actionGrant } from './feishu-actions'
@@ -6,6 +8,9 @@ import { z } from 'zod'
 const openId = z.string().regex(/^ou_[a-zA-Z0-9_-]+$/)
 const chatId = z.string().regex(/^oc_[a-zA-Z0-9_-]+$/)
 const messageId = z.string().regex(/^om_[a-zA-Z0-9_-]+$/)
+const workspace = z
+  .object({ workspace: z.string().min(1), agent: z.enum(['codex', 'claude']) })
+  .strict()
 const route = z
   .object({
     chat: chatId,
@@ -17,18 +22,34 @@ const route = z
       .string()
       .regex(/^orca_session_id:[a-zA-Z0-9_-]+$/)
       .optional(),
+    autoTopics: workspace.optional(),
+    meetingWorkspace: workspace.optional(),
+    recordedTranscript: z.boolean().optional(),
+    processingStatus: z.boolean().optional(),
     tracking: trackingPolicy.optional(),
     reactionEvents: z.boolean().default(false),
     recoverHistory: z.boolean().default(false),
     history: z.boolean().default(false),
+    voiceModel: z
+      .string()
+      .refine(isAbsolute, 'Use the absolute path to an installed whisper.cpp model.')
+      .optional(),
     extractMedia: z.boolean().default(false),
     inviter: openId.optional(),
     meetingName: z.string().trim().min(1).max(80).optional(),
     actions: z.record(z.string().regex(/^[\w.-]+$/), actionGrant).default({}),
     muteAlertsContaining: z.array(z.string().min(1).max(256)).default([]),
+    alertRules: z
+      .array(alertRule)
+      .refine((rs) => new Set(rs.map((r) => r.name)).size === rs.length)
+      .optional(),
     alertSenders: z.array(openId).default([])
   })
   .strict()
+  .refine(
+    (r) => !r.autoTopics || (r.kind === 'group' && !r.thread),
+    'Automatic topics require a group-wide route.'
+  )
   .refine(
     (r) =>
       !r.inviter ||
@@ -150,9 +171,11 @@ export function routeFeishuMessage(
       !destination.thread &&
       !destination.tracking &&
       !message.mentions?.some((mention) => mention.id === config.botOpenId) &&
-      ![message.root_id, message.reply_to].some(
-        (id) => id && followed(message.chat_id, id, destination.session)
-      )
+      ![
+        message.root_id,
+        message.reply_to,
+        ...(destination.autoTopics ? [message.thread_id] : [])
+      ].some((id) => id && followed(message.chat_id, id, destination.session))
     ) {
       return destination.continuationSession ? { message, destination, ambient: true } : null
     }

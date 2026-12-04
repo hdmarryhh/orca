@@ -48,10 +48,19 @@ export async function acceptsContinuation(
       result.status !== 'done' ||
       result.turn !== 'own' ||
       result.outcome !== 'success' ||
-      result.reply?.trim() !== 'CONTINUE'
+      (job.candidates
+        ? !(
+            job.candidates.includes(result.reply?.trim() ?? '') ||
+            (job.newTopicAllowed && result.reply?.trim() === 'NEW')
+          )
+        : result.reply?.trim() !== 'CONTINUE')
     ) {
       inbox.finish(job, false)
       return false
+    }
+    if (job.candidates && result.reply?.trim() !== 'NEW') {
+      job.topic = result.reply?.trim()
+      job.groupReply = !job.newTopicAllowed
     }
     classification.phase = 'accepted'
     inbox.save()
