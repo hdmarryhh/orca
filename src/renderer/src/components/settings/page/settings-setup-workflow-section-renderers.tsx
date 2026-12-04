@@ -141,7 +141,14 @@ export function renderIntegrationsSettingsSection(
       )}
       searchEntries={navigation.getSectionSearchEntries('integrations')}
     >
-      {view.isSectionMounted('integrations') ? <IntegrationsPane /> : null}
+      {view.isSectionMounted('integrations') ? (
+        <IntegrationsPane
+          desktop={
+            context.model.showDesktopOnlySettings &&
+            context.model.settingsHostScope.target.kind === 'local'
+          }
+        />
+      ) : null}
     </SettingsSection>
   )
 }
