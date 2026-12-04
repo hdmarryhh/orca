@@ -13,6 +13,7 @@ import { IntegrationCardPresentationProvider } from '../../integrations/presenta
 import { useIntegrationProviderStatusRefresh } from '../../../runtime/hosts/observations/use-integration-provider-status-refresh'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { INTEGRATION_SETTING_TARGET_IDS } from './integrations-search'
+import { FeishuSettings } from './FeishuSettings'
 import { useTranslate } from '@/i18n/use-translate'
 
 // Flat presentation turns each provider into one row: -mx-4 cancels its inset, and inner rules are dropped so only rows divide.
@@ -31,13 +32,14 @@ function ProviderRow({
   )
 }
 
-export function IntegrationsPane(): React.JSX.Element {
+export function IntegrationsPane({ desktop }: { desktop: boolean }): React.JSX.Element {
   const t = useTranslate()
   useIntegrationProviderStatusRefresh()
 
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
       <div className="space-y-8">
+        {desktop && <FeishuSettings />}
         <SettingsGroup
           title={t('auto.components.settings.IntegrationsPane.298c65ecac', 'Review providers')}
           description={t(

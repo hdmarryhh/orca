@@ -5,6 +5,12 @@ description: Connect a Feishu or Lark bot to a dedicated Orca chat and return re
 
 A local listener receives a message, checks the sender and conversation, submits a turn to a dedicated Orca chat, and replies to the original message. Group replies use the originating thread, with room replies for recognized unthreaded continuations. The connector can use a local Orca runtime or a saved remote environment.
 
+## Desktop settings
+
+Open **Settings → Integrations → Feishu connector → Configure** on the listener computer. Under **Set up a bot profile**, follow the platform setup guidance and create a named profile, or select an existing Lark CLI profile. Read the bot ID, choose a group or direct conversation, enter its chat ID and allowed operator open IDs, and select a dedicated native Orca chat. Choose **Save configuration**, **Check connection**, then **Start listener**. Ready means the event subscription or SDK handshake succeeded.
+
+**Import a CLI configuration copy** saves a private copy under the Orca user-data directory (`feishu/desktop.json`). The form edits its first route and preserves additional routes and grants. Import and save do not start delivery. Stop the desktop listener before editing. Quitting Orca closes the listener it started. Other listeners continue to be managed where they were started. The desktop listener targets this computer’s runtime. For a saved remote environment, use the CLI instructions below.
+
 ## Connect a chat
 
 1. Create a Feishu or Lark custom app, enable its bot, configure a long connection and subscribe to `im.message.receive_v1`. Enable receiving direct messages and group mentions where needed, and sending messages as the bot. Publish the app version and have a tenant administrator approve the requested scopes. Add the bot to each intended group.
