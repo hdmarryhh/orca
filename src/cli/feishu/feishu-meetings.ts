@@ -1,3 +1,4 @@
+import { sharedDocumentTokens } from './feishu-meeting-documents'
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { routeFingerprint } from './feishu-routing'
@@ -12,6 +13,7 @@ export type FeishuMeeting = {
   origin: FeishuMessage
   policy: string
   inviter?: string
+  documents?: string[]
   rows: Row[]
   cursor?: string
   ended?: boolean
@@ -216,6 +218,10 @@ export async function pollFeishuMeeting(
   }
   const addressed: Row[] = []
   for (const event of page.events ?? []) {
+    const tokens = sharedDocumentTokens(event.payload)
+    if (tokens.length) {
+      meeting.documents = [...new Set([...(meeting.documents ?? []), ...tokens])].slice(-20)
+    }
     const timestamp = Number(event.event_time)
     const at = Number.isFinite(timestamp)
       ? timestamp < 1e11

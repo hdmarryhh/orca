@@ -68,6 +68,7 @@ it('recovers a lost Feishu reply receipt without waking Orca twice or changing t
     if (attempts.length === 1) {
       throw new Error('lost response')
     }
+    return { data: { message_id: 'om_delivered' } }
   }
   await expect(
     deliverFeishuJob(config, inbox, inbox.state.jobs[0]!, client, transport)

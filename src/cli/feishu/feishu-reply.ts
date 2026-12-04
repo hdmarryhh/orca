@@ -1,0 +1,145 @@
+import { createHash } from 'node:crypto'
+import { z } from 'zod'
+import { larkRequest, sendFeishuReply } from './feishu-transport'
+import type { FeishuConfig } from './feishu-routing'
+import type { FeishuJob, FeishuInbox } from './feishu-inbox'
+
+function confirmedMessage(job: FeishuJob, result: unknown) {
+  const receipt = z
+    .object({
+      data: z.object({
+        message_id: z.string().regex(/^om_[\w-]+$/),
+        chat_id: z.literal(job.message.chat_id).optional()
+      })
+    })
+    .parse(result)
+  if (job.meetingId && !job.liveUntil) {
+    job.published ??= receipt.data.message_id
+  }
+  return receipt.data
+}
+
+async function sendMeetingPost(config: FeishuConfig, job: FeishuJob, text: string, key: string) {
+  const raw = await larkRequest(config.profile, [
+    'im',
+    '+chat-members-list',
+    '--chat-id',
+    job.message.chat_id,
+    '--member-types',
+    'user',
+    '--member-id-type',
+    'open_id',
+    '--page-all'
+  ])
+  const { data } = z
+    .object({ data: z.object({ users: z.array(z.object({ member_id: z.string() })) }) })
+    .parse(raw)
+  const members = new Set(data.users.map((r) => r.member_id))
+  const owners = (job.mentions ?? []).filter((id) => members.has(id))
+  const blocks = [[{ tag: 'text', text }], owners.map((user_id) => ({ tag: 'at', user_id }))]
+  return larkRequest(
+    config.profile,
+    [
+      'im',
+      '+messages-reply',
+      '--message-id',
+      job.message.message_id,
+      '--reply-in-thread',
+      '--idempotency-key',
+      key,
+      '--msg-type',
+      'post',
+      '--content',
+      '-'
+    ],
+    JSON.stringify({ en_us: { content: blocks.filter((r) => r.length) } })
+  )
+}
+
+export async function publishFeishuReply(
+  config: FeishuConfig,
+  inbox: FeishuInbox,
+  job: FeishuJob,
+  reply = sendFeishuReply
+) {
+  const { message, requestId } = job
+  const chunks = job.replies ?? []
+  while ((job.part ?? 0) < chunks.length) {
+    const index = job.part ?? 0
+    if (job.firstAttempt && Date.now() - job.firstAttempt > 55 * 60000) {
+      job.phase = 'held'
+      inbox.save()
+      throw new Error(
+        'Feishu delivery is uncertain after its deduplication window. Inspect the original conversation.'
+      )
+    }
+    job.firstAttempt ??= Date.now()
+    inbox.save()
+    const key = createHash('sha256').update(`${requestId}/${index}`).digest('hex').slice(0, 40)
+    if (job.liveUntil && job.meetingId) {
+      if (
+        Date.now() > job.liveUntil ||
+        inbox.state.meetings.find((m) => m.id === job.meetingId)?.ended
+      ) {
+        return
+      }
+      await larkRequest(config.profile, [
+        'vc',
+        '+meeting-message-send',
+        '--meeting-id',
+        job.meetingId,
+        '--msg-type',
+        'text',
+        '--uuid',
+        key,
+        '--text',
+        chunks[index]!
+      ])
+    } else if (job.inviter) {
+      const result = await larkRequest(
+        config.profile,
+        ['im', '+messages-send', '--user-id', job.inviter, '--idempotency-key', key, '--text', '-'],
+        chunks[index]!
+      )
+      const receipt = confirmedMessage(job, result)
+      if (
+        message.message_type === 'meeting_invitation' &&
+        !job.meetingId &&
+        receipt.chat_id === message.chat_id
+      ) {
+        const meeting = inbox.state.meetings.find((m) => m.origin.message_id === message.message_id)
+        if (meeting) {
+          meeting.origin = { ...message, message_id: receipt.message_id, message_type: 'text' }
+        }
+      }
+    } else {
+      const response =
+        index === 0 && job.mentions?.length
+          ? await sendMeetingPost(config, job, chunks[index]!, key)
+          : await reply(
+              config.profile,
+              message.message_id,
+              message.chat_type === 'group',
+              chunks[index]!,
+              key
+            )
+      const receipt = confirmedMessage(job, response)
+      inbox.state.receipts[receipt.message_id] = {
+        chat: message.chat_id,
+        session: job.session,
+        at: Date.now()
+      }
+    }
+    job.part = index + 1
+    delete job.firstAttempt
+    inbox.save()
+  }
+  if (job.published) {
+    for (const task of inbox.state.followUps.filter(
+      (r) => r.waitForPublication === job.requestId
+    )) {
+      task.anchor = job.published
+      delete task.waitForPublication
+    }
+  }
+}

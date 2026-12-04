@@ -5,8 +5,13 @@ import type { FeishuInbox } from './feishu-inbox'
 import { sendFeishuReply } from './feishu-transport'
 
 export type FollowUp = {
+  owner?: string
+  evidence?: string
+  waitForPublication?: string
   casebook?: string
   tracked?: boolean
+  registerTarget?: string
+  firstRegistration?: number
   registerId?: string
   recordId?: string
   id: string
@@ -117,7 +122,7 @@ export async function sendDueFollowUps(
   reply = sendFeishuReply
 ): Promise<void> {
   for (const row of inbox.state.followUps) {
-    if (row.closed || row.sentAt || row.due > Date.now()) {
+    if (row.waitForPublication || row.closed || row.sentAt || row.due > Date.now()) {
       continue
     }
     const route = config.routes.find(

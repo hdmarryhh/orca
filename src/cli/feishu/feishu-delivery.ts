@@ -1,11 +1,11 @@
+import { meetingDocumentContext } from './feishu-meeting-documents'
 import { acceptsContinuation } from './feishu-continuation'
-import { z } from 'zod'
 import { trackingPrompt, applyTrackingAnswer } from './feishu-tracking'
 import { meetingCommand } from './feishu-meetings'
-import { larkRequest, sendFeishuReply } from './feishu-transport'
+import { sendFeishuReply } from './feishu-transport'
 import { feishuActionPlan, executeFeishuAction } from './feishu-actions'
 import { followUpCommand } from './feishu-follow-up'
-import { createHash } from 'node:crypto'
+import { publishFeishuReply } from './feishu-reply'
 import { quietBotResultText } from '../../shared/bot-quiet-result'
 import type {
   AgentSendResult,
@@ -152,6 +152,16 @@ export async function deliverFeishuJob(
   if (job.phase === 'received' || job.phase === 'sending') {
     const replay = job.phase === 'sending'
     job.prompt ??= await feishuContext(config, authorized.destination, message)
+    if (!replay && job.meetingId) {
+      const documents = inbox.state.meetings.find((m) => m.id === job.meetingId)?.documents
+      if (documents?.length) {
+        job.prompt += await meetingDocumentContext(
+          config.profile,
+          authorized.destination,
+          documents
+        )
+      }
+    }
     if (!replay && authorized.destination.tracking && !job.liveUntil) {
       job.prompt = trackingPrompt(config, inbox, job, job.prompt, authorized.destination.tracking)
     }
@@ -200,90 +210,11 @@ export async function deliverFeishuJob(
   if (job.phase !== 'replying') {
     return
   }
-  const chunks = job.replies ?? []
-  while ((job.part ?? 0) < chunks.length) {
-    const index = job.part ?? 0
-    if (job.firstAttempt && Date.now() - job.firstAttempt > 55 * 60000) {
-      job.phase = 'held'
-      inbox.save()
-      throw new Error(
-        'Feishu delivery is uncertain after its deduplication window. Inspect the original conversation.'
-      )
-    }
-    job.firstAttempt ??= Date.now()
-    inbox.save()
-    const key = createHash('sha256').update(`${requestId}/${index}`).digest('hex').slice(0, 40)
-    if (job.liveUntil && job.meetingId) {
-      if (
-        Date.now() > job.liveUntil ||
-        inbox.state.meetings.find((m) => m.id === job.meetingId)?.ended
-      ) {
-        inbox.finish(job)
-        return
-      }
-      await larkRequest(config.profile, [
-        'vc',
-        '+meeting-message-send',
-        '--meeting-id',
-        job.meetingId,
-        '--msg-type',
-        'text',
-        '--uuid',
-        key,
-        '--text',
-        chunks[index]!
-      ])
-    } else if (job.inviter) {
-      const result = await larkRequest(
-        config.profile,
-        ['im', '+messages-send', '--user-id', job.inviter, '--idempotency-key', key, '--text', '-'],
-        chunks[index]!
-      )
-      if (message.message_type === 'meeting_invitation' && !job.meetingId) {
-        const receipt = z
-          .object({
-            data: z.object({
-              message_id: z.string().regex(/^om_[\w-]+$/),
-              chat_id: z.literal(message.chat_id)
-            })
-          })
-          .safeParse(result)
-        const meeting = inbox.state.meetings.find((m) => m.origin.message_id === message.message_id)
-        if (meeting && receipt.success) {
-          meeting.origin = {
-            ...message,
-            message_id: receipt.data.data.message_id,
-            message_type: 'text'
-          }
-        }
-      }
-    } else {
-      const response = await reply(
-        config.profile,
-        message.message_id,
-        message.chat_type === 'group',
-        chunks[index]!,
-        key
-      )
-      const parsed = z
-        .object({ data: z.object({ message_id: z.string().regex(/^om_[\w-]+$/) }) })
-        .safeParse(response)
-      if (parsed.success) {
-        inbox.state.receipts[parsed.data.data.message_id] = {
-          chat: message.chat_id,
-          session: job.session,
-          at: Date.now()
-        }
-      }
-    }
-    job.part = index + 1
-    delete job.firstAttempt
-    inbox.save()
-  }
+  await publishFeishuReply(config, inbox, job, reply)
   if (
     authorized.destination.continuationSession &&
     !job.meetingId &&
-    chunks.length &&
+    job.replies?.length &&
     message.sender_type === 'user' &&
     job.prompt
   ) {

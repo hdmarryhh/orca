@@ -125,7 +125,13 @@ const catalogue: Record<string, Action> = {
   'task.create': {
     command: 'task +create',
     fixed: 'tasklist-id',
-    input: 'summary description due assignee',
+    input: 'summary description due',
+    write: true
+  },
+  'task.create-assigned': {
+    command: 'task +create',
+    fixed: 'tasklist-id assignee',
+    input: 'summary description due',
     write: true
   },
   'task.update': {

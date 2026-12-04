@@ -12,6 +12,8 @@ import {
 } from './feishu-routing'
 
 export type FeishuJob = {
+  mentions?: string[]
+  published?: string
   classification?: { id: string; prompt: string; phase: 'new' | 'sending' | 'waiting' | 'accepted' }
   policy?: string
   inviter?: string
