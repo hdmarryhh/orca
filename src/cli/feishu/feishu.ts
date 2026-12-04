@@ -99,15 +99,34 @@ async function drain(
 }
 
 async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void> {
-  await checkFeishuBot(config)
   const directory = join(client.userDataPath, 'feishu', config.botOpenId)
   mkdirSync(directory, { recursive: true, mode: 0o700 })
-  const release = await lock(directory)
   const controller = new AbortController()
   const stop = () => controller.abort()
+  const managed = process.env.ORCA_FEISHU_DESKTOP === '1' && !!process.send
+  const report = (state: 'ready' | 'reconnecting' | 'error') => {
+    if (managed && process.connected) {
+      process.send?.(state, () => {})
+    }
+  }
+  if (managed) {
+    process.once('disconnect', stop)
+    if (!process.connected) {
+      stop()
+    }
+  }
+  let release: (() => Promise<void>) | undefined
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   try {
+    await checkFeishuBot(config)
+    if (controller.signal.aborted) {
+      return
+    }
+    release = await lock(directory)
+    if (controller.signal.aborted) {
+      return
+    }
     const inbox = new FeishuInbox(directory)
     if (client.isRemote && !client.environmentSelector) {
       throw new Error('Use a saved Orca environment to keep Feishu retries pinned to one host.')
@@ -118,20 +137,32 @@ async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void>
         return (await import('./feishu-socket.js')).listenFeishuSocket(
           config,
           inbox,
-          controller.signal
+          controller.signal,
+          managed ? report : undefined
         )
       }
+      let subscribed = false
       while (!controller.signal.aborted) {
         try {
           await listenFeishu(
             config.profile,
             (event) => inbox.receive(config, event),
-            controller.signal
+            controller.signal,
+            managed
+              ? () => {
+                  subscribed = true
+                  report('ready')
+                }
+              : undefined
           )
         } catch (error) {
           if (controller.signal.aborted) {
             break
           }
+          if (managed && !subscribed) {
+            throw error
+          }
+          report('reconnecting')
           console.error(error instanceof Error ? error.message : 'Feishu listener disconnected.')
           await delay(3000, undefined, { signal: controller.signal }).catch(() => {})
           if (!controller.signal.aborted) {
@@ -150,7 +181,10 @@ async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void>
   } finally {
     process.off('SIGTERM', stop)
     process.off('SIGINT', stop)
-    await release()
+    if (managed) {
+      process.off('disconnect', stop)
+    }
+    await release?.()
   }
 }
 
@@ -175,6 +209,10 @@ export const FEISHU_HANDLERS: Record<string, CommandHandler> = {
   'feishu listen': ({ flags, client }) => serve(configFrom(flags), client),
   'feishu check': async ({ flags, client, json }) => {
     const config = configFrom(flags)
+    if (flags.has('dry-run')) {
+      console.log(json ? JSON.stringify({ ok: true }) : 'Feishu configuration is valid.')
+      return
+    }
     await checkFeishuBot(config)
     for (const id of config.routes.flatMap((r) => [
       r.session,

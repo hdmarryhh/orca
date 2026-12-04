@@ -4,6 +4,8 @@ import { spawnProcess, runProcess } from '@orca/process-host'
 import { z } from 'zod'
 import type { FeishuConfig } from './feishu-routing'
 
+import { feishuBotOpenId } from '../../shared/feishu-bot-identity'
+
 export class FeishuApiError extends Error {
   constructor(
     readonly apiCode: number | undefined,
@@ -21,7 +23,7 @@ export async function larkRequest(
   cwd?: string
 ): Promise<unknown> {
   const result = await runProcess({
-    program: 'lark-cli',
+    program: process.env.ORCA_FEISHU_DESKTOP_CLI ?? 'lark-cli',
     args: ['--profile', profile, ...args, '--as', identity],
     input,
     cwd,
@@ -65,13 +67,7 @@ export async function larkRequest(
 
 export async function checkFeishuBot(config: FeishuConfig): Promise<void> {
   const result = await larkRequest(config.profile, ['api', 'GET', '/open-apis/bot/v3/info/'])
-  const info = z.object({ bot: z.object({ open_id: z.literal(config.botOpenId) }) })
-  if (
-    !info.safeParse(result).success &&
-    !z.object({ data: info }).safeParse(result).success &&
-    !z.object({ data: z.object({ open_id: z.literal(config.botOpenId) }) }).safeParse(result)
-      .success
-  ) {
+  if (feishuBotOpenId(result) !== config.botOpenId) {
     throw new Error('The profile returned a different Feishu bot. Check botOpenId.')
   }
 }
@@ -79,14 +75,21 @@ export async function checkFeishuBot(config: FeishuConfig): Promise<void> {
 export async function listenFeishu(
   profile: string,
   receive: (event: unknown) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onReady?: () => void
 ): Promise<void> {
   const child = spawnProcess({
-    program: 'lark-cli',
+    program: process.env.ORCA_FEISHU_DESKTOP_CLI ?? 'lark-cli',
     args: ['--profile', profile, 'event', 'consume', 'im.message.receive_v1', '--as', 'bot'],
-    stdio: ['pipe', 'pipe', 'inherit']
+    stdio: ['pipe', 'pipe', onReady ? 'pipe' : 'inherit']
   })
   const lines = createInterface({ input: child.stdout!, crlfDelay: Infinity })
+  const diagnostics = child.stderr && createInterface({ input: child.stderr })
+  diagnostics?.on('line', (line) => {
+    if (line === '[event] ready event_key=im.message.receive_v1') {
+      onReady?.()
+    }
+  })
   const stop = () => child.stdin?.end()
   signal.addEventListener('abort', stop, { once: true })
   if (signal.aborted) {
@@ -110,6 +113,7 @@ export async function listenFeishu(
     }
   } finally {
     signal.removeEventListener('abort', stop)
+    diagnostics?.close()
     lines.close()
     child.kill()
   }
