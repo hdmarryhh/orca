@@ -38,7 +38,7 @@ export function feishuCopy(t: Translate) {
     session: t('feishu.session', 'Orca chat'),
     sessionHelp: t(
       'feishu.sessionHelp',
-      'Create a dedicated native chat first. Choose it here or paste its session ID.'
+      'Choose a dedicated native chat, or use Copy Orca Session ID in its context menu and paste the ID here.'
     ),
     operators: t('feishu.operators', 'Allowed operators'),
     operatorsHelp: t(
