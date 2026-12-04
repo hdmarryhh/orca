@@ -4,9 +4,10 @@ const { readFileSync, readdirSync, statSync } = require('node:fs')
 const { isBuiltin } = require('node:module')
 const { dirname, join, relative, resolve } = require('node:path')
 
-// Candidates only: a false match matters only if it names a file the prune deleted.
-// The lookbehind skips member calls such as Buffer.from('...').
-const MODULE_SPECIFIER_RE = /(?<![.\w$])(from|import|require)\s*\(?\s*['"]([^'"\s]+)['"]/g
+const {
+  visitRuntimeImports
+} = require('./scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.cjs')
+
 const PACKAGE_SPECIFIER_RE = /^(?:@[\w.-]+\/)?[\w.-]+(?:\/|$)/
 const JS_MODULE_FILE_RE = /\.(?:c|m)?js$/
 const IMPORT_CONDITIONS = new Set(['node', 'import', 'default'])
@@ -170,7 +171,7 @@ function prunedRuntimeModuleReferences(nodeModulesDir, pathsBeforePrune, exemptP
     }
     visited.add(file)
     const importer = relative(nodeModulesDir, file).replace(/\\/g, '/')
-    for (const [, keyword, specifier] of readFileSync(file, 'utf8').matchAll(MODULE_SPECIFIER_RE)) {
+    visitRuntimeImports(readFileSync(file, 'utf8'), file, (specifier, keyword) => {
       if (specifier.startsWith('.')) {
         follow(importer, specifier, moduleFileCandidates(resolve(dirname(file), specifier)))
       } else if (PACKAGE_SPECIFIER_RE.test(specifier) && isPackagedExternalSpecifier(specifier)) {
@@ -178,7 +179,7 @@ function prunedRuntimeModuleReferences(nodeModulesDir, pathsBeforePrune, exemptP
           keyword === 'require' ? REQUIRE_CONDITIONS : IMPORT_CONDITIONS
         ])
       }
-    }
+    })
   }
   return [...new Set(problems)].sort()
 }
