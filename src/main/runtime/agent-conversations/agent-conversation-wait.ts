@@ -40,7 +40,7 @@ const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
  *  stored receipt for this caller and the accepting chat's own journal, never a later one. */
 export async function waitForAgentSend(
   ctx: RpcContext,
-  request: { requestId: string; timeoutMs?: number }
+  request: { requestId: string; timeoutMs?: number; includeReply?: boolean }
 ): Promise<AgentWaitResult> {
   const { requestId } = request
   const timeoutMs = Math.min(request.timeoutMs ?? AGENT_WAIT_DEFAULT_MS, AGENT_WAIT_MAX_MS)
@@ -83,6 +83,15 @@ export async function waitForAgentSend(
     Math.max(0, deadline - Date.now()),
     ctx.signal
   )
+  if (
+    request.includeReply &&
+    verdict.status === 'done' &&
+    verdict.turn === 'own' &&
+    verdict.outcome === 'success'
+  ) {
+    const withReply = await readAgentSendVerdict(host, chat, true, ctx.signal, true)
+    return { requestId, orcaSessionId, ...withReply }
+  }
   return { requestId, orcaSessionId, ...verdict }
 }
 

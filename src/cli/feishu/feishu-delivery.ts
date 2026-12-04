@@ -1,0 +1,251 @@
+import { currentAlertStage } from './feishu-alert-rules'
+import { advanceMinutes } from './feishu-meeting-minutes'
+import { startProcessing, endProcessing, processingNotice } from './feishu-processing'
+import { resolveTopicSession } from './feishu-topics'
+import { feishuAlertCommand } from './feishu-alerts'
+import { meetingDocumentContext } from './feishu-meeting-documents'
+import { acceptsContinuation } from './feishu-continuation'
+import { trackingPrompt, applyTrackingAnswer } from './feishu-tracking'
+import { meetingCommand } from './feishu-meetings'
+import type { sendFeishuReply } from './feishu-transport'
+import { feishuActionPlan, executeFeishuAction } from './feishu-actions'
+import { followUpCommand } from './feishu-follow-up'
+import { publishFeishuReply } from './feishu-reply'
+import { quietBotResultText } from '../../shared/bot-quiet-result'
+import type {
+  AgentSendResult,
+  AgentWaitResult
+} from '../../shared/agent-conversations/agent-conversation-contracts'
+import type { RuntimeClient } from '../runtime/client'
+import { feishuContext } from './feishu-context'
+import { routeFingerprint, routeFeishuMessage, type FeishuConfig } from './feishu-routing'
+import type { FeishuInbox, FeishuJob } from './feishu-inbox'
+
+export function splitFeishuReply(text: string): string[] {
+  const parts: string[] = []
+  let chunk = ''
+  let bytes = 0
+  for (const character of text) {
+    const size = Buffer.byteLength(character)
+    if (bytes + size > 8000) {
+      parts.push(chunk)
+      chunk = ''
+      bytes = 0
+    }
+    chunk += character
+    bytes += size
+  }
+  if (chunk) {
+    parts.push(chunk)
+  }
+  return parts
+}
+
+function queueReply(inbox: FeishuInbox, job: FeishuJob, text: string): void {
+  job.phase = 'replying'
+  job.replies = splitFeishuReply(text)
+  job.part = 0
+  inbox.save()
+}
+
+export async function deliverFeishuJob(
+  config: FeishuConfig,
+  inbox: FeishuInbox,
+  job: FeishuJob,
+  client: Pick<RuntimeClient, 'call'>,
+  reply?: typeof sendFeishuReply
+): Promise<void> {
+  const { message, requestId } = job
+  const authorized = routeFeishuMessage(config, message, inbox.followed)
+  if (
+    authorized?.destination.session !== job.session ||
+    (job.policy && routeFingerprint(authorized.destination) !== job.policy)
+  ) {
+    inbox.finish(job, false)
+    return
+  }
+  if (message.message_type === 'issue_review' && Date.now() - job.received > 86400000) {
+    inbox.finish(job, false)
+    return
+  }
+  if (
+    job.meetingId &&
+    (!authorized.destination.meetingName ||
+      (job.liveUntil &&
+        (Date.now() > job.liveUntil ||
+          inbox.state.meetings.find((m) => m.id === job.meetingId)?.ended)))
+  ) {
+    inbox.finish(job)
+    return
+  }
+  if (
+    !(await acceptsContinuation(inbox, job, authorized.destination.continuationSession, client))
+  ) {
+    return
+  }
+  if (
+    job.minutes &&
+    !(await advanceMinutes(
+      inbox,
+      job,
+      client,
+      await resolveTopicSession(inbox, job, authorized.destination, client)
+    ))
+  ) {
+    return
+  }
+  if (job.phase === 'received' && !job.prompt) {
+    const words = message.content.replace(/^(@\S+\s+)+/u, '').trim()
+    if (words.startsWith('/meeting ')) {
+      try {
+        queueReply(
+          inbox,
+          job,
+          await meetingCommand(config, inbox, authorized.destination, job, words)
+        )
+      } catch {
+        queueReply(
+          inbox,
+          job,
+          'Meeting operation unconfirmed. Check the meeting status and bot scopes before retrying.'
+        )
+      }
+    }
+    if (message.sender_type === 'user' && /^\/alert(?: |$)/.test(words)) {
+      queueReply(inbox, job, feishuAlertCommand(inbox, job.session, words))
+    }
+    const control = followUpCommand(inbox, authorized.destination, message, words)
+    if (control !== null) {
+      queueReply(inbox, job, control)
+    }
+    if (message.sender_type === 'user' && words === '/actions') {
+      queueReply(
+        inbox,
+        job,
+        Object.keys(authorized.destination.actions).join(', ') || 'No Feishu actions granted.'
+      )
+    }
+    if (message.sender_type === 'user' && words.startsWith('/do ')) {
+      try {
+        const plan = feishuActionPlan(authorized.destination, message, words)
+        if (!plan) {
+          throw new Error('Unknown Feishu action.')
+        }
+        if (plan.write) {
+          job.phase = 'held'
+          inbox.save()
+        }
+        queueReply(inbox, job, await executeFeishuAction(config, message, plan))
+      } catch {
+        queueReply(
+          inbox,
+          job,
+          'The Feishu action could not be verified. Check its inputs, identity, scopes and the target before retrying.'
+        )
+      }
+    }
+  }
+  if (job.phase === 'received' || job.phase === 'sending') {
+    const target = await resolveTopicSession(inbox, job, authorized.destination, client)
+    if (
+      authorized.destination.processingStatus &&
+      message.sender_type === 'user' &&
+      !job.meetingId &&
+      !job.eventKey
+    ) {
+      await startProcessing(config.profile, inbox, job)
+    }
+    const replay = job.phase === 'sending'
+    job.prompt ??= await feishuContext(config, authorized.destination, message)
+    if (!replay && job.meetingId) {
+      const documents = inbox.state.meetings.find((m) => m.id === job.meetingId)?.documents
+      if (documents?.length) {
+        job.prompt += await meetingDocumentContext(
+          config.profile,
+          authorized.destination,
+          documents
+        )
+      }
+    }
+    if (!replay && authorized.destination.tracking && !job.liveUntil) {
+      job.prompt = trackingPrompt(config, inbox, job, job.prompt, authorized.destination.tracking)
+    }
+    job.phase = 'sending'
+    inbox.save()
+    const { result } = await client.call<AgentSendResult>(
+      'agent.send',
+      { id: target, text: job.prompt },
+      { orchestrationRequestId: requestId, ...(replay ? { orchestrationReplayOnly: true } : {}) }
+    )
+    if (result.status === 'accepted') {
+      job.phase = 'waiting'
+      inbox.save()
+    } else {
+      if (job.processing) {
+        job.processing.failed = true
+      }
+      queueReply(inbox, job, 'Orca declined this request. Check the dedicated chat in Orca.')
+    }
+  }
+  if (job.phase === 'waiting') {
+    const { result } = await client.call<AgentWaitResult>(
+      'agent.wait',
+      { requestId, timeoutMs: 4000, includeReply: true },
+      { timeoutMs: 14000 }
+    )
+    if (result.status === 'timed_out') {
+      await processingNotice(config.profile, inbox, job)
+      return
+    }
+    if (job.processing) {
+      job.processing.failed = result.status === 'done' && result.outcome === 'failure'
+    }
+    const text =
+      result.status === 'done' &&
+      result.turn === 'own' &&
+      result.outcome === 'success' &&
+      result.reply !== undefined
+        ? quietBotResultText(
+            authorized.destination.tracking && !job.liveUntil
+              ? applyTrackingAnswer(
+                  config,
+                  inbox,
+                  job,
+                  authorized.destination.tracking,
+                  result.reply
+                )
+              : result.reply
+          )
+        : 'Orca could not return a separate answer for this request. Check the dedicated chat in Orca.'
+    queueReply(inbox, job, text)
+  }
+  if (job.phase !== 'replying') {
+    return
+  }
+  const incident =
+    job.alertStage && currentAlertStage(inbox, job, authorized.destination, Date.now())
+  if (job.alertStage && !incident) {
+    inbox.finish(job, false)
+    return
+  }
+  await endProcessing(config.profile, inbox, job)
+  await publishFeishuReply(config, inbox, job, reply)
+  if (incident) {
+    incident.stage++
+  }
+  if (
+    authorized.destination.continuationSession &&
+    !job.meetingId &&
+    job.replies?.length &&
+    message.sender_type === 'user' &&
+    job.prompt
+  ) {
+    const topics = (inbox.state.topics ??= {})
+    const current = topics[job.session] ?? []
+    topics[job.session] = [
+      ...current.slice(-7),
+      { id: message.message_id, text: message.content.slice(0, 500), at: Date.now() }
+    ]
+  }
+  inbox.finish(job)
+}

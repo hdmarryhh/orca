@@ -1,0 +1,194 @@
+import { retryStatusCleanup, endProcessing } from './feishu-processing'
+import { queueAlertReminders } from './feishu-alert-rules'
+import { feishuOperations } from './feishu-actions'
+import { reviewFeishuIssues } from './feishu-issue-review'
+import { readFileSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { lock } from 'proper-lockfile'
+import { getRequiredStringFlag } from '../arguments/flags'
+import type { CommandHandler } from '../dispatch/dispatch'
+import type { RuntimeClient } from '../runtime/client'
+import { RuntimeClientError } from '../runtime/connection/types'
+import { feishuConfig, type FeishuConfig } from './feishu-routing'
+import { checkFeishuBot, listenFeishu } from './feishu-transport'
+import { FeishuInbox } from './feishu-inbox'
+import { registerTrackedTasks } from './feishu-tracking'
+import { recoverFeishuHistory } from './feishu-history'
+import { pollFeishuMeeting } from './feishu-meetings'
+import { sendDueFollowUps } from './feishu-follow-up'
+import { deliverFeishuJob } from './feishu-delivery'
+
+function configFrom(flags: Map<string, string | boolean>): FeishuConfig {
+  return feishuConfig.parse(
+    JSON.parse(readFileSync(getRequiredStringFlag(flags, 'config'), 'utf8'))
+  )
+}
+
+async function drain(
+  config: FeishuConfig,
+  client: RuntimeClient,
+  inbox: FeishuInbox,
+  signal: AbortSignal
+): Promise<void> {
+  const retries = new Map<string, { at: number; backoff: number }>()
+  let nextScan = 0
+  let nextFollowUp = 0
+  while (!signal.aborted) {
+    if (Date.now() >= nextScan) {
+      await retryStatusCleanup(config, inbox)
+      for (const route of config.routes) {
+        await recoverFeishuHistory(config, route, inbox).catch((error) =>
+          console.error('Feishu history:', error.message)
+        )
+      }
+      for (const route of config.routes) {
+        await reviewFeishuIssues(config, route, inbox, Date.now()).catch(() =>
+          console.error('Feishu issue review could not read its bound table or source message.')
+        )
+        await registerTrackedTasks(config, route, inbox).catch((error) =>
+          console.error('Feishu task register:', error.message)
+        )
+      }
+      nextScan = Date.now() + 60_000
+    }
+    if (Date.now() >= nextFollowUp) {
+      queueAlertReminders(config, inbox, Date.now())
+      await sendDueFollowUps(config, inbox).catch((error) =>
+        console.error('Feishu reminder delivery:', error.message)
+      )
+      for (const meeting of inbox.state.meetings) {
+        await pollFeishuMeeting(config, inbox, meeting).catch((error) =>
+          console.error('Feishu meeting poll:', error.message)
+        )
+      }
+      nextFollowUp = Date.now() + 5000
+    }
+    const sessions = new Set<string>()
+    const next = inbox.state.jobs.filter((job) => {
+      if (job.phase === 'held' || sessions.has(job.session)) {
+        return false
+      }
+      sessions.add(job.session)
+      return (retries.get(job.requestId)?.at ?? 0) <= Date.now()
+    })
+    await Promise.all(
+      next.map(async (job) => {
+        try {
+          await deliverFeishuJob(config, inbox, job, client)
+          retries.delete(job.requestId)
+        } catch (error) {
+          if (error instanceof RuntimeClientError && error.code === 'retry_not_replayable') {
+            if (job.processing) {
+              job.processing.failed = true
+              await endProcessing(config.profile, inbox, job)
+            }
+            job.phase = 'held'
+            inbox.save()
+          }
+          const backoff = Math.min(60_000, (retries.get(job.requestId)?.backoff ?? 1000) * 2)
+          retries.set(job.requestId, { at: Date.now() + backoff, backoff })
+          console.error(
+            `Feishu request ${job.requestId} (${job.phase}): ${error instanceof Error ? error.message : 'delivery failed'}`
+          )
+        }
+      })
+    )
+    await delay(500, undefined, { signal }).catch(() => {})
+  }
+}
+
+async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void> {
+  await checkFeishuBot(config)
+  const directory = join(client.userDataPath, 'feishu', config.botOpenId)
+  mkdirSync(directory, { recursive: true, mode: 0o700 })
+  const release = await lock(directory)
+  const controller = new AbortController()
+  const stop = () => controller.abort()
+  process.once('SIGINT', stop)
+  process.once('SIGTERM', stop)
+  try {
+    const inbox = new FeishuInbox(directory)
+    if (client.isRemote && !client.environmentSelector) {
+      throw new Error('Use a saved Orca environment to keep Feishu retries pinned to one host.')
+    }
+    inbox.bind(config, client.environmentSelector ?? 'local')
+    const listen = async () => {
+      if (config.transport === 'sdk') {
+        return (await import('./feishu-socket.js')).listenFeishuSocket(
+          config,
+          inbox,
+          controller.signal
+        )
+      }
+      while (!controller.signal.aborted) {
+        try {
+          await listenFeishu(
+            config.profile,
+            (event) => inbox.receive(config, event),
+            controller.signal
+          )
+        } catch (error) {
+          if (controller.signal.aborted) {
+            break
+          }
+          console.error(error instanceof Error ? error.message : 'Feishu listener disconnected.')
+          await delay(3000, undefined, { signal: controller.signal }).catch(() => {})
+          if (!controller.signal.aborted) {
+            await checkFeishuBot(config)
+          }
+        }
+      }
+    }
+    const tasks = [listen(), drain(config, client, inbox, controller.signal)]
+    try {
+      await Promise.all(tasks)
+    } finally {
+      stop()
+      await Promise.allSettled(tasks)
+    }
+  } finally {
+    process.off('SIGTERM', stop)
+    process.off('SIGINT', stop)
+    await release()
+  }
+}
+
+export const FEISHU_HANDLERS: Record<string, CommandHandler> = {
+  'feishu actions': async ({ json }) => {
+    const operations = Object.entries(feishuOperations).map(([operation, action]) => ({
+      operation,
+      command: action.command,
+      bind: action.fixed?.split(' ') ?? [],
+      input: action.input?.split(' ') ?? [],
+      identity: action.user ? 'user' : 'bot',
+      write: action.write === true
+    }))
+    if (json) {
+      console.log(JSON.stringify(operations))
+    } else {
+      console.table(
+        operations.map((r) => ({ ...r, bind: r.bind.join(', '), input: r.input.join(', ') }))
+      )
+    }
+  },
+  'feishu listen': ({ flags, client }) => serve(configFrom(flags), client),
+  'feishu check': async ({ flags, client, json }) => {
+    const config = configFrom(flags)
+    await checkFeishuBot(config)
+    for (const id of config.routes.flatMap((r) => [
+      r.session,
+      ...(r.continuationSession ? [r.continuationSession] : [])
+    ])) {
+      const { result } = await client.call<{ kind: string }>('agent.show', { id })
+      if (result.kind !== 'chat') {
+        throw new Error('Feishu delivery requires a dedicated Orca chat.')
+      }
+    }
+    console.log(
+      json
+        ? JSON.stringify({ ok: true, routes: config.routes.length })
+        : `Feishu bot verified. ${config.routes.length} Orca chat routes resolved.`
+    )
+  }
+}
