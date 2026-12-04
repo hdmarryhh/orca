@@ -49,10 +49,8 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   grok: 'grok',
   antigravity: 'antigravity',
   cursor: 'cursor',
-  copilot: 'copilot',
   zcode: 'zcode',
-  muse: 'muse',
-  deepseek: 'deepseek'
+  muse: 'muse'
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a Record<UsageProviderKey, …>.
@@ -104,9 +102,7 @@ function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
     opencodeGoApiKeyConfigured: partial.opencodeGoApiKeyConfigured === true,
     grokAuthConfigured: partial.grokAuthConfigured === true,
     cursorAuthConfigured: partial.cursorAuthConfigured === true,
-    copilotAuthConfigured: partial.copilotAuthConfigured === true,
     zcodePlanApiKeyConfigured: partial.zcodePlanApiKeyConfigured === true,
-    deepseekApiKeyConfigured: partial.deepseekApiKeyConfigured === true,
     claudeTarget: partial.claudeTarget ?? { runtime: 'host', wslDistro: null },
     codexTarget: partial.codexTarget ?? { runtime: 'host', wslDistro: null },
     antigravityTarget: partial.antigravityTarget ?? { runtime: 'host', wslDistro: null },
@@ -142,13 +138,9 @@ function isSetUpHere(local: RateLimitState, key: UsageProviderKey): boolean {
 
 // Why: these credentials live in this device's safe storage, so the host cannot reuse them.
 function isSignInSavedHereOnly(local: RateLimitState, key: UsageProviderKey): boolean {
-  if (key === 'minimax') {
-    return local.minimaxApiKeyConfigured || local.minimaxCookieConfigured
-  }
-  if (key === 'zcode') {
-    return local.zcodePlanApiKeyConfigured === true
-  }
-  return key === 'deepseek' && local.deepseekApiKeyConfigured === true
+  return key === 'minimax'
+    ? local.minimaxApiKeyConfigured || local.minimaxCookieConfigured
+    : key === 'zcode' && local.zcodePlanApiKeyConfigured === true
 }
 
 // Only explicit setup failures qualify; unavailable can also mean an old CLI or an account switch without a reading.
@@ -162,9 +154,7 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'zcode',
   'antigravity',
   'cursor',
-  'copilot',
-  'muse',
-  'deepseek'
+  'muse'
 ])
 
 /** Null may mean an unfinished or skipped fetch; only positive absence can establish missing host setup. */

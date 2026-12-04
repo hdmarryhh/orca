@@ -2,7 +2,6 @@ import '../../orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../browser-blank-page'
 import { kagiQueryWithoutToken } from './kagi-token-query'
 import { getCurrentLocalPlatform } from '../../execution-host/execution-host'
-import { isHttpDefaultLocalHostname } from './http-default-local-host'
 import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-component'
 
 const LOCAL_ADDRESS_PATTERN =
@@ -69,7 +68,11 @@ function isValidDnsName(name: string): boolean {
     )
 }
 
-/** Avoids parsing a dotted host and port as a scheme; local names and private IPv4 default to HTTP. */
+function isHttpDefaultLocalHostname(hostname: string): boolean {
+  return hostname.endsWith('.localhost') || hostname.endsWith('.local')
+}
+
+/** Avoids parsing a dotted host and port as a scheme; .localhost and .local default to HTTP. */
 function classifySchemeLessDomainPortAddress(input: string): URL | null {
   const match = /^([^\s/\\:@?#]+):\d+(?:[/?#].*)?$/.exec(input)
   if (!match || !match[1].includes('.')) {
@@ -81,10 +84,7 @@ function classifySchemeLessDomainPortAddress(input: string): URL | null {
     if (!isValidDnsName(hostname)) {
       return null
     }
-    // The parser drops a default port, so an empty one here means the input named 443.
-    return url.port !== '' && isHttpDefaultLocalHostname(hostname)
-      ? new URL(`http://${input}`)
-      : url
+    return isHttpDefaultLocalHostname(hostname) ? new URL(`http://${input}`) : url
   } catch {
     return null
   }

@@ -30,7 +30,6 @@ export function reduceAgentStatusLiveUpdate(
     registryMatched,
     providerSession,
     providerSessionChanged,
-    conversationReset,
     migrationUnsupported,
     aggregateRelevantChange,
     sortRelevantChange
@@ -63,12 +62,7 @@ export function reduceAgentStatusLiveUpdate(
     nextLaunchConfigs = { ...state.agentLaunchConfigByPaneKey }
     delete nextLaunchConfigs[paneKey]
   }
-  const recordChange = liveResumeRecordChange(
-    existingSleepingRecord,
-    liveRecoveryRecord,
-    entry,
-    conversationReset
-  )
+  const recordChange = liveResumeRecordChange(existingSleepingRecord, liveRecoveryRecord)
   if (recordChange === 'clear') {
     nextSleepingAgentSessions = replaceRecordEntries<SleepingAgentSessionRecord>(
       state.sleepingAgentSessionsByPaneKey,

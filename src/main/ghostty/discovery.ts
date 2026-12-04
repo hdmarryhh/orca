@@ -2,12 +2,12 @@ import { homedir, platform } from 'node:os'
 import path from 'node:path'
 import { stat } from 'node:fs/promises'
 
-// Ghostty's XDG config home; on Windows its lookup falls back to LOCALAPPDATA.
-export function ghosttyConfigHome(home: string, plat: NodeJS.Platform): string {
-  if (plat === 'win32') {
-    return process.env.XDG_CONFIG_HOME || process.env.LOCALAPPDATA || home
+// Ghostty gives XDG paths priority over native macOS paths.
+function xdgConfigDirs(home: string): string[] {
+  if (process.env.XDG_CONFIG_HOME) {
+    return [path.posix.join(process.env.XDG_CONFIG_HOME, 'ghostty')]
   }
-  return process.env.XDG_CONFIG_HOME || path.posix.join(home, '.config')
+  return [path.posix.join(home, '.config', 'ghostty')]
 }
 
 // Load config.ghostty before legacy config; later files override earlier ones.
@@ -18,33 +18,24 @@ function withFilenames(dirs: string[]): string[] {
   ])
 }
 
-function windowsConfigPaths(configHome: string): string[] {
-  const base = path.win32.join(configHome, 'ghostty')
-  return [path.win32.join(base, 'config.ghostty'), path.win32.join(base, 'config')]
-}
-
-// Ghostty never reads APPDATA, but older Orca builds looked there, so a config kept only there still imports.
-function windowsRoamingConfigPaths(): string[] {
-  return platform() === 'win32' && process.env.APPDATA
-    ? windowsConfigPaths(process.env.APPDATA)
-    : []
-}
-
 export function getGhosttyConfigPaths(): string[] {
   const home = homedir()
   const plat = platform()
 
   switch (plat) {
-    case 'darwin':
-      // Ghostty gives XDG paths priority over native macOS paths.
-      return withFilenames([
-        path.posix.join(ghosttyConfigHome(home, plat), 'ghostty'),
-        path.posix.join(home, 'Library', 'Application Support', 'com.mitchellh.ghostty')
-      ])
-    case 'linux':
-      return withFilenames([path.posix.join(ghosttyConfigHome(home, plat), 'ghostty')])
-    case 'win32':
-      return windowsConfigPaths(ghosttyConfigHome(home, plat))
+    case 'darwin': {
+      const dirs = xdgConfigDirs(home)
+      dirs.push(path.posix.join(home, 'Library', 'Application Support', 'com.mitchellh.ghostty'))
+      return withFilenames(dirs)
+    }
+    case 'linux': {
+      return withFilenames(xdgConfigDirs(home))
+    }
+    case 'win32': {
+      const appData = process.env.APPDATA || home
+      const base = path.win32.join(appData, 'ghostty')
+      return [path.win32.join(base, 'config.ghostty'), path.win32.join(base, 'config')]
+    }
     case 'aix':
     case 'android':
     case 'cygwin':
@@ -57,9 +48,9 @@ export function getGhosttyConfigPaths(): string[] {
   }
 }
 
-async function existingFiles(paths: string[]): Promise<string[]> {
+export async function findGhosttyConfigPaths(): Promise<string[]> {
   const found: string[] = []
-  for (const p of paths) {
+  for (const p of getGhosttyConfigPaths()) {
     try {
       const s = await stat(p)
       if (s.isFile()) {
@@ -70,12 +61,6 @@ async function existingFiles(paths: string[]): Promise<string[]> {
     }
   }
   return found
-}
-
-export async function findGhosttyConfigPaths(): Promise<string[]> {
-  const found = await existingFiles(getGhosttyConfigPaths())
-  // Fallback only: discovered files merge with later ones overriding, so Roaming must not shadow Ghostty's own config.
-  return found.length > 0 ? found : existingFiles(windowsRoamingConfigPaths())
 }
 
 export async function findGhosttyConfigPath(): Promise<string | null> {

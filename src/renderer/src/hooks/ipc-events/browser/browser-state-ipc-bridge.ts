@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   acceptBrowserGuestMetadata,
   clearBrowserGuestMetadata
@@ -12,7 +11,6 @@ import {
 } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { getLocalFloatingBrowserPageIds } from '../mobile-driver/mobile-driver-ipc-bridge'
 import { useAppStore } from '../../../store/index'
 import { findPage } from '../../../store/slices/browser/pages/browser-page-records'
 import {
@@ -44,11 +42,6 @@ function isClientHostedBrowserPage(browserPageId: string): boolean {
     useAppStore.getState().remoteBrowserPageHandlesByPageId[browserPageId]?.placement?.kind ===
     'client'
   )
-}
-
-/** Local floating pages stay hosted in this desktop even while viewing a remote server. */
-function isLocalFloatingBrowserPage(browserPageId: string): boolean {
-  return getLocalFloatingBrowserPageIds().has(browserPageId)
 }
 
 /** One automation-visibility lease per page while main reports it held; repeats are ignored. */
@@ -88,7 +81,7 @@ export function registerBrowserStateIpcBridge(
   )
   unsubs.push(
     window.api.browser.onGuestLoadFailed(({ browserPageId, loadError }) => {
-      if (isRuntimeEnvironmentActive() && !isLocalFloatingBrowserPage(browserPageId)) {
+      if (isRuntimeEnvironmentActive()) {
         return
       }
       useAppStore.getState().updateBrowserPageState(browserPageId, {
@@ -106,11 +99,7 @@ export function registerBrowserStateIpcBridge(
   }
   const unsubscribeCertificateFailure = window.api.browser.onCertificateFailureChanged?.(
     ({ browserPageId, failure }) => {
-      if (
-        isRuntimeEnvironmentActive() &&
-        !isClientHostedBrowserPage(browserPageId) &&
-        !isLocalFloatingBrowserPage(browserPageId)
-      ) {
+      if (isRuntimeEnvironmentActive() && !isClientHostedBrowserPage(browserPageId)) {
         return
       }
       useAppStore.getState().setBrowserPageCertificateFailure(browserPageId, failure)
@@ -136,19 +125,9 @@ export function registerBrowserStateIpcBridge(
       const store = useAppStore.getState()
       store.setBrowserPageAudible(browserPageId, audible)
       // Why: main reports each newly registered guest, and a new guest (eviction, crash) starts unmuted.
-      const page = findPage(store.browserPagesByWorkspace, browserPageId)
-      const tabId = page?.workspaceId
+      const tabId = findPage(store.browserPagesByWorkspace, browserPageId)?.workspaceId
       if (tabId && store.browserAudioMutedTabIds[tabId]) {
-        void window.api.browser.setPageAudioMuted(
-          ORCA_LAYOUT_OWNER_IS_MAIN
-            ? {
-                browserPageId,
-                muted: true,
-                browserTabId: tabId,
-                worktreeId: page.worktreeId
-              }
-            : { browserPageId, muted: true }
-        )
+        void window.api.browser.setPageAudioMuted({ browserPageId, muted: true })
       }
     }
   )
@@ -170,27 +149,21 @@ export function registerBrowserStateIpcBridge(
   }
   unsubs.push(
     window.api.browser.onNavigationUpdate(({ browserPageId, url, title }) => {
-      if (isRuntimeEnvironmentActive() && !isLocalFloatingBrowserPage(browserPageId)) {
+      if (isRuntimeEnvironmentActive()) {
         return
       }
       const store = useAppStore.getState()
       // The redacted live registry must precede the raw persisted store update.
       rememberLiveBrowserUrl(browserPageId, redactKagiSessionToken(url))
-      const existing = findPage(store.browserPagesByWorkspace, browserPageId)
-      if (existing && existing.url === url && existing.title === title && !existing.loading) {
-        return
-      }
-      if (!existing || existing.url !== url) {
-        store.setBrowserPageUrl(browserPageId, url)
-      }
+      store.setBrowserPageUrl(browserPageId, url)
       store.updateBrowserPageState(browserPageId, { title, loading: false })
     })
   )
   unsubs.push(
     window.api.browser.onActivateView(({ worktreeId, browserPageId }) => {
-      acquireBrowserAutomationBootstrapLease(worktreeId, browserPageId, {
-        floatingOnly: isRuntimeEnvironmentActive()
-      })
+      if (!isRuntimeEnvironmentActive()) {
+        acquireBrowserAutomationBootstrapLease(worktreeId, browserPageId)
+      }
     })
   )
   // Why: main owns capture holds and sends each page's first hold and last release; no reply is awaited.

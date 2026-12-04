@@ -2,7 +2,6 @@
 import { dirname, join } from 'node:path'
 import { runProcess, spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
-import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
 import {
   ORCAD_LOCAL_SERVE_SELECTION_ENTRY,
   ORCAD_LOCAL_SERVE_SELECTION_FLAGS as FLAGS,
@@ -18,10 +17,7 @@ import {
   orcadServeArgs,
   type ServeOrcaAppArgs
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
-import {
-  ORCA_SERVE_APPIMAGE_ENV,
-  ORCA_SERVE_DESKTOP_PROFILE_ENV
-} from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { ORCA_SERVE_APPIMAGE_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { SPEECH_RECOGNIZER_DIR_ENV } from '../../../../shared/speech/native-recognizer/speech-recognizer-package'
 import {
   ORCA_SERVE_CANDIDATE_TXN_ENV,
@@ -53,15 +49,11 @@ export async function resolveLocalServeRuntime(
     }
   }
   const entry = join(options.appRoot, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
-  const selectionEnv: NodeJS.ProcessEnv = { ...process.env }
-  deleteEnvKeys(selectionEnv, ['BUN_OPTIONS'])
   try {
     const result = await run({
       program: options.executable,
       args: [entry, FLAGS.userData, options.userDataPath, FLAGS.appRoot, options.appRoot],
-      // Run from the executable's real OS directory (entry may live inside app.asar) so BUN_BE_BUN cannot autoload untrusted repo bunfig.toml/.env.
-      cwd: dirname(options.executable),
-      env: { ...selectionEnv, ELECTRON_RUN_AS_NODE: '1', BUN_BE_BUN: '1' },
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
       // Show pinned-Node download progress so first-run selection does not appear hung.
       stdio: ['ignore', 'pipe', 'inherit'],
       timeoutMs: SELECTION_TIMEOUT_MS
@@ -105,8 +97,6 @@ export function orcadServeProcessSpec(
     // Always set: a value inherited from an Orca terminal would name another install's copy.
     [SPEECH_RECOGNIZER_DIR_ENV]: speechRecognizerDir ?? '',
     [ORCA_SERVE_APPIMAGE_ENV]: appImagePath ?? '',
-    // Shares the desktop's profile, so it must ask like the desktop, never grant on its own.
-    [ORCA_SERVE_DESKTOP_PROFILE_ENV]: '1',
     // A service manager restarts this server, so it must not run terminals that die with it.
     [ORCA_SERVE_SUPERVISED_ENV]: args.supervise === true ? '1' : '',
     // The child clears both on start, so nothing it launches inherits this supervisor.
@@ -119,8 +109,8 @@ export function orcadServeProcessSpec(
   }
   const inherited: ProcessSpec['stdio'] =
     args.recipeJson === true ? ['ignore', 'pipe', 'inherit'] : 'inherit'
-  // Inherited BUN_BE_BUN would run compiled orcad as a plain interpreter; BUN_OPTIONS still runs in compiled binaries.
-  deleteEnvKeys(env, ['BUN_BE_BUN', 'BUN_OPTIONS'])
+  // Inherited from the standalone launcher, it would run the compiled orcad as a plain Bun interpreter.
+  delete env.BUN_BE_BUN
   return {
     program: selection.runtime,
     args: [...(selection.entry ? [selection.entry] : []), ...orcadServeArgs(args, webClientRoot)],

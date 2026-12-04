@@ -1,5 +1,4 @@
 // RPC readiness cannot prove terminal health; cross the daemon socket boundary for its own self-test.
-import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { hashOrcadLauncher } from '../../../shared/remote-runtime/orcad-distribution/orcad-build-identity'
 import { confirmPtyProcessCeiling } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
 import process from 'node:process'
@@ -33,12 +32,11 @@ type PtySelfTest = {
 
 /** Hash launcher contents: inherited version strings cannot prove that rollback replaced a build. */
 export function computeOrcadBuildHash(entryPath = process.argv[1]): string {
-  const targetPath = isBunCompiledExecutable(entryPath) ? process.execPath : entryPath
-  if (!targetPath) {
+  if (!entryPath) {
     return 'unknown'
   }
   try {
-    return hashOrcadLauncher(targetPath)
+    return hashOrcadLauncher(entryPath)
   } catch {
     return 'unknown'
   }
@@ -118,7 +116,6 @@ export async function collectOrcadHealth(
     terminalDaemon: await collectTerminalDaemonHealth(),
     ...(profileStateAuthority ? { profileStateAuthority } : {}),
     stopRequests: ORCAD_STOP_REQUESTS_CAPABILITY,
-    fencedManagedStop: true,
     ...(previousIdleStop !== undefined ? { previousIdleStop } : {}),
     previousUnexpectedExit: orcadPreviousUnexpectedExit()
   }

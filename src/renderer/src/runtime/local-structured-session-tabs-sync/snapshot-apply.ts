@@ -19,11 +19,8 @@ import {
   noteRetiredValue,
   sameSessionTabsPublicationLineage
 } from '../web-session-tabs-sync/tracking/publisher-identity-fences'
-import {
-  hasMissingAgentSessionTab,
-  isKnownStructuredSessionWorktree,
-  isVersionOnlyStructuredSessionRepeat
-} from '../native-chat/local-sessions/local-structured-session-tab-retirement'
+import { isKnownStructuredSessionWorktree } from '../native-chat/local-sessions/local-structured-session-tab-retirement'
+import { structuralValuesEqual } from '../../../../shared/collections/structural-value-equality'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -77,6 +74,18 @@ export type StructuredSessionSnapshotApplyOptions = {
   onDrawnChatLabel?: (change: DrawnChatLabel) => void
   /** Stream frames: one that repeats the last applied frame at a newer version only advances the cursor. */
   skipVersionOnlyRepeats?: boolean
+}
+
+function differsOnlyInVersion(
+  applied: RuntimeMobileSessionTabsResult | undefined,
+  next: RuntimeMobileSessionTabsResult
+): boolean {
+  if (!applied) {
+    return false
+  }
+  const { snapshotVersion: _applied, ...appliedContent } = applied
+  const { snapshotVersion: _next, ...nextContent } = next
+  return structuralValuesEqual(appliedContent, nextContent)
 }
 
 export function applyStructuredSessionTabSnapshots(
@@ -185,26 +194,16 @@ export function applyLocalStructuredSessionTabSnapshots<
       registriesGrew = true
       continue
     }
-    const sameVersion =
-      prior !== undefined && sharesLineage && snapshot.snapshotVersion === prior.snapshotVersion
     if (
       prior &&
       sharesLineage &&
-      (snapshot.snapshotVersion < prior.snapshotVersion ||
-        (sameVersion && !options.reacceptCurrentVersion && options.authoritative !== true))
+      (options.reacceptCurrentVersion
+        ? snapshot.snapshotVersion < prior.snapshotVersion
+        : snapshot.snapshotVersion <= prior.snapshotVersion)
     ) {
       continue
     }
     const effectiveSnapshot = suppressCancelledStructuredSessionTabs(snapshot, { kind: 'local' })
-    const drawn = options.framesDraw?.(snapshot.worktree) === true
-    const existingTabs = current.unifiedTabsByWorktree[snapshot.worktree]
-    if (
-      sameVersion &&
-      !options.reacceptCurrentVersion &&
-      (drawn || !hasMissingAgentSessionTab(existingTabs, effectiveSnapshot.tabs))
-    ) {
-      continue
-    }
     for (const tab of effectiveSnapshot.tabs) {
       if (tab.type === 'agent-session') {
         options.onAcceptedAgentSession?.(snapshot.worktree, tab.sessionId)
@@ -212,7 +211,9 @@ export function applyLocalStructuredSessionTabSnapshots<
     }
     const versionOnlyRepeat =
       options.skipVersionOnlyRepeats === true &&
-      isVersionOnlyStructuredSessionRepeat(prior, effectiveSnapshot, existingTabs, drawn)
+      prior?.publicationEpoch === snapshot.publicationEpoch &&
+      differsOnlyInVersion(prior.applied, effectiveSnapshot)
+    const drawn = !versionOnlyRepeat && options.framesDraw?.(snapshot.worktree) === true
     if (!versionOnlyRepeat) {
       const projected = projectLocalStructuredSessionTabs(effectiveSnapshot)
       const applyOptions = {

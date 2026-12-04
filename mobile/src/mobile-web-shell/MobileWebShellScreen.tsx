@@ -42,7 +42,6 @@ import { isStandaloneSessionHref } from '../navigation/host-stack-navigation'
 import { nativeSessionReturn, nativeStackReturn } from './routing/native-stack-return'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
-  isBridgeHostFileVerb,
   storageReadParamsSchema,
   type BridgeNativeVerb
 } from './bridge/native-capabilities/bridge-native-verbs'
@@ -176,7 +175,7 @@ export function MobileWebShellScreen({
   const serveNativeVerb = (verb: BridgeNativeVerb, params: unknown): Promise<unknown> =>
     verb === 'native.storage.read'
       ? readWorkspaceKey(storageReadParamsSchema.parse(params).key).then((value) => ({ value }))
-      : isBridgeHostFileVerb(verb)
+      : verb === 'native.pdf.view' || verb === 'native.file.share'
         ? serveHostFile(verb, params)
         : verb === 'native.image.act'
           ? serveImageAction(params)

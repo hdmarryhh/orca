@@ -1,18 +1,14 @@
-import { botGroupRoom } from '../../../src/shared/bots/bot-group'
-import type { BotGroupRoomPlace } from './bot-group-room-host'
-import { hostBotsKey } from './host-bots-read'
 import { botFailureMessage } from './bot-failure-message'
 import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupTurns'
-import { useMemo, useState } from 'react'
+import { MobileBotGroupReader } from './MobileBotGroupTurns'
+import { useCallback, useMemo, useState } from 'react'
 import { Keyboard, Pressable, Text, View } from 'react-native'
 import { ChevronLeft, Ellipsis, ListChecks } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
-import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
@@ -41,6 +37,7 @@ import { ModelPill } from '../session/native-chat/input/session-options/MobileNa
 import { MobileNativeChatComposer } from '../session/native-chat/composer/MobileNativeChatComposer'
 import { MobileNativeChatComposerMenuHost } from '../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
 import { structuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
+import type { MobileBotGroupSession } from './MobileBotGroupTurns'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileNativeChatSendErrorBanner } from '../session/native-chat/status/MobileNativeChatSendErrorBanner'
 import { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
@@ -57,26 +54,25 @@ const NAV_FACES = 24
 
 export function MobileBotGroupRoom({
   client,
-  pairedHostClient = client,
-  place,
+  groupId,
   initialThreadId,
+  hostId,
   visible = true,
   connected = true,
   outage = null,
   hostName
 }: {
   client: RpcClient
-  pairedHostClient?: RpcClient
-  place: BotGroupRoomPlace
+  groupId: string
   /** The thread a dictation's pill reopens. */
   initialThreadId?: string
+  hostId: string
   visible?: boolean
   connected?: boolean
   outage?: MobileNativeChatHostOutage | null
   /** The computer the group runs on, for "Studio Mac is offline." */
   hostName: string
 }) {
-  const { groupId, pairedHostId: hostId, executionHost } = place
   const styles = useThemedStyles(groupStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -92,33 +88,52 @@ export function MobileBotGroupRoom({
   // The original room, or one of the group's threads.
   const [threadId, setThreadId] = useState<string | undefined>(initialThreadId)
   const roomId = threadId ?? groupId
-  const composerDraft = useMobileBotGroupDraft(hostId, groupId, roomId, executionHost)
+  const composerDraft = useMobileBotGroupDraft(hostId, groupId, roomId)
   const { text: draft, edit: setDraft } = composerDraft
   const [error, setError] = useState<string | null>(null)
   const [menu, setMenu] = useState<'actions' | 'members' | 'replies' | 'delete' | null>(null)
   const [startingThread, setStartingThread] = useState(false)
   const [itemsOpen, setItemsOpen] = useState(false)
-  const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY)
-  const takesPhotos = useRouteCapability(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY)
-  const { sessions, report } = useMobileBotGroupSessions()
-  const transcript = useMobileBotGroupTranscript(
-    client,
-    place,
-    threadId,
-    visible && connected,
-    setError
+  const itemsOnPhone = hostCapabilities?.includes(BOTS_ITEMS_RUNTIME_CAPABILITY) === true
+  const [sessions, setSessions] = useState<ReadonlyMap<string, MobileBotGroupSession>>(new Map())
+  const report = useCallback(
+    (id: string, session: MobileBotGroupSession | null) =>
+      setSessions((previous) => {
+        const next = new Map(previous)
+        if (session) {
+          next.set(id, session)
+        } else {
+          next.delete(id)
+        }
+        return next
+      }),
+    []
   )
-  const { data, group: anyRoomGroup, apply, bots, readers } = transcript
-  const messages = data?.messages
-  const orderedMessages = useMemo(() => botGroupRoomOrder(messages ?? []), [messages])
+  const onError = useCallback((message: string) => setError(message), [])
+  const {
+    data,
+    group: anyRoomGroup,
+    apply,
+    bots,
+    itemReads,
+    itemMemberIds,
+    loadEarlier,
+    readers
+  } = useMobileBotGroupTranscript(client, groupId, threadId, hostId, visible && connected, setError)
   const group = data?.group
   const { recipientId, roomMentions, faces, audience, photos, attachPhotos } =
-    useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
+    useMobileBotGroupComposer(
+      group,
+      bots,
+      composerDraft,
+      client,
+      hostCapabilities?.includes(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY) === true,
+      setError
+    )
   const dictation = useMobileBotGroupDictation({
     client,
     connected,
     hostId,
-    executionHost,
     groupId,
     threadId,
     title: anyRoomGroup?.name ?? '',
@@ -170,11 +185,9 @@ export function MobileBotGroupRoom({
           key={turn.sessionId}
           turn={turn}
           client={client}
-          pairedHostClient={pairedHostClient}
-          sourceIdentity={hostBotsKey(hostId, executionHost)}
           support={support}
           report={report}
-          onError={setError}
+          onError={onError}
           visible={visible}
           connected={connected}
         />
@@ -228,13 +241,13 @@ export function MobileBotGroupRoom({
       <MobileNativeChatComposerMenuHost style={styles.grow}>
         <MobileBotGroupTranscript client={client} roomId={roomId} data={data} members={faces}>
           {data?.hasEarlier ? (
-            <Pressable accessibilityRole="button" onPress={() => void transcript.loadEarlier()}>
+            <Pressable accessibilityRole="button" onPress={() => void loadEarlier()}>
               <Text style={styles.notice}>
                 {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
               </Text>
             </Pressable>
           ) : null}
-          {orderedMessages.map((message) => (
+          {botGroupRoomOrder(data?.messages ?? []).map((message) => (
             <MobileBotGroupPost
               key={message.id}
               message={message}
@@ -358,8 +371,7 @@ export function MobileBotGroupRoom({
       ) : null}
       <MobileBotGroupDeleteConfirm
         client={client}
-        draftHostId={hostId}
-        executionHost={executionHost}
+        hostId={hostId}
         group={menu === 'delete' ? (anyRoomGroup ?? null) : null}
         onClose={() => setMenu(null)}
         onDeleted={() => router.back()}
@@ -372,10 +384,9 @@ export function MobileBotGroupRoom({
           client={client}
           groupId={groupId}
           hostId={hostId}
-          executionHost={executionHost}
           bots={bots}
-          reads={transcript.itemReads}
-          memberIds={transcript.itemMemberIds}
+          reads={itemReads}
+          memberIds={itemMemberIds}
           online={connected}
           hostName={hostName}
           onOpenRoom={setThreadId}
@@ -389,11 +400,8 @@ export function MobileBotGroupRoom({
           client={client}
           hostName={hostName}
           onClose={() => setMenu(null)}
-          onSaved={(saved) => {
-            apply({ kind: 'group', group: botGroupRoom(saved, threadId) })
-            setMenu(null)
-            transcript.refresh()
-          }}
+          // The host's change refresh brings the new members with the rows their change rewrote.
+          onSaved={() => setMenu(null)}
         />
       ) : null}
     </View>

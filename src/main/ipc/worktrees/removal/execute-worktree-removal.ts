@@ -18,8 +18,6 @@ import {
   usesNativeWindowsRemoval
 } from '../../../git/worktrees/removal/windows-worktree-removal'
 import { isPrunableGitFileWorktree } from '../../../workspaces/removal/worktree-prunable-git-file'
-import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/removal/died-worktree-add-lock'
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
@@ -94,8 +92,7 @@ export async function executeWorktreeRemoval(
     repo.path,
     worktreePath,
     args.force ?? false,
-    localWorktreeGitOptions,
-    Boolean(removedMeta)
+    localWorktreeGitOptions
   )
   if (!registeredWorktree) {
     return removeUnregisteredWorktree(
@@ -153,7 +150,6 @@ export async function executeWorktreeRemoval(
       removedPushTarget
     )
     runtime.clearOptimisticReconcileToken(args.worktreeId)
-    clearFailedWorktreeRemovalRecord(args.worktreeId)
     await removeDeletedCheckoutMetadataAndTransientState(
       { store, runtime },
       args.worktreeId,
@@ -174,8 +170,7 @@ export async function executeWorktreeRemoval(
   if (
     archiveScript &&
     !args.skipArchive &&
-    !(await nativeWindowsMarkerMissing(canonicalWorktreePath, localWorktreeGitOptions)) &&
-    !(await isCheckoutMarkerAbsentForArchiveHook(canonicalWorktreePath, localWorktreeGitOptions))
+    !(await nativeWindowsMarkerMissing(canonicalWorktreePath, localWorktreeGitOptions))
   ) {
     await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
       const result = await runHook(

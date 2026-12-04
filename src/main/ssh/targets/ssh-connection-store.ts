@@ -119,17 +119,10 @@ export class SshConnectionStore {
       key in updates && existing?.[key] !== updates[key]
     const resetsRuntime =
       changed('remoteRuntime') || changed('host') || changed('port') || changed('configHost')
-    const clearsIdentityFileNone =
-      typeof updates.identityFile === 'string' && updates.identityFile.trim().length > 0
-    const nextUpdates =
-      resetsRuntime || clearsIdentityFileNone
-        ? {
-            ...updates,
-            ...(resetsRuntime ? { remoteRuntimeResolution: undefined } : {}),
-            ...(clearsIdentityFileNone ? { identityFileNone: undefined } : {})
-          }
-        : updates
-    const updated = this.store.updateSshTarget(id, nextUpdates)
+    const updated = this.store.updateSshTarget(
+      id,
+      resetsRuntime ? { ...updates, remoteRuntimeResolution: undefined } : updates
+    )
     if (updated) {
       // Explicit edits also reclaim tombstoned aliases.
       this.reclaimAlias(updated.configHost ?? updated.label)
@@ -309,7 +302,6 @@ export class SshConnectionStore {
           port: candidate.port,
           username: candidate.username,
           identityFile: candidate.identityFile,
-          identityFileNone: candidate.identityFileNone,
           identityAgent: candidate.identityAgent,
           identitiesOnly: candidate.identitiesOnly,
           gssapiAuthentication: candidate.gssapiAuthentication,

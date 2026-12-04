@@ -1,4 +1,3 @@
-import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type {
   BackendConnectionListener,
   BackendConnectionPurpose
@@ -78,10 +77,8 @@ export type RateLimitsApi = {
   fetchInactiveCodexAccounts: () => Promise<void>
   refreshGrok: () => Promise<RateLimitState>
   refreshCursor: () => Promise<RateLimitState>
-  refreshCopilot: () => Promise<RateLimitState>
   refreshOpenCodeGo: () => Promise<RateLimitState>
   refreshZcode: () => Promise<RateLimitState>
-  refreshDeepSeek: () => Promise<RateLimitState>
   /** Null when this client cannot read another runtime's accounts (web). */
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,
@@ -89,5 +86,4 @@ export type RateLimitsApi = {
     explicit?: boolean
   ) => Promise<RuntimeTargetUsageRead | null>
   onUpdate: (callback: (state: RateLimitState) => void) => () => void
-  onUsageUpdate?: (callback: (updates: AccountUsageUpdate[]) => void) => () => void
 }

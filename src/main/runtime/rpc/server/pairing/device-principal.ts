@@ -1,7 +1,6 @@
 import type { DeviceEntry } from './device-entry'
 import type { RpcCallerScope } from '../../callers/rpc-caller-scope'
-import type { E2EEAuthenticatedDevice } from '../mobile-e2ee-authenticated-device'
-import { deviceTokenHashOf, hashPairingToken } from './device-token-hash'
+import { createHash } from 'node:crypto'
 
 /** Socket revoke/close uses deviceId; per-client drivers, dictation and file grants use clientId. */
 export type DevicePrincipal = {
@@ -13,42 +12,24 @@ export type DevicePrincipal = {
   credentialRevision: number
 }
 
-export function devicePrincipalOf(device: DeviceEntry, presentedToken?: string): DevicePrincipal {
+export function devicePrincipalOf(device: DeviceEntry): DevicePrincipal {
   return {
     deviceId: device.deviceId,
     scope: device.scope,
-    clientId: presentedToken ?? device.token ?? device.deviceId,
+    clientId: device.token ?? device.deviceId,
     callerFingerprint:
       device.callerFingerprint ??
-      deviceTokenHashOf(device) ??
-      fingerprintAuthenticatedPairingCredential(presentedToken ?? `device:${device.deviceId}`),
+      fingerprintAuthenticatedPairingCredential(device.token ?? `device:${device.deviceId}`),
     credentialRevision: device.credentialRevision ?? 0
   }
 }
 
-export function callerScopeOf(device: DeviceEntry, hasUpgradeOrigin: boolean): RpcCallerScope {
-  // WebSocket browsers send an Origin on upgrade, and the host marks session-only browser keys.
+export function callerScopeOf(device: DeviceEntry): RpcCallerScope {
   return device.scope === 'mobile'
     ? { kind: 'mobile', delegated: device.parentDeviceId !== undefined }
-    : {
-        kind: 'runtime-paired',
-        grants: device.grants ?? [],
-        ...(hasUpgradeOrigin || device.ephemeral ? { browser: true } : {})
-      }
-}
-
-export function toAuthenticatedDevice(
-  device: DeviceEntry,
-  presentedToken?: string
-): E2EEAuthenticatedDevice {
-  const deviceToken = presentedToken ?? device.token
-  return {
-    ...devicePrincipalOf(device, deviceToken),
-    pairingReach: device.pairingReach,
-    ...(deviceToken !== undefined ? { deviceToken } : {})
-  }
+    : { kind: 'runtime-paired', grants: device.grants ?? [] }
 }
 
 export function fingerprintAuthenticatedPairingCredential(token: string): string {
-  return hashPairingToken(token)
+  return createHash('sha256').update(token).digest('hex')
 }

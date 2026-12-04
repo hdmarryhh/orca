@@ -23,13 +23,11 @@ export type RawBitbucketPullRequest = {
     commit?: {
       hash?: string
     } | null
-    repository?: { full_name?: string | null } | null
   }
   destination?: {
     branch?: {
       name?: string
     }
-    repository?: { full_name?: string | null } | null
   }
 }
 

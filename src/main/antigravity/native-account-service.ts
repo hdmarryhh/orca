@@ -244,14 +244,7 @@ export class AntigravityAccountService {
   ) {
     const switching = !current || !this.matches(selected, current)
     if (switching) {
-      try {
-        await this.backend.write(selected.credentials, current?.contents ?? null)
-      } catch (error) {
-        if (error instanceof Error && 'published' in error && error.published === true) {
-          wrote?.()
-        }
-        throw error
-      }
+      await this.backend.write(selected.credentials, current?.contents ?? null)
       wrote?.()
     }
     const { current: readback, fingerprint } = await this.logins.read()

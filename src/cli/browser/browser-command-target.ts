@@ -23,15 +23,9 @@ type BrowserCliTarget = {
 export async function getBrowserCommandTarget(
   flags: Map<string, string | boolean>,
   cwd: string,
-  client: RuntimeClient,
-  options: { requiredExpectUrlCapability?: string; runtimeCapabilities?: readonly string[] } = {}
+  client: RuntimeClient
 ): Promise<BrowserCliTarget> {
-  const expectUrl = await getEnforceableExpectUrl(
-    flags,
-    client,
-    options.requiredExpectUrlCapability,
-    options.runtimeCapabilities
-  )
+  const expectUrl = await getEnforceableExpectUrl(flags, client)
   const target = await getBrowserPageTarget(flags, cwd, client)
   return expectUrl === undefined ? target : { ...target, expectUrl }
 }
@@ -39,18 +33,15 @@ export async function getBrowserCommandTarget(
 // Older runtimes drop unknown params and would act unguarded, so refuse before sending.
 async function getEnforceableExpectUrl(
   flags: Map<string, string | boolean>,
-  client: RuntimeClient,
-  requiredCapability: string = BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
-  runtimeCapabilities?: readonly string[]
+  client: RuntimeClient
 ): Promise<string | undefined> {
   // An empty value, like an unset shell variable, must fail rather than run unguarded.
   const expectUrl = getPresentStringFlag(flags, 'expect-url')
   if (expectUrl === undefined) {
     return undefined
   }
-  const capabilities =
-    runtimeCapabilities ?? (await client.call<RuntimeStatus>('status.get')).result.capabilities
-  if (!capabilities?.includes(requiredCapability)) {
+  const status = await client.call<RuntimeStatus>('status.get')
+  if (!status.result.capabilities?.includes(BROWSER_EXPECT_URL_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca runtime cannot check --expect-url yet. Update Orca on it or drop the flag.'

@@ -94,16 +94,10 @@ export async function resolveRuntimeAutomationTarget(
   return { projectId, workspaceMode: 'new_per_run', workspaceId: null, repo }
 }
 
-export function requireAutomationBot(
-  store: RuntimeStore | null,
-  target: AutomationBotTarget,
-  pendingOfferBotId?: string
-): Bot {
+export function requireAutomationBot(store: RuntimeStore | null, target: AutomationBotTarget): Bot {
   // Every client creates or retargets an automation to a bot through here.
   assertHostBotsEnabled(store?.getSettings())
-  const bots =
-    (pendingOfferBotId === target.botId && store?.getBotsIncludingPending?.()) || store?.getBots?.()
-  const bot = bots?.find((entry) => entry.id === target.botId)
+  const bot = store?.getBots?.().find((entry) => entry.id === target.botId)
   if (!bot) {
     throw new Error('bot_not_found')
   }
@@ -113,11 +107,10 @@ export function requireAutomationBot(
 /** Again at the write: a bot deleted while a save awaited its lookups must not get the automation. */
 export function assertAutomationBotAtWrite(
   store: RuntimeStore | null,
-  target: AutomationBotTarget | null | undefined,
-  pendingOfferBotId?: string
+  target: AutomationBotTarget | null | undefined
 ): void {
   if (target) {
-    requireAutomationBot(store, target, pendingOfferBotId)
+    requireAutomationBot(store, target)
   }
 }
 
@@ -200,13 +193,12 @@ export function assertThreadReplies(
 export function requireCreatableAutomationBot(
   store: RuntimeStore | null,
   input: BotOwnedSettings & { bot?: AutomationBotTarget; on?: readonly AutomationEventTrigger[] },
-  webhooks: { hearing(bot: Bot): Bot },
-  pendingOfferBotId?: string
+  webhooks: { hearing(bot: Bot): Bot }
 ): Bot | null {
   if (!input.bot) {
     return null
   }
-  const bot = requireAutomationBot(store, input.bot, pendingOfferBotId)
+  const bot = requireAutomationBot(store, input.bot)
   const agent = botAutomationAgent(input.bot, bot)
   assertNoBotOwnedSettings(input, agent)
   assertBotHearsEventTriggers(webhooks.hearing(bot), input.on)

@@ -6,7 +6,6 @@ import {
   type AiVaultSessionTitlesResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { parseAgentSessionFileCached } from '../parse-cache/session-scanner-parse-cache'
-import { withSessionParseCacheTrace } from '../parse-cache/session-parse-cache-trace'
 import { generatedSessionTitle } from '../parsing/session-scanner-accumulator'
 
 import {
@@ -159,9 +158,7 @@ export function readAiVaultSessionTitlesFromFiles(
   options: { cache?: AiVaultSessionTitleCache; signal?: AbortSignal } = {}
 ): Promise<AiVaultSessionTitlesResult> {
   return withCodexSessionIndexTitles(() =>
-    withAntigravityMetadataTitles(() =>
-      withSessionParseCacheTrace('titles', () => readSessionTitles(requests, options))
-    )
+    withAntigravityMetadataTitles(() => readSessionTitles(requests, options))
   )
 }
 

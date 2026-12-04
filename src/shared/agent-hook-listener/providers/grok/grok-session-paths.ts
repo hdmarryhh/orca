@@ -115,7 +115,7 @@ export function resolveGrokChatHistoryPathSync(args: {
     cwd: args.cwd,
     sessionsDir
   })) {
-    if (isRealGrokSessionFileSync(sessionsDir, candidate)) {
+    if (isSafeChatHistoryFileSync(sessionsDir, candidate)) {
       return candidate
     }
   }
@@ -129,7 +129,7 @@ export async function findGrokChatHistoryByCwd(args: {
   sessionsDir: string
 }): Promise<string | null> {
   for (const candidate of buildGrokChatHistoryPathCandidates(args)) {
-    if (await isRealGrokSessionFile(args.sessionsDir, candidate)) {
+    if (await isSafeChatHistoryFile(args.sessionsDir, candidate)) {
       return candidate
     }
   }
@@ -178,22 +178,10 @@ export function findGrokChatHistoryBySessionId(
   return sessionPathLookupQueue.find(sessionsDir, trimmedId, maxGroupEntries)
 }
 
-function scanGrokChatHistoryBySessionId(
+async function scanGrokChatHistoryBySessionId(
   sessionsDir: string,
   sessionId: string,
   maxGroupEntries: number
-): Promise<string | null> {
-  return findInGrokGroupDirs(sessionsDir, maxGroupEntries, async (groupDir) => {
-    const history = join(groupDir, sessionId, GROK_CHAT_HISTORY_FILE)
-    return (await isRealGrokSessionFile(sessionsDir, history)) ? history : null
-  })
-}
-
-/** Probe each real group directory under `root`, bounded so corrupt/enormous roots cannot stall callers. */
-export async function findInGrokGroupDirs(
-  root: string,
-  maxGroupEntries: number,
-  probeGroup: (groupDir: string) => Promise<string | null>
 ): Promise<string | null> {
   const max = normalizeGroupEntryLimit(maxGroupEntries)
   if (max === 0) {
@@ -201,7 +189,7 @@ export async function findInGrokGroupDirs(
   }
   let directory: GrokSessionDirectory | undefined
   try {
-    directory = await sessionDirectoryOpener(root)
+    directory = await sessionDirectoryOpener(sessionsDir)
     let eligibleEntries = 0
     // Use filesystem iteration order for a bounded subset; sorting would first materialize an unbounded root.
     for await (const entry of directory) {
@@ -209,9 +197,9 @@ export async function findInGrokGroupDirs(
         continue
       }
       eligibleEntries += 1
-      const hit = await probeGroup(join(root, entry.name))
-      if (hit) {
-        return hit
+      const history = join(sessionsDir, entry.name, sessionId, GROK_CHAT_HISTORY_FILE)
+      if (await isSafeChatHistoryFile(sessionsDir, history)) {
+        return history
       }
       if (eligibleEntries >= max) {
         return null
@@ -247,7 +235,7 @@ function candidateSessionDir(candidate: string): string {
   return dirname(candidate)
 }
 
-function isRealGrokSessionFileSync(sessionsDir: string, candidate: string): boolean {
+function isSafeChatHistoryFileSync(sessionsDir: string, candidate: string): boolean {
   if (!isPathWithin(sessionsDir, candidate)) {
     return false
   }
@@ -269,8 +257,8 @@ function isRealGrokSessionFileSync(sessionsDir: string, candidate: string): bool
   }
 }
 
-export async function isRealGrokSessionFile(root: string, candidate: string): Promise<boolean> {
-  if (!isPathWithin(root, candidate)) {
+async function isSafeChatHistoryFile(sessionsDir: string, candidate: string): Promise<boolean> {
+  if (!isPathWithin(sessionsDir, candidate)) {
     return false
   }
   try {

@@ -241,14 +241,6 @@ export function BrowserProfileRow({
                     { value0: translateBrowserSessionProfileLabel(profile.label, profile.id) }
                   )
                 )
-              } else {
-                toast.error(
-                  t(
-                    'auto.components.settings.BrowserProfileRow.removeFailed',
-                    'Could not remove profile "{{value0}}".',
-                    { value0: translateBrowserSessionProfileLabel(profile.label, profile.id) }
-                  )
-                )
               }
             }}
           >

@@ -44,8 +44,6 @@ export type E2EEChannelOptions = {
   transportContext?: DesktopMobileE2EEV2Context
   requireV2?: boolean
   outboundMemoryBudget?: MobileE2EEOutboundMemoryBudget
-  /** Pre-completed v2 hello/ready from relay upgrade headers; skips awaiting_hello. */
-  initialV2Session?: DesktopMobileE2EEV2Session
 }
 
 export class E2EEChannel {
@@ -100,11 +98,6 @@ export class E2EEChannel {
       options.outboundMemoryBudget
     )
 
-    if (options.initialV2Session) {
-      this.v2Session = options.initialV2Session
-      this.state = 'awaiting_auth'
-    }
-
     this.handshakeTimer = setTimeout(() => {
       this.onError(4002, 'E2EE handshake timeout')
     }, PAIRED_E2EE_HANDSHAKE_DEADLINE_MS)
@@ -133,6 +126,7 @@ export class E2EEChannel {
       this.handleHello(raw)
       return
     }
+
     if (this.v2Session) {
       this.handleV2RawMessage(raw)
       return
@@ -193,11 +187,13 @@ export class E2EEChannel {
     try {
       const parsed = parseRemoteRuntimeJsonText(raw)
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        return this.onError(4001, 'Invalid handshake message')
+        this.onError(4001, 'Invalid handshake message')
+        return
       }
       hello = { ...parsed }
     } catch {
-      return this.onError(4001, 'Invalid handshake message')
+      this.onError(4001, 'Invalid handshake message')
+      return
     }
 
     if (hello.type === 'e2ee_hello' && hello.v === 2) {
@@ -270,7 +266,11 @@ export class E2EEChannel {
     this.onReady(this, authenticatedDevice)
     this.sendEncryptedControl(
       this.v2Session
-        ? { type: 'e2ee_authenticated', v: 2, transcriptHashB64: this.v2Session.transcriptHashB64 }
+        ? {
+            type: 'e2ee_authenticated',
+            v: 2,
+            transcriptHashB64: this.v2Session.transcriptHashB64
+          }
         : { type: 'e2ee_authenticated' }
     )
   }
@@ -329,8 +329,11 @@ export class E2EEChannel {
       clearTimeout(this.handshakeTimer)
       this.handshakeTimer = null
     }
-    this.sharedKey = this.authenticatedDevice = this.v2Session = null
-    this.messageHandler = this.binaryMessageHandler = null
+    this.sharedKey = null
+    this.authenticatedDevice = null
+    this.v2Session = null
+    this.messageHandler = null
+    this.binaryMessageHandler = null
     this.outbound.dispose()
   }
 }

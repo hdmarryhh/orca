@@ -16,14 +16,12 @@ export const ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT = 'orca:editor-external-file
 export const ORCA_EDITOR_SAVE_FILE_EVENT = 'orca:editor-save-file'
 export const ORCA_EDITOR_SAVE_AND_CLOSE_EVENT = 'orca:save-and-close'
 export const ORCA_EDITOR_FILE_SAVED_EVENT = 'orca:editor-file-saved'
-// Refresh sibling caches when their disk baseline advances.
+// Drop sibling content caches when their disk baseline advances without cached text.
 export const ORCA_EDITOR_FILE_CACHE_STALE_EVENT = 'orca:editor-file-cache-stale'
 
-export function notifyEditorFileCacheStale(fileId: string, savedContent?: string): void {
+export function notifyEditorFileCacheStale(fileId: string): void {
   window.dispatchEvent(
-    new CustomEvent<{ fileId: string; savedContent?: string }>(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, {
-      detail: { fileId, savedContent }
-    })
+    new CustomEvent<{ fileId: string }>(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, { detail: { fileId } })
   )
 }
 export const ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT = 'orca:editor-request-cmd-save'

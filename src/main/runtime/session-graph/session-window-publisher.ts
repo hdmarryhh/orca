@@ -10,8 +10,6 @@ import type {
   RuntimeSyncWindowGraph
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
-import { MainRowStatusMembersCollector } from './main-row-status-members'
 
 export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWithAttachWindow {
   protected abstract hasTerminalStatusListeners(): boolean
@@ -45,38 +43,9 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
     return ack
   }
 
-  private readonly mainRowStatusMembers = new MainRowStatusMembersCollector()
-
-  /** The rows main writes are its own, so their panes join the replica from them, not a frame. */
-  private addMainRowStatusMembers(
-    members: Map<string, RendererStatusMember>,
-    reconciled: Set<string>,
-    retained: Set<string>,
-    rawBindings: ReadonlyMap<string, string | null>,
-    changedMobileWorktrees: ReadonlySet<string>,
-    boundWorktrees?: ReadonlySet<string>
-  ): void {
-    this.mainRowStatusMembers.collect(
-      {
-        owned: startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null,
-        snapshots: this.mobileSessionTabsByWorktree,
-        tabs: this.tabs,
-        leaves: this.leaves,
-        getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId)
-      },
-      members,
-      reconciled,
-      retained,
-      rawBindings,
-      changedMobileWorktrees,
-      boundWorktrees
-    )
-  }
-
   protected captureRendererStatusBindings(
     graph: RuntimeSyncWindowGraph,
-    worktrees: ReadonlySet<string>,
-    boundWorktrees?: Set<string>
+    worktrees: ReadonlySet<string>
   ): Map<string, string | null> {
     const bindings = new Map<string, string | null>()
     for (const leaf of graph.leaves) {
@@ -86,7 +55,6 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
           this.leaves.get(this.getLeafKey(leaf.tabId, leaf.leafId))?.ptyId !== leaf.ptyId)
       ) {
         bindings.set(makePaneKey(leaf.tabId, leaf.leafId), leaf.ptyId)
-        boundWorktrees?.add(leaf.worktreeId)
       }
     }
     return bindings
@@ -96,8 +64,7 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
     rendererGeneration: string,
     graph: RuntimeSyncWindowGraph,
     rawBindings: ReadonlyMap<string, string | null>,
-    changedMobileWorktrees: Set<string>,
-    boundWorktrees?: ReadonlySet<string>
+    changedMobileWorktrees: Set<string>
   ): void {
     const replica = rendererStatusReplica(this)
     replica.beginEpoch(rendererGeneration)
@@ -137,14 +104,6 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
         })
       }
     }
-    this.addMainRowStatusMembers(
-      members,
-      reconciled,
-      retained,
-      rawBindings,
-      changedMobileWorktrees,
-      boundWorktrees
-    )
     for (const worktreeId of retained) {
       const stored = this.mobileSessionTabsByWorktree.get(worktreeId)
       const storedKeys = new Set<string>(

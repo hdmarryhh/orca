@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type JSX, type MouseEvent } from 'react'
+import { X } from 'lucide-react'
 import { FEATURE_TIPS } from '../../../../shared/feature-education/feature-tips'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -93,15 +94,25 @@ export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.
   }
 
   return (
-    <Card role="complementary" aria-labelledby="chat-ui-here-corner-heading" className="relative">
-      <NoticeCloseButton
-        label={t('featureTips.chatUiHere.dismiss', 'Dismiss')}
-        onClick={handleDismiss}
-      />
+    <Card
+      role="complementary"
+      aria-labelledby="chat-ui-here-corner-heading"
+      className="overflow-hidden"
+    >
       <CardHeader>
-        <CardTitle id="chat-ui-here-corner-heading">
-          {t('featureTips.chatUiHere.title', 'Chat UI is here')}
-        </CardTitle>
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle id="chat-ui-here-corner-heading">
+            {t('featureTips.chatUiHere.title', 'Chat UI is here')}
+          </CardTitle>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={handleDismiss}
+            aria-label={t('featureTips.chatUiHere.dismiss', 'Dismiss')}
+          >
+            <X className="size-3.5" />
+          </Button>
+        </div>
       </CardHeader>
 
       <div

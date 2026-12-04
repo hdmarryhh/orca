@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 
@@ -15,26 +15,22 @@ export type PaneSpawnDeferral = {
 const deferralsByPaneKey = new Map<string, PaneSpawnDeferral>()
 // Why: a hidden pane holding its sleeping agent's resume until shown owns that session too, with no overlay.
 const revealHoldsByPaneKey = new Map<string, () => boolean>()
-const listenersByPaneKey = new Map<string, Set<() => void>>()
+const listeners = new Set<() => void>()
 
-function notify(paneKey: string): void {
-  const paneListeners = listenersByPaneKey.get(paneKey)
-  if (!paneListeners) {
-    return
-  }
-  for (const listener of paneListeners) {
+function notify(): void {
+  for (const listener of listeners) {
     listener()
   }
 }
 
 export function setPaneSpawnDeferral(paneKey: string, deferral: PaneSpawnDeferral): void {
   deferralsByPaneKey.set(paneKey, deferral)
-  notify(paneKey)
+  notify()
 }
 
 export function clearPaneSpawnDeferral(paneKey: string): void {
   if (deferralsByPaneKey.delete(paneKey)) {
-    notify(paneKey)
+    notify()
   }
 }
 
@@ -90,25 +86,13 @@ export function getTabIdsResumingInPlace(): Set<string> {
   return tabIds
 }
 
-function subscribePane(paneKey: string, listener: () => void): () => void {
-  let paneListeners = listenersByPaneKey.get(paneKey)
-  if (!paneListeners) {
-    paneListeners = new Set()
-    listenersByPaneKey.set(paneKey, paneListeners)
-  }
-  paneListeners.add(listener)
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
   return () => {
-    paneListeners.delete(listener)
-    if (paneListeners.size === 0 && listenersByPaneKey.get(paneKey) === paneListeners) {
-      listenersByPaneKey.delete(paneKey)
-    }
+    listeners.delete(listener)
   }
 }
 
 export function usePaneSpawnDeferral(paneKey: string): PaneSpawnDeferral | undefined {
-  const subscribe = useCallback(
-    (listener: () => void) => subscribePane(paneKey, listener),
-    [paneKey]
-  )
   return useSyncExternalStore(subscribe, () => deferralsByPaneKey.get(paneKey))
 }

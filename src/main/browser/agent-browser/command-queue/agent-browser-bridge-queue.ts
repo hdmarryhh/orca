@@ -105,7 +105,9 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
       browserPageId,
       options.requireScopedTarget
     )
-    this.assertElementTargets(pageId, options, Boolean(browserPageId))
+    if (!browserPageId && options.elements) {
+      this.assertRefsFromPage(pageId, options.elements)
+    }
     // Fail before queueing: the turn ahead may be a command waiting on this very dialog.
     assertNoJavaScriptDialog(webContentsId, pageId, assertNotRevoked)
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${pageId}`

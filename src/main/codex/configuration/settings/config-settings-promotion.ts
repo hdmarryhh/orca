@@ -201,17 +201,17 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   const updates = new Map<string, string>()
   const conflicts = new Map<string, CodexSettingsConflict>()
   const runtimeValuesToPreserve = new Map<string, string | null>()
-  let systemConfig: string | null = null
+  let systemConfig = ''
   if (baseline) {
     const systemObservation = observeAgentStateFile(systemTomlPath)
     if (systemObservation.kind === 'indeterminate') {
       throw systemObservation.error
     }
-    systemConfig = systemObservation.kind === 'present' ? systemObservation.value : null
+    systemConfig = systemObservation.kind === 'present' ? systemObservation.value : ''
     collectPromotionChanges({
       baseline,
       runtimeValues: readPromotedSettingValues(runtimeTomlPath),
-      systemValues: readPromotedSettingValuesFromContent(systemConfig ?? ''),
+      systemValues: readPromotedSettingValuesFromContent(systemConfig),
       updates,
       conflicts,
       runtimeValuesToPreserve
@@ -223,7 +223,6 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     (!hasCodexRegistrationEntries(runtimeTomlObservation.value) ||
       // A known native source's unchanged tables need no write, so no path lookup either.
       (knownNative &&
-        systemConfig !== null &&
         systemConfig.trim() !== '' &&
         planCodexRegistrationPromotion(
           runtimeTomlObservation.value,
@@ -260,15 +259,11 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   if (writeTargetObservation.kind === 'indeterminate') {
     throw writeTargetObservation.error
   }
-  const computedFrom =
-    writeTargetObservation.kind === 'present' ? writeTargetObservation.value : null
-  if (baseline && computedFrom !== systemConfig) {
-    return null
-  }
+  const targetExists = writeTargetObservation.kind === 'present'
   // Seed missing or blank sources with all ordinary runtime settings so the next mirror retains them.
   const systemContent =
-    computedFrom !== null && computedFrom.trim() !== ''
-      ? computedFrom
+    writeTargetObservation.kind === 'present' && writeTargetObservation.value.trim() !== ''
+      ? writeTargetObservation.value
       : extractOrdinaryCodexSettings(runtimeTomlObservation.value)
   const withPromotedSettings = upsertPromotedSettingsInContent(systemContent, updates)
   // Plan against the seeded content to avoid appending registration tables already copied from runtime.
@@ -283,6 +278,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   if (nextContent === systemContent) {
     return plan
   }
+  const computedFrom = targetExists ? writeTargetObservation.value : null
   // Promotion never rotated the user's config.toml.bak; keep it that way.
   // Defense in depth: never publish over \\wsl$, even if ~/.codex became a link into a distro
   // after the check above; the retry then finds the link and pauses the sync.

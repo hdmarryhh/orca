@@ -82,12 +82,7 @@ export function linkGitHubReferences(
   node: MarkdownNode,
   defaultRepo: GitHubRepoReference | null
 ): void {
-  if (
-    !node.children ||
-    node.type === 'link' ||
-    node.type === 'linkReference' ||
-    node.type === 'image'
-  ) {
+  if (!node.children || node.type === 'link' || node.type === 'image') {
     return
   }
 

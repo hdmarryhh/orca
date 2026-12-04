@@ -1,4 +1,3 @@
-import { buildFreshShellAfterHistorySequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
 import './xterm-env-polyfill'
 import { Terminal, type ITerminalOptions } from '@xterm/headless'
 import { SerializeAddon } from '@xterm/addon-serialize'
@@ -242,10 +241,6 @@ export class HeadlessEmulator {
     return { cols: this.terminal.cols, rows: this.terminal.rows }
   }
 
-  freshShellAfterHistorySequence(): string {
-    return buildFreshShellAfterHistorySequence(this.terminal)
-  }
-
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot {
     const metadata = this.getSnapshotMetadata()
     const { modes } = metadata
@@ -256,8 +251,10 @@ export class HeadlessEmulator {
       { scrollback: opts.scrollbackRows },
       readSavedCursorRegister(this.terminal)
     )
+    const { snapshotAnsi, scrollbackAnsi } = splitTerminalSnapshotAnsi(serializedAnsi, modes)
     return {
-      ...splitTerminalSnapshotAnsi(serializedAnsi, modes),
+      snapshotAnsi,
+      scrollbackAnsi,
       oscLinks: collectHeadlessOscLinkRanges(
         this.terminal,
         opts.scrollbackRows,

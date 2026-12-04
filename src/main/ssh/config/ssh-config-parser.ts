@@ -12,7 +12,6 @@ export type SshConfigHost = {
   port?: number
   user?: string
   identityFile?: string
-  identityFileNone?: boolean
   identityAgent?: string
   identitiesOnly?: boolean
   gssapiAuthentication?: boolean
@@ -89,20 +88,8 @@ export function parseSshConfig(content: string): SshConfigHost[] {
         }
         break
       case 'identityfile':
-        if (value) {
-          if (value.toLowerCase() === 'none') {
-            for (const host of current) {
-              if (!host.identityFile) {
-                host.identityFileNone = true
-              }
-            }
-          } else {
-            const resolvedPath = resolveSshConfigHomePath(value)
-            for (const host of current) {
-              host.identityFile ??= resolvedPath
-              delete host.identityFileNone
-            }
-          }
+        for (const host of current) {
+          host.identityFile = resolveSshConfigHomePath(value)
         }
         break
       case 'identityagent':
@@ -112,12 +99,12 @@ export function parseSshConfig(content: string): SshConfigHost[] {
         break
       case 'identitiesonly':
         for (const host of current) {
-          host.identitiesOnly ??= isSshConfigFlagOn(value)
+          host.identitiesOnly ??= value.toLowerCase() === 'yes'
         }
         break
       case 'gssapiauthentication':
         for (const host of current) {
-          host.gssapiAuthentication ??= isSshConfigFlagOn(value)
+          host.gssapiAuthentication ??= value.toLowerCase() === 'yes'
         }
         break
       case 'proxycommand':
@@ -128,7 +115,7 @@ export function parseSshConfig(content: string): SshConfigHost[] {
         break
       case 'proxyusefdpass':
         for (const host of current) {
-          host.proxyUseFdpass ??= isSshConfigFlagOn(value)
+          host.proxyUseFdpass ??= value.toLowerCase() === 'yes'
         }
         break
       case 'proxyjump':
@@ -198,10 +185,6 @@ function parseConfigDirective(line: string): { key: string; rawValue: string } |
   }
 }
 
-function isSshConfigFlagOn(value: string): boolean {
-  return /^(?:yes|true)$/i.test(value)
-}
-
 function parseScalarConfigValue(input: string): string {
   // OpenSSH scalar values discard wrapping quotes and inline comments.
   return splitOpenSshArguments(input)[0] ?? ''
@@ -257,7 +240,6 @@ export function sshConfigHostsToTargets(
       port: entry.port ?? 22,
       username: entry.user ?? '',
       identityFile: entry.identityFile,
-      identityFileNone: entry.identityFileNone,
       identityAgent: entry.identityAgent,
       identitiesOnly: entry.identitiesOnly,
       gssapiAuthentication: entry.gssapiAuthentication,

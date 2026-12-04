@@ -1,6 +1,5 @@
 import { webFrameMain } from 'electron'
 import { getBrowserProcessUserAgentIdentity } from '../../../identity/browser-process-user-agent'
-import { isHeaderRewriteSiteUrl } from '../../../identity/browser-site-user-agent'
 import { resolveBrowserTabIdentity } from '../../../identity/browser-tab-identity'
 import {
   clearBrowserGuestUserAgentDemand,
@@ -72,18 +71,13 @@ function defaultIdentityRewritesRequestHeaders(url: string): boolean {
   )
 }
 
-// Same hosts whose preload reports pagehide.
-function siteFrameRewritesRequestHeaders(url: string): boolean {
-  return isHeaderRewriteSiteUrl(url) && defaultIdentityRewritesRequestHeaders(url)
-}
-
 /** A site iframe (e.g. Teams inside another page) needs rewrites from its first request on. */
 export function noteBrowserGuestSubframeNavigation(
   guest: Electron.WebContents,
   url: string,
   frame: Electron.WebFrameMain | null | undefined
 ): void {
-  if (frame && siteFrameRewritesRequestHeaders(url)) {
+  if (frame && defaultIdentityRewritesRequestHeaders(url)) {
     const isNew = !getBrowserGuestFrameUserAgentDemand(guest.id).has(frame.frameTreeNodeId)
     setBrowserGuestFrameUserAgentDemand(guest.session, guest.id, frame.frameTreeNodeId, true)
     track(guest, frame, true)
@@ -108,7 +102,7 @@ export function settleBrowserGuestSubframe(
   if (!frame || guest.isDestroyed()) {
     return
   }
-  const demanding = frame.origin !== 'null' && siteFrameRewritesRequestHeaders(frame.url)
+  const demanding = frame.origin !== 'null' && defaultIdentityRewritesRequestHeaders(frame.url)
   setBrowserGuestFrameUserAgentDemand(guest.session, guest.id, frame.frameTreeNodeId, demanding)
   track(guest, frame, demanding)
 }

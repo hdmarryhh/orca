@@ -45,13 +45,11 @@ export function NewBotProposalFields({
   )
 }
 
-/** The workspaces a proposed bot takes over, template or not; or, made on another host, leaves behind. */
+/** The workspaces a proposed bot takes over, template or not. */
 export function NewBotTakesOver({
-  worktrees,
-  staysBehind
+  worktrees
 }: {
   worktrees: BotProposal['worktrees']
-  staysBehind?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (!worktrees?.length) {
@@ -59,11 +57,7 @@ export function NewBotTakesOver({
   }
   return (
     <div className="space-y-1.5">
-      <p className="text-xs text-muted-foreground">
-        {staysBehind
-          ? t('bots.new.staysBehind', 'Stay on the proposing host')
-          : t('bots.new.takesOver', 'Takes over')}
-      </p>
+      <p className="text-xs text-muted-foreground">{t('bots.new.takesOver', 'Takes over')}</p>
       <ul className="flex flex-wrap gap-1.5">
         {worktrees.map((entry) => (
           <li
@@ -75,11 +69,9 @@ export function NewBotTakesOver({
           </li>
         ))}
       </ul>
-      {staysBehind ? null : (
-        <p className="text-xs text-muted-foreground">
-          {t('bots.new.agentsKeepRunning', 'Their agents keep running.')}
-        </p>
-      )}
+      <p className="text-xs text-muted-foreground">
+        {t('bots.new.agentsKeepRunning', 'Their agents keep running.')}
+      </p>
     </div>
   )
 }

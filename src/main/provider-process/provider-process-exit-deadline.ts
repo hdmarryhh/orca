@@ -1,26 +1,19 @@
-export async function waitForProcessExitBeforeDeadline(
+export async function waitForProcessExitUntil(
   exitPromise: Promise<void>,
   timeoutMs: number
-): Promise<boolean> {
+): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<false>((resolve) => {
-    timer = setTimeout(() => resolve(false), timeoutMs)
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, timeoutMs)
   })
   try {
-    return await Promise.race([exitPromise.then(() => true), timeout])
+    await Promise.race([exitPromise, timeout])
   } finally {
     // A live grace timer delays the parent spawnSync even after this short-lived entry exits.
     if (timer !== undefined) {
       clearTimeout(timer)
     }
   }
-}
-
-export async function waitForProcessExitUntil(
-  exitPromise: Promise<void>,
-  timeoutMs: number
-): Promise<void> {
-  await waitForProcessExitBeforeDeadline(exitPromise, timeoutMs)
 }
 
 /** A close can return once the kill is sent; callers that need the exit itself (removing what the
@@ -30,15 +23,4 @@ export function waitForProviderExitUntil(
   timeoutMs: number
 ): Promise<void> {
   return waitForProcessExitUntil(new Promise<void>((resolve) => child.onExit(resolve)), timeoutMs)
-}
-
-/** Like `waitForProviderExitUntil`, but reports whether exit was confirmed before `timeoutMs`. */
-export function waitForProviderExitBeforeDeadline(
-  child: { onExit(listener: () => void): void },
-  timeoutMs: number
-): Promise<boolean> {
-  return waitForProcessExitBeforeDeadline(
-    new Promise<void>((resolve) => child.onExit(resolve)),
-    timeoutMs
-  )
 }

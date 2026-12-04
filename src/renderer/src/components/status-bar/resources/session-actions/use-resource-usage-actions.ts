@@ -150,11 +150,9 @@ export function useResourceUsageActions({
       // Close first: an open panel keeps focus, so the chat's composer couldn't take it.
       chatOpenedRef.current = true
       setOpen(false)
-      void openResourceChat(worktreeId, agentSessionId, runtimeHostId).then((settled) => {
-        if (settled) {
-          settleChatOpenFocus(worktreeId, agentSessionId)
-        }
-      })
+      void openResourceChat(worktreeId, agentSessionId, runtimeHostId).then(() =>
+        settleChatOpenFocus(worktreeId, agentSessionId)
+      )
     },
     [setOpen]
   )

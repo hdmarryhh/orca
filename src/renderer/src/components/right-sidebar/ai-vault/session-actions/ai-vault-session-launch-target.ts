@@ -1,5 +1,3 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import { getAiVaultResumeWorkspaceWslDistro } from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
 import { canResumeAiVaultSessionOnTarget } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-target'
 import {
@@ -21,18 +19,10 @@ import {
 
 export function resolveAiVaultTargetWorkspacePath(
   state: AiVaultSessionResumeTargetState,
-  workspaceId: string,
-  executionHostId?: ExecutionHostId
+  workspaceId: string
 ): string | null {
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {
-    // A paired host and this machine can have the same folder ID at different paths.
-    if (executionHostId) {
-      return (
-        selectFolderWorkspaceOnHost(state, scope.folderWorkspaceId, executionHostId)?.folderPath ??
-        null
-      )
-    }
     return (
       selectFolderWorkspaces(state).find((workspace) => workspace.id === scope.folderWorkspaceId)
         ?.folderPath ?? null

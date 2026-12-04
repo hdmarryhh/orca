@@ -10,10 +10,6 @@ import {
   type CodexAppServerRequestError
 } from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
-import {
-  waitForCodexThreadClosings,
-  waitForCodexWriterRelease
-} from '../../app-server/codex-thread-closings'
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import {
@@ -61,18 +57,6 @@ function isCodexArchivedThreadError(
     error.method === 'thread/resume' &&
     error.code === -32600 &&
     /\b(?:session|thread)\s+(\S+)\s+is archived\b/i.exec(error.message)?.[1] === threadId
-  )
-}
-
-function isCodexActiveWriterError(
-  error: unknown,
-  threadId: string
-): error is CodexAppServerRequestError {
-  return (
-    isCodexAppServerRequestError(error) &&
-    error.method === 'thread/resume' &&
-    error.code === -32600 &&
-    /\bthread\s+(\S+)\s+already has an active writer\b/i.exec(error.message)?.[1] === threadId
   )
 }
 
@@ -136,7 +120,7 @@ export async function openCodexThread(
       threadId: resumeThreadId,
       ...threadSettings
     }
-    const requestResume = (): Promise<unknown> => {
+    const resume = (): Promise<unknown> => {
       throwIfSignalAborted(signal)
       return connection.request(
         'thread/resume',
@@ -144,28 +128,6 @@ export async function openCodexThread(
         { timeoutMs }
       )
     }
-    let retriedClosing = false
-    let retriedWriter = false
-    const resume = (): Promise<unknown> =>
-      requestResume().catch(async (error: unknown) => {
-        if (
-          !retriedClosing &&
-          isCodexAppServerRequestError(error) &&
-          error.method === 'thread/resume' &&
-          error.code === -32600 &&
-          /\bthread\s+(\S+)\s+is closing\b/i.exec(error.message)?.[1] === resumeThreadId
-        ) {
-          retriedClosing = true
-          await waitForCodexThreadClosings(resumeThreadId, signal)
-          return resume()
-        }
-        if (!retriedWriter && isCodexActiveWriterError(error, resumeThreadId)) {
-          retriedWriter = true
-          await waitForCodexWriterRelease(resumeThreadId, signal)
-          return resume()
-        }
-        throw error
-      })
     // An archived thread was saved, so it is never replaced by a new one.
     let archived = false
     try {
@@ -190,7 +152,13 @@ export async function openCodexThread(
       })
     } catch (error) {
       throwIfSignalAborted(signal)
-      if (isCodexActiveWriterError(error, resumeThreadId)) {
+      if (
+        isCodexAppServerRequestError(error) &&
+        error.method === 'thread/resume' &&
+        error.code === -32600 &&
+        /\bthread\s+(\S+)\s+already has an active writer\b/i.exec(error.message)?.[1] ===
+          resumeThreadId
+      ) {
         throw withProviderDiagnostic(
           Object.assign(
             new AgentSessionAcquisitionRefusal(error.message, 'conversationOpenElsewhere'),

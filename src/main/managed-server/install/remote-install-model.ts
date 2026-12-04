@@ -6,11 +6,14 @@ import {
 } from '../../ssh/legacy-relay/endpoints/relay-install-artifacts'
 import {
   orcadArtifactFilenames,
+  ORCAD_CLI_ENTRY_FILENAME,
+  ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_INSTALL_COMPLETE_FILENAME,
   ORCAD_RUNTIMES_DIRNAME,
+  ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
+import { orcadStandaloneTargetNativeArtifacts } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
 import {
   isWindowsRemoteHost,
   type RemoteHostPlatform
@@ -51,7 +54,12 @@ export const ORCAD_INSTALL_MODEL: RemoteInstallModel = {
 
 export const ORCAD_STANDALONE_INSTALL_MODEL: RemoteInstallModel = {
   ...ORCAD_INSTALL_MODEL,
-  requiredArtifacts: (host) => orcadStandaloneArtifactFilenames(`${host.os}-${host.arch}`, [])
+  requiredArtifacts: (host) => [
+    ...orcadStandaloneTargetNativeArtifacts(`${host.os}-${host.arch}`),
+    ORCAD_CLI_ENTRY_FILENAME,
+    ORCAD_CLI_PACKAGE_FILENAME,
+    ORCAD_SERVER_TARGET_FILENAME
+  ]
 }
 
 export const REMOTE_INSTALL_MODELS: readonly RemoteInstallModel[] = [

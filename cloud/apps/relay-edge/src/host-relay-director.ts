@@ -49,7 +49,6 @@ export abstract class HostRelayDirector extends HostRelayPhones {
         assignmentEpoch: plan.assignmentEpoch,
         ...(plan.write.wipe ? { devices: [] } : {})
       })
-      this.pushedCache = null
       if (result.outcome !== 'applied') { return { outcome: 'unavailable' } }
       if (takingBack) { metric(this.env, 'director', 1, 'assign:take_back') }
     }

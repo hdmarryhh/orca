@@ -15,38 +15,38 @@ import {
   externalChromiumWaitCommand,
   normalizeExternalChromiumCommandResult
 } from './external-chromium-command-arguments'
-import type { ExternalChromiumPageRecord as PageRecord } from './external-chromium-tab-projection'
+import {
+  externalChromiumSnapshotResult,
+  type ExternalChromiumPageRecord as PageRecord
+} from './external-chromium-tab-projection'
 import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
 import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
 import { runExternalChromiumPageInput, type PageInputSession } from './external-chromium-page-input'
-import {
-  runExternalChromiumCommandTrackingFrame,
-  runExternalChromiumHistoryOrReload
-} from './external-chromium-frame-scope'
-import { captureExternalChromiumSnapshot } from './external-chromium-snapshot-fallback'
+import { agentBrowserSnapshotArgs } from '../../../browser/agent-browser/protocol/agent-browser-snapshot-arguments'
+import { Snapshot } from '../../../../shared/rpc-contract/browser/browser-observation-params'
 import { ExpectedPageUrlGuard } from '../../../browser/cdp/input/browser-expected-page-url'
 
 const AgentBrowserCurrentUrl = lazyZodSchema(() => z.object({ url: z.string() }))
 
+const AgentBrowserSnapshot = lazyZodSchema(() =>
+  z.object({
+    refs: z
+      .record(z.string(), z.object({ name: z.string().optional(), role: z.string().optional() }))
+      .optional(),
+    // An object for --delta/--full: agent-browser's full, unchanged or delta answer.
+    snapshot: z.union([z.string(), z.looseObject({ kind: z.string() })]).optional()
+  })
+)
+
 export class ExternalChromiumBrowserProcess {
   private readonly session: ExternalChromiumBrowserSession
   private readonly tabs: ExternalChromiumTabRegistry
-  private readonly childFrameScopedPages = new Set<string>()
-  private readonly heldButtons = { mask: 0 }
   private queue: Promise<void> = Promise.resolve()
   private available = false
 
   constructor(agentBrowserPath: string, launch: ExternalChromiumLaunch, statePath: string) {
     this.session = new ExternalChromiumBrowserSession(agentBrowserPath, launch, statePath)
-    this.tabs = new ExternalChromiumTabRegistry(
-      this.session,
-      (agentPageId) => {
-        this.childFrameScopedPages.delete(agentPageId)
-      },
-      () => {
-        this.childFrameScopedPages.clear()
-      }
-    )
+    this.tabs = new ExternalChromiumTabRegistry(this.session)
   }
 
   async start(signal?: AbortSignal): Promise<void> {
@@ -80,8 +80,6 @@ export class ExternalChromiumBrowserProcess {
     await this.enqueue(async () => {
       await this.session.stop()
       this.tabs.clear()
-      this.childFrameScopedPages.clear()
-      this.heldButtons.mask = 0
     })
   }
 
@@ -156,28 +154,23 @@ export class ExternalChromiumBrowserProcess {
     }
 
     const page = await this.tabs.resolveTargetPage(host, params)
-    const { switched, tab: selectedTab } = await this.session.selectPage(page.agentPageId)
-    if (switched) {
-      this.childFrameScopedPages.clear()
-    }
-    const beforeUrl = selectedTab?.url
+    await this.session.selectPage(page.agentPageId)
     if (typeof params.expectUrl !== 'string') {
-      return this.runOnPage(this.session, page, method, params, { beforeUrl })
+      return this.runOnPage(this.session, page, method, params)
     }
     const guard = new ExpectedPageUrlGuard(params.expectUrl, page.publicPageId)
-    const verifyExpectedUrl = this.expectedUrlVerifier(guard, page, method)
-    const rechecking = this.pageSessionRechecking(verifyExpectedUrl)
     return guard.withReceipt(
-      await this.runOnPage(rechecking, page, method, params, { verifyExpectedUrl, beforeUrl })
+      await this.runOnPage(this.pageSessionRechecking(guard, page, method), page, method, params)
     )
   }
 
-  private expectedUrlVerifier(
+  /** Every helper run rechecks; a read and a write sharing one batch share its check. */
+  private pageSessionRechecking(
     guard: ExpectedPageUrlGuard,
     page: PageRecord,
     method: string
-  ): () => Promise<void> {
-    return async () => {
+  ): PageInputSession {
+    const verify = async (): Promise<void> => {
       // Unlike `tab`, `get url` waits out a navigation still replacing the document, and so would
       // wait forever on a dialog, which blocks the page and any navigation with it.
       const { url } = AgentBrowserCurrentUrl.parse(
@@ -187,10 +180,6 @@ export class ExternalChromiumBrowserProcess {
       )
       guard.verifyStep([url])
     }
-  }
-
-  /** Every helper run rechecks; a read and a write sharing one batch share its check. */
-  private pageSessionRechecking(verify: () => Promise<void>): PageInputSession {
     return {
       run: async (...args) => {
         await verify()
@@ -207,21 +196,10 @@ export class ExternalChromiumBrowserProcess {
     session: PageInputSession,
     page: PageRecord,
     method: string,
-    params: Record<string, unknown>,
-    {
-      verifyExpectedUrl,
-      beforeUrl
-    }: { verifyExpectedUrl?: () => Promise<void>; beforeUrl?: string }
+    params: Record<string, unknown>
   ): Promise<unknown> {
     if (method === 'browserSnapshot') {
-      return captureExternalChromiumSnapshot({
-        session: this.session,
-        page,
-        params,
-        describePageFromTabs: (tabs) => this.tabs.describePageFromTabs(page, tabs),
-        beforeUrl,
-        skipDomFallback: this.childFrameScopedPages.has(page.agentPageId)
-      })
+      return this.snapshot(page, params)
     }
     if (method === 'browserScreenshot') {
       return this.session.screenshot(params, false)
@@ -240,9 +218,7 @@ export class ExternalChromiumBrowserProcess {
           `Unsupported browser URL: ${String(params.url ?? '')}`
         )
       }
-      const result = await session.run(['open', url])
-      this.childFrameScopedPages.delete(page.agentPageId)
-      return result
+      return session.run(['open', url])
     }
     if (method === 'browserEval') {
       return session.run(agentBrowserEvalCommand(String(params.expression ?? '')))
@@ -252,12 +228,7 @@ export class ExternalChromiumBrowserProcess {
       await this.session.run(args, { timeoutMs: processTimeoutMs })
       return { waited: true }
     }
-    const input = await runExternalChromiumPageInput(session, method, params, {
-      withPageCdp: (run) =>
-        withExternalChromiumPageCdp(session, this.session, page.agentPageId, (send) => run(send)),
-      verifyExpectedUrl,
-      heldButtons: this.heldButtons
-    })
+    const input = await runExternalChromiumPageInput(session, method, params)
     if (input !== null) {
       return input
     }
@@ -285,14 +256,9 @@ export class ExternalChromiumBrowserProcess {
       )
     }
     if (method === 'browserBack' || method === 'browserForward' || method === 'browserReload') {
-      return runExternalChromiumHistoryOrReload({
-        session,
-        browserSession: this.session,
-        scopedPages: this.childFrameScopedPages,
-        page,
-        method,
-        describePage: () => this.tabs.describePage(page)
-      })
+      await session.run([method.slice('browser'.length).toLowerCase()])
+      const tab = await this.tabs.describePage(page)
+      return { url: tab.url, title: tab.title }
     }
 
     if (method === 'browserUpload') {
@@ -306,14 +272,14 @@ export class ExternalChromiumBrowserProcess {
         `${method} is not supported by this browser provider.`
       )
     }
-    const result = await runExternalChromiumCommandTrackingFrame(
-      session,
-      this.childFrameScopedPages,
-      this.heldButtons,
-      page.agentPageId,
-      method,
-      command
-    )
+    const result = await session.run(command, { cliArgv: method === 'browserExec' })
     return normalizeExternalChromiumCommandResult(method, params, result)
+  }
+
+  private async snapshot(page: PageRecord, params: Record<string, unknown>): Promise<unknown> {
+    const data = AgentBrowserSnapshot.parse(
+      await this.session.run(agentBrowserSnapshotArgs(Snapshot.parse(params)))
+    )
+    return externalChromiumSnapshotResult(page, data, await this.tabs.describePage(page))
   }
 }

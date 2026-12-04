@@ -2,11 +2,7 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
-import {
-  hydrateOwnerWorktreeVisibilityDefaults,
-  type WorktreeVisibilityDefaultsByHost
-} from './worktree-visibility-owner-settings'
+import { hydrateOwnerWorktreeVisibilityDefaults } from './worktree-visibility-owner-settings'
 
 export type SettingsStateSetter = Parameters<StateCreator<AppState, [], []>>[0]
 type SettingsStateGetter = Parameters<StateCreator<AppState, [], []>>[1]
@@ -27,22 +23,6 @@ function mergeOwnerDefaultsIntoCurrentSettings(
   return worktreeVisibilityDefaults
     ? { ...current, worktreeVisibilityDefaults }
     : (currentWithoutDefaults as GlobalSettings)
-}
-
-// Why: hydration snapshots the whole cache; a save or load that landed meanwhile owns its entry.
-export function mergeHydratedOwnerDefaults(
-  current: WorktreeVisibilityDefaultsByHost,
-  atStart: WorktreeVisibilityDefaultsByHost,
-  hydrated: WorktreeVisibilityDefaultsByHost
-): WorktreeVisibilityDefaultsByHost {
-  const next: Record<string, WorktreeVisibilityDefaults | null | undefined> = { ...current }
-  const start: Readonly<Record<string, WorktreeVisibilityDefaults | null | undefined>> = atStart
-  for (const [hostId, defaults] of Object.entries(hydrated)) {
-    if (defaults !== start[hostId] && next[hostId] === start[hostId]) {
-      next[hostId] = defaults
-    }
-  }
-  return next
 }
 
 export type FetchSettingsOptions = {
@@ -138,8 +118,10 @@ export function startOwnerWorktreeVisibilityDefaultsHydration(args: {
     }))
   }
   const settingsAtHydrationStart = args.get().settings
-  const defaultsByHostAtStart = args.get().worktreeVisibilityDefaultsByHost
-  const hydration = hydrateOwnerWorktreeVisibilityDefaults(args.settings, defaultsByHostAtStart)
+  const hydration = hydrateOwnerWorktreeVisibilityDefaults(
+    args.settings,
+    args.get().worktreeVisibilityDefaultsByHost
+  )
     .then((hydrated) => {
       if (!args.shouldPublish()) {
         return
@@ -149,11 +131,10 @@ export function startOwnerWorktreeVisibilityDefaultsHydration(args: {
           state.settings === settingsAtHydrationStart
             ? hydrated.settings
             : mergeOwnerDefaultsIntoCurrentSettings(state.settings, hydrated.settings),
-        worktreeVisibilityDefaultsByHost: mergeHydratedOwnerDefaults(
-          state.worktreeVisibilityDefaultsByHost,
-          defaultsByHostAtStart,
-          hydrated.defaultsByHost
-        ),
+        worktreeVisibilityDefaultsByHost: {
+          ...state.worktreeVisibilityDefaultsByHost,
+          ...hydrated.defaultsByHost
+        },
         worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId:
           hydrated.supportedRuntimeEnvironmentId,
         worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId:

@@ -11,18 +11,14 @@ import { JournalLegacyRetentionError } from './journal-legacy-retention-error'
 
 export type LegacyJournalRetirementEvent = z.infer<typeof legacyJournalRetirementSchema>
 
-export type LegacyJournalRetirementOffer = {
-  signature: string
-  event: LegacyJournalRetirementEvent
-  commit: () => Promise<boolean>
-}
-
+/**
+ * Where the process running the cleanup reports an outcome. The desktop's main process registers
+ * it; a host without one (headless orcad) reports to its log only.
+ */
 type Host = {
-  report?: (event: LegacyJournalRetirementEvent) => Promise<unknown>
+  report: (event: LegacyJournalRetirementEvent) => Promise<unknown>
   /** Whether a report would be taken now; a cheap check before resending one that wasn't. */
   accepting?: () => boolean
-  offer?: (report: LegacyJournalRetirementOffer) => () => void
-  refreshOffer?: () => void
 }
 let host: Host | undefined
 
@@ -111,7 +107,7 @@ export async function sendLegacyJournalRetirement(
 ): Promise<boolean> {
   // Reporting never fails the cleanup.
   try {
-    return (await host?.report?.(event)) === true
+    return (await host?.report(event)) === true
   } catch {
     return false
   }
@@ -177,7 +173,6 @@ function durationBucket(
 export class LegacyJournalRetirementReporter {
   private last: string | null | undefined
   private readonly logged = new Set<string>()
-  private withdrawOffer?: () => void
   /** The latest report the usage client didn't take, sent again once it would. */
   private unsent: { event: LegacyJournalRetirementEvent; signature: string } | null = null
 
@@ -226,27 +221,13 @@ export class LegacyJournalRetirementReporter {
     }
     // Whatever it says, this observation supersedes a refused older one.
     this.unsent = null
-    if (!this.news(outcome, progress)) {
-      this.withdrawOffer?.()
-      this.withdrawOffer = undefined
-    } else if (host?.offer) {
-      // An unversioned run cannot safely record a cross-launch claim.
-      if (this.version) {
-        this.withdrawOffer = host.offer({
-          signature,
-          event,
-          commit: () => this.commitAccepted(signature)
-        })
-      }
-    } else {
+    if (this.news(outcome, progress)) {
       await this.deliver(event, signature)
     }
-    host?.refreshOffer?.()
   }
 
   /** A report the usage client refused (no consent yet, say) goes once it would take it. */
   async resendUnsent(): Promise<void> {
-    host?.refreshOffer?.()
     if (this.unsent && host?.accepting?.() === true) {
       await this.deliver(this.unsent.event, this.unsent.signature)
     }
@@ -259,20 +240,11 @@ export class LegacyJournalRetirementReporter {
       return
     }
     this.unsent = null
-    await this.commitAccepted(signature)
-  }
-
-  private async commitAccepted(signature: string): Promise<boolean> {
-    // The desktop already captured it. Keep that true in memory while retrying a failed write.
     this.last = signature
-    try {
-      return (
-        (await this.writer.maintain({ kind: 'legacy-retirement-reported', value: signature })) ===
-        true
-      )
-    } catch {
-      return false
-    }
+    // A failed note only means the next launch sends it again; it never fails the cleanup.
+    await this.writer
+      .maintain({ kind: 'legacy-retirement-reported', value: signature })
+      .catch(() => {})
   }
 
   /** A different outcome than last reported, or the same one further along. */

@@ -22,7 +22,6 @@ import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
 import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
-import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 
@@ -36,12 +35,6 @@ function notifyProjectGroupOnOtherHost(): void {
       )
     }
   )
-}
-
-function notifyProjectMoveFailed(error?: unknown): void {
-  toast.error(translate('auto.store.slices.repos.moveProjectFailed', 'Could not move project'), {
-    description: readIpcErrorMessage(error)
-  })
 }
 
 export function createProjectGroupMutationActions(
@@ -231,22 +224,17 @@ export function createProjectGroupMutationActions(
       }
     },
 
-    moveProjectToGroup: async (project, groupId, order, options) => {
-      const fail = (notify: () => void): false => {
-        if (options?.errorFeedback !== 'silent') {
-          notify()
-        }
-        return false
-      }
+    moveProjectToGroup: async (project, groupId, order) => {
       try {
         const repo = get().repos.find((candidate) => isSameRepoRow(candidate, project))
         const repoHostId = repo ? getRepoExecutionHostId(repo) : null
         const target = repoHostId ? ipcOrRuntimeTargetForHostId(repoHostId) : null
         if (!repo || !repoHostId || !target) {
-          return fail(notifyProjectMoveFailed)
+          return false
         }
         if (groupId && !isProjectGroupJoinableFromCatalog(get().projectGroups, groupId, target)) {
-          return fail(notifyProjectGroupOnOtherHost)
+          notifyProjectGroupOnOtherHost()
+          return false
         }
         const moved =
           target.kind === 'local'
@@ -266,7 +254,7 @@ export function createProjectGroupMutationActions(
                 )
               ).repo
         if (!moved) {
-          return fail(notifyProjectMoveFailed)
+          return false
         }
         const ownedMoved = adoptFromEndpoint(target, { kind: 'repo', row: moved })
         const movedHostId = getRepoExecutionHostId(ownedMoved)
@@ -286,12 +274,13 @@ export function createProjectGroupMutationActions(
         })
         // Why: hosts store an unknown group id as "no group" and still return the row (#13699).
         if (groupId && (moved.projectGroupId ?? null) !== groupId) {
-          return fail(notifyProjectGroupOnOtherHost)
+          notifyProjectGroupOnOtherHost()
+          return false
         }
         return true
       } catch (err) {
         console.error('Failed to move repo to group:', err)
-        return fail(() => notifyProjectMoveFailed(err))
+        return false
       }
     }
   }

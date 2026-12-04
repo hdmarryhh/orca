@@ -17,8 +17,7 @@ import { markTerminalProviderSessionLive } from '../../../terminal/provider-snap
 import { waitAtTerminalPtyPreSpawnE2EBarrier } from './terminal-pty-pre-spawn-e2e-barrier'
 import type { IpcPtySessionHandlers } from './ipc-pty-session-handlers'
 import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
-import { PaneAttachMissError, spawnIpcPty } from './ipc-pty-spawn-request'
-import { rememberLocalPtyEffectiveShell } from './local-pty-effective-shell'
+import { spawnIpcPty } from './ipc-pty-spawn-request'
 import { settleAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agent-launch-pane-start'
 import type { IpcPtyTransportOptions, PtyConnectResult, PtyTransport } from '../pty-transport-types'
 
@@ -36,7 +35,6 @@ type IpcPtyConnectContext = {
   ownsPtyId: (id: string) => boolean
   handleExplicitlyClosedConnect?: (id: string) => boolean
   bind: (id: string) => void
-  noteEffectiveShell?: (shell: string) => void
   isCurrent: (id: string) => boolean
   setCallbacks: (callbacks: PtyConnectOptions['callbacks']) => void
   getCallbacks: () => PtyConnectOptions['callbacks']
@@ -54,11 +52,7 @@ export async function connectIpcPty(
   if (context.isDestroyed()) {
     return
   }
-  if (
-    options.sessionId &&
-    !options.verifyPreHandlerExitIncarnation &&
-    hasPreHandlerPtyExit(options.sessionId)
-  ) {
+  if (options.sessionId && hasPreHandlerPtyExit(options.sessionId)) {
     context.bind(options.sessionId)
     handlers.registerData(options.sessionId)
     if (context.isDestroyed()) {
@@ -128,20 +122,6 @@ export async function connectIpcPty(
       // Only fresh spawns discard pre-request state; reattach deliberately re-owns a pre-existing ID and needs its real buffered exit.
       discardPreHandlerPtyStateFromPriorIncarnation(spawnResult.id, priorIncarnationFence)
     }
-    const isWindows = typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows')
-    const resolvedShell =
-      spawnResult.effectiveShellOverride ??
-      (spawnResult.wslDistro
-        ? 'wsl.exe'
-        : isWindows && spawnResult.wslDistro === null
-          ? 'powershell.exe'
-          : undefined)
-    if (resolvedShell) {
-      context.noteEffectiveShell?.(resolvedShell)
-      if (!transportOptions.connectionId) {
-        rememberLocalPtyEffectiveShell(spawnResult.id, resolvedShell)
-      }
-    }
     context.bind(spawnResult.id)
     if (!spawnResult.isReattach && !spawnResult.coldRestore) {
       onPtySpawn?.(spawnResult.id)
@@ -194,8 +174,7 @@ export async function connectIpcPty(
     return projectIpcPtyConnectResult(spawnResult)
   } catch (error) {
     settleAgentLaunchPaneStart(transportOptions.tabId, transportOptions.leafId, null)
-    // The caller already has main's answer for an attach that found nothing.
-    if (context.isDestroyed() || error instanceof PaneAttachMissError) {
+    if (context.isDestroyed()) {
       return
     }
     return handleConnectError(error, options, context)

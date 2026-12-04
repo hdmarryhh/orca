@@ -8,7 +8,5 @@ export type MobileRelayRpcSession = RpcClient &
     getAttachDeadlineAt(): number | null
     getResumeExpiresAt(): number | null
     getResumeConfirmation(): DeviceResumeConfirmed | null
-    /** Resolves once async post-auth resume confirmation settles (or null if the session closed first). */
-    whenResumeConfirmed?: () => Promise<DeviceResumeConfirmed | null>
     getFailure(): Error | null
   }

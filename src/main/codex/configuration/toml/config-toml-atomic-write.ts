@@ -9,13 +9,11 @@ import {
   writeFileSync
 } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
+import '../../../filesystem/atomic-file-publication'
 import { resolvesIntoWslShare } from '../../../wsl/filesystem/wsl-share-path-resolution'
 import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
 import { stageRollingFileBackup } from '../../../filesystem/rolling-file-backup'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
-import { isHardLinkUnsupported } from '../../../filesystem/hard-link-unsupported-error'
-import { isPermissionError } from '../../../filesystem/permission-errors'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import {
   observeFilePublication,
@@ -85,30 +83,14 @@ export function writeTomlConfigAtomically(
       }
       backup.commit()
     }
-    if (computedFrom === null) {
-      // Publish a fresh config without replacing a file created after the check.
-      try {
-        if (!publishFileWithoutOverwrite(temporaryPath, writePath, { repairWindowsAcl: false })) {
-          return false
-        }
-        observeFilePublication(writePath, contents)
-        return true
-      } catch (error) {
-        const sharingViolation =
-          process.platform === 'win32' && (error as NodeJS.ErrnoException).code === 'EBUSY'
-        if (!isHardLinkUnsupported(error) && !isPermissionError(error) && !sharingViolation) {
-          throw error
-        }
-        // Keep the rename retry for unavailable links and Windows sharing violations.
-      }
+    if (!renameFileWithWindowsRetry(temporaryPath, writePath, stillCurrent)) {
+      return false
     }
-    renamed = renameFileWithWindowsRetry(temporaryPath, writePath, stillCurrent)
-    if (renamed) {
-      observeFilePublication(writePath, contents)
-    }
-    return renamed
+    observeFilePublication(writePath, contents)
+    renamed = true
+    return true
   } finally {
-    if (!renamed) {
+    if (!renamed && existsSync(temporaryPath)) {
       try {
         unlinkSync(temporaryPath)
       } catch {

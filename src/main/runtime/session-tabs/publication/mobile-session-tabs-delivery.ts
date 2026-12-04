@@ -37,13 +37,12 @@ type DeliveryHost = {
 /** One prepared sender walk serves every frame in a publication pass. */
 export function createMobileSessionTabsDelivery(
   host: DeliveryHost
-): (...args: DeliveryArgs) => Promise<boolean> {
+): (...args: DeliveryArgs) => Promise<void> {
   const pending: {
     args: DeliveryArgs
     source: unknown
     epoch: number | null
-    delivered: boolean
-    complete: (delivered: boolean) => void
+    complete: () => void
   }[] = []
   let scheduled = false
   const deliverNow = (args: DeliveryArgs, senderScope: () => SenderPass): void => {
@@ -79,15 +78,11 @@ export function createMobileSessionTabsDelivery(
         .withPreparedPublication(() => {
           let senderScope: SenderPass | undefined
           try {
-            for (const item of batch) {
-              if (
-                host.source(item.args[0].worktree) !== item.source ||
-                host.epoch() !== item.epoch
-              ) {
+            for (const { args, source, epoch } of batch) {
+              if (host.source(args[0].worktree) !== source || host.epoch() !== epoch) {
                 continue
               }
-              deliverNow(item.args, () => (senderScope ??= host.senders.buildForFramePass()))
-              item.delivered = true
+              deliverNow(args, () => (senderScope ??= host.senders.buildForFramePass()))
             }
           } finally {
             if (senderScope) {
@@ -97,7 +92,7 @@ export function createMobileSessionTabsDelivery(
         })
         .catch((error: unknown) => console.warn('[runtime] Sender frame publication failed', error))
         .finally(() => {
-          batch.forEach(({ complete, delivered }) => complete(delivered))
+          batch.forEach(({ complete }) => complete())
           scheduled = false
           if (pending.length) {
             schedule()
@@ -105,21 +100,15 @@ export function createMobileSessionTabsDelivery(
         })
     })
   }
-  return (...args): Promise<boolean> => {
+  return (...args): Promise<void> => {
     const [result, , navigation, candidates] = args
     const listeners = host.listeners(result.worktree, navigation, candidates)
     if (listeners.length === 0) {
-      return Promise.resolve(true)
+      return Promise.resolve()
     }
     args[3] = listeners
-    const delivered = new Promise<boolean>((complete) => {
-      pending.push({
-        args,
-        source: host.source(result.worktree),
-        epoch: host.epoch(),
-        delivered: false,
-        complete
-      })
+    const delivered = new Promise<void>((complete) => {
+      pending.push({ args, source: host.source(result.worktree), epoch: host.epoch(), complete })
     })
     schedule()
     return delivered

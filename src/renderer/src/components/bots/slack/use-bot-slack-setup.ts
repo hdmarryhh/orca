@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBots } from '@/lib/bot-catalog'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
-import { refreshBotSlack, slackReturnUrl, type BotSlackView } from '@/lib/bot-slack-state'
+import { refreshBotSlack, slackReturnUrl } from '@/lib/bot-slack-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
@@ -36,7 +36,6 @@ export function useBotSlackSetup(
   onStepAside?: () => void
 ): {
   step: BotSlackSetupStep
-  view: BotSlackView
   /** Check state again, on Try again or on recovery from an outage. */
   retry: (teamId?: string, handOff?: boolean) => Promise<void>
   setUp: (teamId: string, mount?: SetupMount | null) => Promise<void>
@@ -284,7 +283,7 @@ export function useBotSlackSetup(
 
   const linkStep = step.kind === 'waiting' || step.kind === 'ready' ? step : null
   const expired = useSlackLinkExpired(linkStep?.link?.expiresAt ?? null)
-  const { installed, otherUser, uncertain, view } = useSlackApprovalOutcome(
+  const { installed, otherUser, uncertain } = useSlackApprovalOutcome(
     bot,
     step.kind === 'prepare' ? step.teamId : (linkStep?.teamId ?? null),
     linkStep !== null && !expired,
@@ -312,7 +311,6 @@ export function useBotSlackSetup(
   )
   return {
     step: shown,
-    view,
     retry: start,
     setUp,
     handOff: (handOffTeam: string) => handOff(handOffTeam, mounted.current),

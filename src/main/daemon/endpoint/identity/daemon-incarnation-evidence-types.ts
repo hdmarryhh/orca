@@ -24,8 +24,6 @@ export type ExactDaemonIncarnation = {
   identity: DaemonEndpointIdentity
   linuxStartTicks?: string
   bootId?: string
-  launchSocketPath?: string
-  launchTokenPath?: string
 }
 
 export type DaemonProcessEvidence =

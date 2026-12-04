@@ -119,10 +119,7 @@ export class AcpSessionLaneSlot {
     const replayed = this.history?.frames() ?? null
     this.history = null
     // Exit load mode before starting the observer so synchronous emissions are not dropped.
-    const finished = this.lane?.translator.finishLoad()
-    if (finished && finished.length > 0) {
-      this.lane?.apply(finished)
-    }
+    this.lane?.translator.finishLoad()
     this.childObserver?.start?.()
     for (const update of this.deferredChildUpdates.splice(0)) {
       this.childObserver?.observeUpdate(update)

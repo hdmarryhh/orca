@@ -4,7 +4,6 @@ import {
   MAX_CONTEXT_CATEGORIES,
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
   MAX_CONTEXT_MODEL_ID_CHARS,
-  sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage,
   type AgentSessionContextWindow
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
@@ -167,13 +166,6 @@ export function resolveAgentJournalTurnRowWrite(
   const identity = known ?? (row ? parseAgentJournalItemKey(row.itemId) : null)
   const body = reviseTurnBody(row?.body ?? null, withFallbackWindow(view, write))
   if (!identity || !body) {
-    return null
-  }
-  if (
-    !write.lifecycle &&
-    row &&
-    sameAgentSessionContextUsageFacts(row.body.contextUsage, body.contextUsage)
-  ) {
     return null
   }
   if (estimateStructuredAgentSessionItemBytes(identity, body) <= reservedBytes) {

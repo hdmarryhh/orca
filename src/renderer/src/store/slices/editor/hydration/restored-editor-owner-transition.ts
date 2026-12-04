@@ -1,6 +1,5 @@
 import type { ActiveWorktreeStateTransition } from '../../worktrees/session/worktree-selection-contract'
 import type { TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { AppState } from '../../../types'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
@@ -11,7 +10,7 @@ import {
   removeTabIdsFromGroup,
   rekeyFileIdRecord
 } from '../file-ids/open-file-path-rekey'
-import { rekeyEditorBuffers, writeEditorBuffer } from '../buffers/editor-buffer-record'
+import { rekeyEditorBuffers } from '../buffers/editor-buffer-record'
 import type {
   RestoredEditorOwnerMigration,
   RestoredEditorOwnerResult
@@ -50,11 +49,6 @@ export function buildRestoredEditorOwnerTransition(
         : { patch: destination.patch, activate: false }
     }
     const { source, newFileId, previewIdMigrations, operationProvenance } = destination
-    // The pause covered every view of the shared record; views staying behind must save again too.
-    const settled = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? writeEditorBuffer(s, source.id, { pendingOwnerMigration: undefined })
-      : null
-    const baseOpenFiles = settled ? settled.openFiles : s.openFiles
     const parsedHost = parseExecutionHostId(args.targetExecutionHostId)
     const externalSshTargetId =
       parsedHost?.kind === 'ssh' && args.targetRuntimeEnvironmentId === null
@@ -220,7 +214,7 @@ export function buildRestoredEditorOwnerTransition(
     assignResult({ ok: true, fileId: newFileId })
     return {
       patch: {
-        openFiles: baseOpenFiles.map((file) =>
+        openFiles: s.openFiles.map((file) =>
           file.id === source.id
             ? {
                 ...file,
@@ -248,11 +242,9 @@ export function buildRestoredEditorOwnerTransition(
                 }
               : file
         ),
-        ...(settled
-          ? rekeyEditorBuffers({ ...s, ...settled }, settled.openFiles, migrations, 'carry')
-          : rekeyEditorBuffers(s, s.openFiles, migrations, 'carry', () => ({
-              pendingOwnerMigration: undefined
-            }))),
+        ...rekeyEditorBuffers(s, s.openFiles, migrations, 'carry', () => ({
+          pendingOwnerMigration: undefined
+        })),
         editorDrafts: rekeyFileIdRecord(s.editorDrafts, migrations),
         editorCursorLine: rekeyFileIdRecord(s.editorCursorLine, migrations),
         markdownViewMode: rekeyFileIdRecord(s.markdownViewMode, migrations),

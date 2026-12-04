@@ -55,9 +55,7 @@ export function assemblePtySpawnEnvDeletions(input: {
       getInheritedAgentSessionStampEnvKeysToDelete(env),
       input.skipCodexHomeEnv ? CODEX_HOME_ENV_KEYS : [],
       // Persistent daemons must compare their own merged Codex home markers.
-      input.stripInheritedOrcaCodexHome ? ['ORCA_CODEX_HOME'] : [],
-      // Scrub stale inherited opt-out when Codex terminal isolation is enabled for this launch.
-      env?.ORCA_CODEX_ISOLATE === undefined ? ['ORCA_CODEX_ISOLATE'] : []
+      input.stripInheritedOrcaCodexHome ? ['ORCA_CODEX_HOME'] : []
     ) ?? []
   if (input.codexResumeHomeSelected) {
     envToDelete = removeCodexHomeDeletionRequests(envToDelete) ?? []

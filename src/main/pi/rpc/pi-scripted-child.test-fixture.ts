@@ -15,7 +15,6 @@ import type { ScriptedAgentChild } from '../../runtime/agent-session/installatio
 import type { PiRpcConnection } from './rpc-session'
 
 type PiScriptOptions = {
-  spawned?: PiRpcConnection['spawned']
   signedOut?: boolean
   model?: {
     provider: string
@@ -28,10 +27,6 @@ type PiScriptOptions = {
 }
 
 class ScriptedPiConnection implements PiRpcConnection {
-  get spawned(): PiRpcConnection['spawned'] {
-    return this.options.spawned
-  }
-
   closed = false
   rootVerdict: PiRpcConnection['rootVerdict'] = 'live'
   processless = false

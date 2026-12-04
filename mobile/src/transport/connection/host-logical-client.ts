@@ -17,21 +17,13 @@ import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remot
 import { createUndialableDirectClient, skipsDirectEndpoint } from './undialable-direct-endpoint'
 import { readvertiseOnPageChange } from './mobile-runtime-capability-negotiation'
 
-export function openHostLogicalClient(
-  host: HostProfile,
-  onLog: ConnectionLogSink,
-  options?: { previouslyConnected?: boolean }
-): RpcClient {
+export function openHostLogicalClient(host: HostProfile, onLog: ConnectionLogSink): RpcClient {
   // Keep app-visible RPC/subscription identity stable while replacing physical sockets.
   // Web runs no relay supervisor, so it must keep dialing whatever endpoint it has.
   const logical = createStableLogicalRpcClient(
     Platform.OS !== 'web' && skipsDirectEndpoint(host)
       ? createUndialableDirectClient()
-      : connect(host.endpoint, host.deviceToken, host.publicKeyB64, {
-          onLog,
-          hostId: host.id,
-          previouslyConnected: options?.previouslyConnected
-        }),
+      : connect(host.endpoint, host.deviceToken, host.publicKeyB64, { onLog, hostId: host.id }),
     directPathForEndpoint(host.endpoint)
   )
   if (Platform.OS === 'web') {
@@ -40,18 +32,9 @@ export function openHostLogicalClient(
 
   setHostReachesOffLan(host.id, host.relay !== undefined || isTailscaleEndpoint(host.endpoint))
   const endpointLifecycle = startMobileEndpointLifecycle(logical, host, onLog)
-  let wasBackgrounded = AppState.currentState === 'background'
-  endpointLifecycle.setForeground(AppState.currentState === 'active', false)
+  endpointLifecycle.setForeground(AppState.currentState === 'active')
   const appStateSubscription = AppState.addEventListener('change', (state) => {
-    if (state === 'background') {
-      wasBackgrounded = true
-    }
-    const active = state === 'active'
-    const fromBackground = active && wasBackgrounded
-    if (active) {
-      wasBackgrounded = false
-    }
-    endpointLifecycle.setForeground(active, fromBackground)
+    endpointLifecycle.setForeground(state === 'active')
   })
   // A definite revocation (K6): cached screens go at once and stay gone until the desktop accepts this
   // phone again; drafts stay until the host is removed.

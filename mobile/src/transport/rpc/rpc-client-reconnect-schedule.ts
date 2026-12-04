@@ -12,7 +12,6 @@ const NETWORK_FIRST_RETRY_DELAY_MS = 2_000
 
 type ReconnectScheduleOptions = {
   tailnetEndpoint: boolean
-  previouslyConnected?: boolean
   openConnection: () => void
   rejectConnectWaiters: (reason: string) => void
   emitLog: (message: string, detail: string) => void
@@ -20,18 +19,15 @@ type ReconnectScheduleOptions = {
 
 export class RpcClientReconnectSchedule {
   private attempt = 0
-  private connectedOnce: boolean
+  private connectedOnce = false
   private timer: ReturnType<typeof setTimeout> | null = null
-  private networkBurstStartedAt: number | null = null
+  private lastNetworkHintAt: number | null = null
   private networkFollowUpUsed = false
   private networkFollowUpTimer: ReturnType<typeof setTimeout> | null = null
-  private networkTrailingTimer: ReturnType<typeof setTimeout> | null = null
   private expeditedDial: 'first-network-hint' | 'other' | null = null
   private lastDormantResumeAt: number | null = null
 
-  constructor(private readonly options: ReconnectScheduleOptions) {
-    this.connectedOnce = options.previouslyConnected === true
-  }
+  constructor(private readonly options: ReconnectScheduleOptions) {}
 
   getAttempt(): number {
     return this.attempt
@@ -40,10 +36,9 @@ export class RpcClientReconnectSchedule {
   authenticated(): void {
     this.attempt = 0
     this.connectedOnce = true
-    this.networkBurstStartedAt = null
-    this.networkFollowUpUsed = false
+    this.lastNetworkHintAt = null
     this.expeditedDial = null
-    this.clearNetworkTimers()
+    this.clearNetworkFollowUp()
   }
 
   schedule(): void {
@@ -51,8 +46,10 @@ export class RpcClientReconnectSchedule {
     const exhausted = this.attempt >= RPC_RECONNECT_ATTEMPT_LIMIT
     const expeditedDial = this.expeditedDial
     this.expeditedDial = null
-    // Every failed dial advances the ladder so periodic network hints cannot starve cold Tailnet dormancy.
-    this.attempt = Math.min(this.attempt + 1, RPC_RECONNECT_ATTEMPT_LIMIT)
+    // Extra attention hints should not push an offline host through the regular backoff ladder.
+    if (expeditedDial === null) {
+      this.attempt = Math.min(this.attempt + 1, RPC_RECONNECT_ATTEMPT_LIMIT)
+    }
     const dormant = this.isDormant()
     const retrySoon = expeditedDial === 'first-network-hint' && !dormant
     const slow = (exhausted || dormant) && !retrySoon
@@ -100,11 +97,14 @@ export class RpcClientReconnectSchedule {
     return dialAgeMs >= DORMANT_TAILNET_MIN_RETRY_MS
   }
 
-  retryAfterNetworkHint(retry: (followUp: boolean) => void, waitingInBackoff = false): void {
+  retryAfterNetworkHint(retry: (followUp: boolean) => void): void {
     const now = Date.now()
-    const burstStart = this.networkBurstStartedAt
-    if (burstStart === null || now < burstStart || now - burstStart >= NETWORK_HINT_QUIET_MS) {
-      this.startNetworkBurst(now, retry)
+    const previous = this.lastNetworkHintAt
+    this.lastNetworkHintAt = now
+    if (previous === null || now < previous || now - previous >= NETWORK_HINT_QUIET_MS) {
+      this.clearNetworkFollowUp()
+      this.networkFollowUpUsed = false
+      retry(false)
     } else if (!this.networkFollowUpUsed && !this.isDormant()) {
       // An early hint can arrive before the new path works. Give the burst one follow-up.
       this.networkFollowUpUsed = true
@@ -112,22 +112,6 @@ export class RpcClientReconnectSchedule {
         this.networkFollowUpTimer = null
         retry(true)
       }, NETWORK_FOLLOW_UP_STALE_DIAL_AGE_MS)
-    } else if (
-      waitingInBackoff &&
-      this.networkFollowUpTimer === null &&
-      this.networkTrailingTimer === null &&
-      !this.isDormant()
-    ) {
-      // Hold at most one trailing retry at the fixed burst boundary so a later Tailscale toggle is not locked out.
-      this.networkTrailingTimer = setTimeout(
-        () => {
-          this.networkTrailingTimer = null
-          if (!this.isDormant()) {
-            this.startNetworkBurst(Date.now(), retry)
-          }
-        },
-        Math.max(0, NETWORK_HINT_QUIET_MS - (now - burstStart))
-      )
     }
   }
 
@@ -135,11 +119,6 @@ export class RpcClientReconnectSchedule {
     // A network callback can start the dial before resume. Cold Tailnet hosts still need to reach dormancy.
     if (this.connectedOnce || (!this.options.tailnetEndpoint && fromBackoff)) {
       this.attempt = 0
-    }
-    if (!this.isDormant()) {
-      this.networkBurstStartedAt = null
-      this.networkFollowUpUsed = false
-      this.clearNetworkTimers()
     }
   }
 
@@ -155,14 +134,7 @@ export class RpcClientReconnectSchedule {
 
   cancel(): void {
     this.clearBackoff()
-    this.clearNetworkTimers()
-  }
-
-  private startNetworkBurst(now: number, retry: (followUp: boolean) => void): void {
-    this.networkBurstStartedAt = now
-    this.clearNetworkTimers()
-    this.networkFollowUpUsed = false
-    retry(false)
+    this.clearNetworkFollowUp()
   }
 
   private clearBackoff(): void {
@@ -184,14 +156,10 @@ export class RpcClientReconnectSchedule {
     }, delayMs)
   }
 
-  private clearNetworkTimers(): void {
+  private clearNetworkFollowUp(): void {
     if (this.networkFollowUpTimer) {
       clearTimeout(this.networkFollowUpTimer)
       this.networkFollowUpTimer = null
-    }
-    if (this.networkTrailingTimer) {
-      clearTimeout(this.networkTrailingTimer)
-      this.networkTrailingTimer = null
     }
   }
 }

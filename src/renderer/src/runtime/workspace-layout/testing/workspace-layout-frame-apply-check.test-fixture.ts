@@ -9,7 +9,6 @@ import {
 import { fullLayoutFrameBuildPatch } from '../frames/workspace-layout-frame-builds'
 import type { LayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
 import type { AppState } from '@/store/types'
-import { shownFlushResult, shownFullBuild } from './frame-apply-live-titles'
 
 const FRAME_SLICES: readonly (keyof LayoutFrameSlices)[] = [
   'tabsByWorktree',
@@ -75,29 +74,24 @@ export function layoutFrameApplyErrors({
   fullBuilt,
   rowFieldsTaken,
   held,
-  hidesHosted,
-  selectTakenMovedTabs,
-  liveTitles
+  selectTakenMovedTabs
 }: LayoutFrameApplyObservation): string[] {
   const keys = changed.filter((key) => key in cache && !fullBuilt.includes(key))
   if (keys.length === 0) {
     return []
   }
   // The moved tabs the flush selected are selected the same way here, so a wrong one still shows.
-  const shownBuild = selectTakenMovedTabs({
+  const built = selectTakenMovedTabs({
     ...before,
     ...fullLayoutFrameBuildPatch(before, cache, keys, {
       keepsTerminalLayout: isTabPaneTreeHeld,
-      hidesHosted,
       newRowFields: (tabId) => rowFieldsTaken.get(tabId) ?? null,
       held
     })
   })
-  const built = shownFullBuild(shownBuild, before, keys, cache, liveTitles)
-  const shownAfter = shownFlushResult(after, before, keys, liveTitles, false)
   const whole = fullBuilt.length === 0
   const expected: Record<string, unknown> = whole ? { ...built } : recordsOf(built, keys)
-  const shown: Record<string, unknown> = whole ? { ...shownAfter } : recordsOf(shownAfter, keys)
+  const shown: Record<string, unknown> = whole ? { ...after } : recordsOf(after, keys)
   return FRAME_SLICES.flatMap((slice) =>
     stableJson(shown[slice]) === stableJson(expected[slice])
       ? []

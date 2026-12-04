@@ -3,6 +3,7 @@
 import { cn } from '@/lib/class-names'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useEffect, useState } from 'react'
+import { Send } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { translate } from '@/i18n/i18n'
 import { openBotHomeTab, useBots } from '@/lib/bot-catalog'
@@ -24,17 +25,16 @@ import {
 import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
 import { NativeChatClientAskRequestCard } from './NativeChatClientAskRequestCard'
-import { NATIVE_CHAT_INLINE_NAME } from './messages/events/native-chat-inline-chip'
 import {
-  NativeChatRequestSubject,
-  REQUEST_ICON,
-  sentRequestCopy
-} from './messages/events/NativeChatSentSessionRequest'
+  NATIVE_CHAT_INLINE_NAME,
+  NATIVE_CHAT_ROW_SHARE
+} from './messages/events/native-chat-inline-chip'
 
 const COPY = BOT_REQUEST_CARD_COPY
 const PIECES: Record<keyof typeof COPY, (values?: BotCardCopyValues) => string> = {
   notSentTo: () => translate('components.native-chat.botRequest.notSentTo', COPY.notSentTo),
-  ...sentRequestCopy,
+  asked: () => translate('components.native-chat.botRequest.asked', COPY.asked),
+  handedTo: () => translate('components.native-chat.botRequest.handedTo', COPY.handedTo),
   paused: (values) => translate('components.native-chat.botRequest.paused', COPY.paused, values),
   botsOff: () => translate('components.native-chat.botRequest.botsOff', COPY.botsOff),
   couldNotTake: (values) =>
@@ -78,6 +78,8 @@ function useOutcome(
   }, [hostId, messageId, settled, sentAt, status, bot.paused, bot.chatSessionId])
   return reading
 }
+
+const REQUEST_ICON = <Send aria-hidden className="size-3.5" />
 
 export function NativeChatBotRequestCard({
   card,
@@ -176,7 +178,11 @@ function KnownBotRequestCard({
           {bot.name}
         </span>
       )}
-      <NativeChatRequestSubject subject={subject} />
+      {subject ? (
+        <span className={NATIVE_CHAT_ROW_SHARE} title={subject}>
+          · {subject}
+        </span>
+      ) : null}
     </NativeChatEventRow>
   )
 }

@@ -21,6 +21,7 @@ import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import { cleanupUnusedWorktreePushTargetRemote } from '../worktree-remote'
+import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
 import { invalidateAuthorizedRootsCacheForRepo } from './registered-worktree-roots-scoped-invalidation'
 import { runWorktreeChangeInvalidators } from '../listing/worktree-change-invalidators'
 import { formatWorktreeRemovalError, isOrphanedWorktreeError } from '../paths/worktree-logic'
@@ -37,10 +38,7 @@ import {
 } from './worktree-removal-ownership'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import * as backgroundRemoval from '../../../workspaces/removal/worktree-background-removal'
-import {
-  clearFailedWorktreeRemovalRecord,
-  recordWorktreeTrashPath
-} from '../../../workspaces/removal/worktree-removal-table'
+import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-removal-table'
 import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/already-removed-local-worktree'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
 
@@ -82,7 +80,6 @@ export async function removeRegisteredLocalWorktree(
   const purgeRemoved = async (withStageSpans: boolean): Promise<void> => {
     await cleanupPushTarget()
     context.runtime.clearOptimisticReconcileToken(args.worktreeId)
-    clearFailedWorktreeRemovalRecord(args.worktreeId)
     const purgeMetadata = () =>
       removeDeletedCheckoutMetadataAndTransientState(
         context,
@@ -128,7 +125,7 @@ export async function removeRegisteredLocalWorktree(
     context.runtime.publishWorktreeRemovalChange(repoId)
     return result
   }
-  const { refreshed: refreshedRegisteredWorktree, guard, removeLinkedPaths } = prepared
+  const { refreshed: refreshedRegisteredWorktree, guard, markerMissing } = prepared
 
   const background = backgroundRemoval.removesInBackground(
     canonicalWorktreePath,
@@ -147,7 +144,10 @@ export async function removeRegisteredLocalWorktree(
         })
       })
 
-      await removeLinkedPaths()
+      if (!markerMissing && linkedPaths.length > 0) {
+        await guard.verify()
+        await removeWorktreeLinkedPaths(canonicalWorktreePath, linkedPaths)
+      }
       accepted = true
     } finally {
       if (!accepted) {

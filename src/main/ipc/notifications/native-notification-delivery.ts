@@ -1,15 +1,15 @@
 import { app, Notification } from 'electron'
-import {
-  getEffectiveNotificationSoundId,
-  type NotificationDispatchRequest,
-  type NotificationDispatchResult,
-  type NotificationSettings
+import type {
+  NotificationDispatchRequest,
+  NotificationDispatchResult,
+  NotificationSettings
 } from '../../../shared/notifications/notification-settings-types'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { buildNotificationOptions } from './notification-options'
+import { getEffectiveNotificationSoundId } from './notification-sound-selection'
 import { macosNotificationIdentity } from './macos-notification-center'
 import {
   activeNotificationsById,

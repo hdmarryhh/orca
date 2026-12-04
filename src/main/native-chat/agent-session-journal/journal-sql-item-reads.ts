@@ -275,15 +275,10 @@ export function newestJournalDomainTurnOrClear(
 function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionContextUsage {
   const turns: AgentJournalRenderItem[] = []
   let used: number | null = null
-  let usedPercentageOnly = false
   let window: number | null = null
   for (const row of db.prepare(TURNS_NEWEST_FIRST).iterate(...prefix)) {
     const item = readJournalStoredItem(db, prefix, row.payload_json)
-    if (
-      used !== null &&
-      ((usedPercentageOnly && item.sequence < used) ||
-        (window !== null && item.sequence < Math.min(used, window)))
-    ) {
+    if (used !== null && window !== null && item.sequence < Math.min(used, window)) {
       break
     }
     turns.push(item)
@@ -291,14 +286,7 @@ function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionCo
       break
     }
     const facts = readAgentJournalTurn(item.body)?.contextUsage
-    if (facts?.used) {
-      if (used === null) {
-        used = item.sequence
-        usedPercentageOnly = facts.used.kind === 'percentage'
-      } else if (item.sequence === used) {
-        usedPercentageOnly &&= facts.used.kind === 'percentage'
-      }
-    }
+    used ??= facts?.used ? item.sequence : null
     window ??= facts?.window ? item.sequence : null
   }
   return latestStructuredAgentContextFacts(turns.toReversed())

@@ -213,8 +213,7 @@ export function serverEnvironmentIndex(
 export function useBotCreateHost(
   open: boolean,
   only?: readonly ExecutionHostId[],
-  initialHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
-  offerHost?: BotCreateHost
+  initialHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 ): BotCreateHostChoice {
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
@@ -264,10 +263,9 @@ export function useBotCreateHost(
   const restorePick = useCallback(() => setHostId(pickedBeforeSetup.current), [])
   const wslSetup = useBotWslSetup(pickAddedWslHost, restorePick)
   const [listing, setListing] = useState(false)
-  // An offer keeps the selected computer if its pairing disappears.
+  // A server unpaired while the dialog is open leaves the first listed computer picked.
   const host =
-    hosts.find((entry) => entry.hostId === hostId && entry.blocked !== 'needs-server') ??
-    (offerHost ? { ...offerHost, hostId, blocked: 'offline' as const } : hosts[0])
+    hosts.find((entry) => entry.hostId === hostId && entry.blocked !== 'needs-server') ?? hosts[0]
   const asked = hosts
     .filter((entry) => !entry.blocked && (listing || entry.hostId === host.hostId))
     .flatMap((entry) => (entry.environmentId ? [entry.environmentId] : []))

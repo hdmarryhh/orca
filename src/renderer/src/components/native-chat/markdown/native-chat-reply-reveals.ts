@@ -1,8 +1,7 @@
 import { createContext, useState } from 'react'
 import {
-  createScopedNativeChatReplyRevealTracker,
+  createNativeChatReplyRevealTracker,
   keepOnlyNativeChatReveal,
-  nativeChatReplyRevealTrackerFor,
   trackNativeChatReplyRows,
   type NativeChatReplyReveals
 } from '../../../../../shared/native-chat/transcript/row-content/native-chat-reply-reveals'
@@ -20,16 +19,11 @@ export const NativeChatReplyRevealsContext = createContext<NativeChatReplyReveal
 
 /** Keep reveal state identity stable across renders of this transcript’s current rows. */
 export function useNativeChatReplyReveals(
-  transcriptKey: string,
   rowKeys: readonly string[],
   loadedMessageIds: ReadonlySet<string>
 ): NativeChatReplyReveals {
-  const [held] = useState(() => createScopedNativeChatReplyRevealTracker(transcriptKey))
-  return trackNativeChatReplyRows(
-    nativeChatReplyRevealTrackerFor(held, transcriptKey),
-    rowKeys,
-    loadedMessageIds
-  )
+  const [state] = useState(createNativeChatReplyRevealTracker)
+  return trackNativeChatReplyRows(state, rowKeys, loadedMessageIds)
 }
 
 /** Reveal memory for the one block an owner outside the transcript rows draws (the live reasoning

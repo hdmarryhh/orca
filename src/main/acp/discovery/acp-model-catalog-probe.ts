@@ -41,7 +41,7 @@ import {
 } from './acp-listing-session-models'
 import { AcpAgentExitedError } from '../transport/acp-errors'
 import { signedOutAsUnavailable } from './acp-listing-signed-out'
-import { cleanupAcpListingSession } from './acp-listing-session-discard'
+import { acpListingSessionDiscard } from './acp-listing-session-discard'
 import { sealSharedToolProcessChild } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
@@ -56,7 +56,6 @@ export type AcpModelCatalogProbeDeps = AcpLaunchInvocationDeps & {
   connect?: AcpListingConnect<AcpModelCatalogConnection>
   connectSession?: AcpListingConnect<AcpModelCatalogSessionConnection>
   runListing?: typeof runAgentModelCatalogListing
-  discardExitWaitMs?: number
 }
 
 /** Uses the same binary, account and scrubbed environment as chats. */
@@ -230,20 +229,19 @@ export function createAcpModelCatalogProbe(
                   run
                 )
               } finally {
-                await cleanupAcpListingSession({
-                  agent: spec.agent,
+                await acpListingSessionDiscard(
+                  spec.agent,
                   listing,
                   accountHome,
                   sessionCwd,
-                  launch: { ...launch, prefixArgs },
-                  runListing: deps.runListing,
-                  sessionIds: started,
-                  listingProcess,
-                  folder,
-                  hasExited: gate.hasExited,
-                  exitWaitMs: deps.discardExitWaitMs,
-                  shouldRunDeferred: () => !gate.signal?.aborted
-                })
+                  { ...launch, prefixArgs },
+                  deps.runListing
+                )?.(started, listingProcess)
+                if (folder && listingProcess && !gate.hasExited(listingProcess)) {
+                  listingProcess.onExit(() => void folder.remove())
+                } else {
+                  await folder?.remove()
+                }
               }
             }
             let result: Awaited<ReturnType<typeof listInSession>>

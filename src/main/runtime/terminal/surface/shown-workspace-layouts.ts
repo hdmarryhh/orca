@@ -4,10 +4,8 @@ import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexe
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
-  diffPublishedLayouts,
   indexPublishedLayout,
-  type IndexedLayoutRecords,
-  type WorkspaceLayoutRecordChange
+  type IndexedLayoutRecords
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import { withLiveTitles } from './published-pane-live-titles'
 import { paneStartFactsOf, withPaneStartFacts, type PaneFactSources } from './pane-start-statuses'
@@ -86,14 +84,8 @@ export function updateShownLayouts(
   {
     liveRefs,
     reprojected,
-    recheckAll,
-    changedKeys
-  }: {
-    liveRefs: ReadonlySet<string>
-    reprojected: boolean
-    recheckAll: boolean
-    changedKeys?: ReadonlySet<string> | null
-  }
+    recheckAll
+  }: { liveRefs: ReadonlySet<string>; reprojected: boolean; recheckAll: boolean }
 ): { removed: string[]; changed: Map<string, { previous?: ShownLayout; current: ShownLayout }> } {
   const titled = new Set<string>()
   for (const ref of liveRefs) {
@@ -117,19 +109,7 @@ export function updateShownLayouts(
       previous.projected = projected
     }
   }
-  if (reprojected && !recheckAll && changedKeys != null) {
-    const candidates = titled.size > 0 ? new Set([...changedKeys, ...titled]) : changedKeys
-    for (const key of candidates) {
-      const projected = next.get(key)
-      if (!projected) {
-        if (shown.has(key)) {
-          removed.push(key)
-        }
-      } else if (shown.get(key)?.projected !== projected || titled.has(key)) {
-        recheck(key, projected)
-      }
-    }
-  } else if (reprojected || recheckAll) {
+  if (reprojected || recheckAll) {
     for (const key of shown.keys()) {
       if (!next.has(key)) {
         removed.push(key)
@@ -170,23 +150,4 @@ export function shownRecordsOf(shown: ShownLayout): IndexedLayoutRecords | null 
     shown.records = indexPublishedLayout(shown.layout)
   }
   return shown.records
-}
-
-export function diffShownWorkspaceChanges(
-  removed: readonly string[],
-  changed: ReadonlyMap<string, { previous?: ShownLayout; current: ShownLayout }>
-): WorkspaceLayoutRecordChange[] {
-  const workspaces: WorkspaceLayoutRecordChange[] = removed.map((key) => ({
-    key,
-    change: 'removed'
-  }))
-  for (const [key, { previous, current }] of changed) {
-    const change = previous
-      ? diffPublishedLayouts(key, shownRecordsOf(previous), shownRecordsOf(current), current.layout)
-      : { key, change: 'layout' as const, layout: current.layout }
-    if (change) {
-      workspaces.push(change)
-    }
-  }
-  return workspaces
 }

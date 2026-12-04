@@ -9,7 +9,6 @@ import {
   createWorktreeContextMenuDeleteIntent,
   deferWorktreeContextMenuDeleteIntent
 } from './worktree-context-menu-delete-intent'
-import { failProjectGroupCreate } from '../../worktree-list/rows/project-group-create-failure'
 import { runSleepWorktrees } from '../sleep/sleep-worktree-flow'
 import { collectTwinHostsAlsoSlept } from '../sleep/sleep-twin-confirmation'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -125,10 +124,9 @@ export function useWorktreeContextMenuCommands(args: {
         return
       }
       const group = await args.createProjectGroup(name, getRepoExecutionHostId(args.repo))
-      if (!group) {
-        failProjectGroupCreate()
+      if (group) {
+        await args.moveProjectToGroup(args.repo, group.id)
       }
-      await args.moveProjectToGroup(args.repo, group.id)
     },
     [args]
   )

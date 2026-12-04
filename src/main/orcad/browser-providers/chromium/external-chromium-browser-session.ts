@@ -202,18 +202,16 @@ export class ExternalChromiumBrowserSession {
     }
   }
 
-  async selectPage(agentPageId: string): Promise<{ switched: boolean; tab?: AgentBrowserTab }> {
-    const tab = (await this.readTabs()).find((candidate) => candidate.tabId === agentPageId)
+  async selectPage(agentPageId: string): Promise<void> {
     // Selecting any tab, even the active one, discards the refs of the last snapshot.
-    if (tab?.active) {
-      return { switched: false, tab }
+    if ((await this.readTabs()).some((tab) => tab.tabId === agentPageId && tab.active)) {
+      return
     }
     await this.run(['tab', agentPageId])
-    return { switched: true, tab }
   }
 
   async readTabs(signal?: AbortSignal): Promise<AgentBrowserTab[]> {
-    return parseAgentBrowserTabs(await this.run(['tab'], { signal }))
+    return AgentBrowserTabsResult.parse(await this.run(['tab'], { signal })).tabs ?? []
   }
 
   async screenshot(params: Record<string, unknown>, full: boolean): Promise<unknown> {
@@ -319,10 +317,6 @@ export class ExternalChromiumBrowserSession {
       throw new BrowserError('browser_error', `Browser command failed: ${detail.slice(0, 1000)}`)
     }
   }
-}
-
-export function parseAgentBrowserTabs(raw: unknown): AgentBrowserTab[] {
-  return AgentBrowserTabsResult.parse(raw).tabs ?? []
 }
 
 export function agentBrowserError(error: string | null | undefined): BrowserError {

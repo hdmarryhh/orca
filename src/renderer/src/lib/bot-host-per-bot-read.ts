@@ -16,8 +16,6 @@ type ByBot<T> = Readonly<Record<string, T>>
 export type BotHostPerBotRead<T> = {
   /** The bot's value; undefined when none, or from a host without the method. */
   useValue: (bot: BotRef | null) => T | undefined
-  /** Outside React and never reading: the bot's value only while it is current, else undefined. */
-  peek: (bot: BotRef) => { value: T | undefined } | undefined
   /** Reads the host's values again now. */
   read: (hostId: ExecutionHostId) => Promise<void>
 }
@@ -50,9 +48,6 @@ export function createBotHostPerBotRead<T, Answer>(args: {
   const owesAll = new Set<ExecutionHostId>()
   const listeners = new Set<() => void>()
   let stopListening: (() => void) | null = null
-  // Moves whenever listening starts or stops: an answer is current only within the listen it was
-  // asked in, since changes in a gap go unheard.
-  let listenGeneration = 0
 
   const sameAll = (a: ByBot<T> | undefined, b: ByBot<T>) => {
     if (!a) {
@@ -69,7 +64,6 @@ export function createBotHostPerBotRead<T, Answer>(args: {
   }
 
   const readOnce = async (hostId: ExecutionHostId, wanted: Wanted): Promise<void> => {
-    const askedIn = stopListening === null ? null : listenGeneration
     try {
       const params = wanted === 'all' ? undefined : { botIds: [...wanted] }
       const answer = pick(await callRuntimeRpc<Answer>(botHostTarget(hostId), method, params))
@@ -87,9 +81,7 @@ export function createBotHostPerBotRead<T, Answer>(args: {
         }
         values = merged
       }
-      if (askedIn !== listenGeneration) {
-        owesAll.add(hostId)
-      } else if (wanted === 'all') {
+      if (wanted === 'all') {
         owesAll.delete(hostId)
       }
       if (sameAll(kept, values)) {
@@ -147,7 +139,6 @@ export function createBotHostPerBotRead<T, Answer>(args: {
   const subscribe = (listener: () => void): (() => void) => {
     listeners.add(listener)
     if (listeners.size === 1) {
-      listenGeneration += 1
       stopListening = onBotsChanged(readChanged, undefined, { kinds })
       void forEachBotHost(({ hostId }) => read(hostId))
     }
@@ -156,9 +147,6 @@ export function createBotHostPerBotRead<T, Answer>(args: {
       if (listeners.size === 0) {
         stopListening?.()
         stopListening = null
-        listenGeneration += 1
-        // Changes from now go unheard: every host's next read is every bot's.
-        byHost.forEach((_values, hostId) => owesAll.add(hostId))
       }
     }
   }
@@ -168,17 +156,6 @@ export function createBotHostPerBotRead<T, Answer>(args: {
     useValue: (bot) => {
       const all = useSyncExternalStore(subscribe, snapshot, snapshot)
       return bot ? all.get(bot.hostId)?.[bot.id] : undefined
-    },
-    peek: (bot) => {
-      const values = byHost.get(bot.hostId)
-      // Current means answered, heard since (someone listens), not failed since, and no notice
-      // still being read: a value that may be stale reads as not known.
-      const current =
-        values !== undefined &&
-        stopListening !== null &&
-        !owesAll.has(bot.hostId) &&
-        !reads.has(bot.hostId)
-      return current ? { value: values[bot.id] } : undefined
     },
     read
   }

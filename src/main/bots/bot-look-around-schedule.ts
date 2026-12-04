@@ -62,13 +62,7 @@ export function lookAroundNextAt(
   }
   // A usage limit holds looks until its reset, which then catches up a slot still owed that day.
   const until = usageLimitedUntil(state.runs, selectedAccount)
-  // A slot within LOOK_RECENT_MS of the last look is skipped (see `lookAroundDueAt`), so it is never next.
-  const after = Math.max(
-    now,
-    firstAllowedAt(setting, state.armedAt) - 1,
-    until,
-    lastRunStartedAt(state.runs) + LOOK_RECENT_MS - 1
-  )
+  const after = Math.max(now, firstAllowedAt(setting, state.armedAt) - 1, until)
   const next = nextAutomationOccurrenceAfter(lookAroundSchedule(setting), state.armedAt, after)
   if (until === 0) {
     return next

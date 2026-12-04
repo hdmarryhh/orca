@@ -42,14 +42,7 @@ describe('bucketElectronMetrics', () => {
         { pid: 20, type: 'Tab', cpu: { percentCPUUsage: 3 } },
         { pid: 30, type: 'Tab', cpu: { percentCPUUsage: 4 } },
         { pid: 31, type: 'Renderer', cpu: { percentCPUUsage: 1 } },
-        { pid: 40, type: 'GPU', cpu: { percentCPUUsage: 0.5 } },
-        // Exited before the host sweep: its Electron working set must not enter the totals.
-        {
-          pid: 60,
-          type: 'Utility',
-          cpu: { percentCPUUsage: 9 },
-          memory: { workingSetSize: 500_000 }
-        }
+        { pid: 40, type: 'GPU', cpu: { percentCPUUsage: 0.5 } }
       ],
       index,
       new Set([30, 31]),

@@ -25,11 +25,8 @@ export function localImageSrcStatus({
   if (!cacheKey) {
     return 'failed'
   }
-  if (owned) {
-    return 'ready'
-  }
   if (outcome?.key !== cacheKey || outcome.generation !== generation) {
     return 'loading'
   }
-  return !outcome.found ? 'failed' : 'loading'
+  return !outcome.found ? 'failed' : owned ? 'ready' : 'loading'
 }

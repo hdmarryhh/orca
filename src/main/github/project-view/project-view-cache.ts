@@ -34,13 +34,7 @@ function getProjectViewCacheEntry<K, V>(cache: Map<K, V>, key: K): V | undefined
 // Module reloads must discard stale capability results.
 const ownerTypeCache = new Map<string, GitHubProjectOwnerType | null>()
 // One owner's unsupported parent field must not poison another owner's capability.
-export const OPTIONAL_PROJECT_ITEM_FIELDS = [
-  'parent',
-  'subIssuesSummary',
-  'linkedPullRequests',
-  'issueFields'
-] as const
-export type OptionalProjectItemField = (typeof OPTIONAL_PROJECT_ITEM_FIELDS)[number]
+export type OptionalProjectItemField = 'parent' | 'subIssuesSummary' | 'linkedPullRequests'
 const unsupportedItemFieldsByOwner = new Map<string, ReadonlySet<OptionalProjectItemField>>()
 const parentFieldWarningLoggedByOwner = new Map<string, true>()
 // Share first-page capability probes per owner.

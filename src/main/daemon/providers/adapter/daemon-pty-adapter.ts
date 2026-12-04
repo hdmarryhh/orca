@@ -244,20 +244,9 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
   }
 
   private finishExit(sessionId: string, exit: Omit<DaemonPtyRouterExitEvent, 'id'>): void {
-    const isHostLoss =
-      exit.hostLost === true ||
-      (exit.cause?.kind === 'unknown' && exit.cause.reason === 'host_lost')
-    if (isHostLoss) {
-      this.hostLossSessionIds.add(sessionId)
-    }
-    this.clearExitedSessionState(
-      sessionId,
-      exit.code,
-      exit.incarnationId,
-      isHostLoss ? { closeHistory: false } : undefined
-    )
+    this.clearExitedSessionState(sessionId, exit.code, exit.incarnationId)
     emitPtyListeners(this.exitListeners, (listener) =>
-      listener(createPtyExitPayload(sessionId, isHostLoss ? { ...exit, hostLost: true } : exit))
+      listener(createPtyExitPayload(sessionId, exit))
     )
   }
 
@@ -291,11 +280,18 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
       this.finishExit(sessionId, exit)
       return
     }
-    this.finishExit(sessionId, {
+    const hostLoss = {
       code: WSL_DISTRO_LOSS_EXIT_CODE,
       incarnationId: exit.incarnationId,
-      hostLost: true
+      hostLost: true as const
+    }
+    this.hostLossSessionIds.add(sessionId)
+    this.clearExitedSessionState(sessionId, hostLoss.code, hostLoss.incarnationId, {
+      closeHistory: false
     })
+    emitPtyListeners(this.exitListeners, (listener) =>
+      listener(createPtyExitPayload(sessionId, hostLoss))
+    )
   }
 
   async getAutomaticWorkStatus(): Promise<AutomaticWorkStatus | null> {

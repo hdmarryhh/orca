@@ -75,14 +75,7 @@ export async function sendUpstream(
     return await fetchUpstream(answer.url, {
       method: req.method,
       headers: { ...headers, ...answer.headers },
-      ...(body
-        ? {
-            body:
-              body.buffer instanceof ArrayBuffer
-                ? new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
-                : new Uint8Array(body)
-          }
-        : {}),
+      ...(body ? { body: new Uint8Array(body) } : {}),
       // fetch keeps custom headers across a redirect to another host, so none is followed.
       redirect: 'manual',
       signal: AbortSignal.any([signal, deadline.signal])
@@ -97,8 +90,12 @@ export async function sendUpstream(
   }
 }
 
-/** Writes upstream response headers (scrubbing hop-by-hop and auth challenge headers) and flushes. */
-export function writeUpstreamHeaders(res: ServerResponse, upstream: Response): void {
+/** Sends the response's headers at once, then its body as fast as the agent takes it. */
+export async function streamUpstreamResponse(
+  res: ServerResponse,
+  upstream: Response,
+  signal: AbortSignal
+): Promise<void> {
   const out: Record<string, string | string[]> = {}
   const named = connectionHeaders(upstream.headers.get('connection') ?? undefined)
   upstream.headers.forEach((value, name) => {
@@ -110,15 +107,6 @@ export function writeUpstreamHeaders(res: ServerResponse, upstream: Response): v
   res.writeHead(upstream.status === 401 ? 403 : upstream.status, out)
   // Sent now, so an event stream that stays quiet still reaches the agent as open.
   res.flushHeaders()
-}
-
-/** Sends the response's headers at once, then its body as fast as the agent takes it. */
-export async function streamUpstreamResponse(
-  res: ServerResponse,
-  upstream: Response,
-  signal: AbortSignal
-): Promise<void> {
-  writeUpstreamHeaders(res, upstream)
   if (!upstream.body) {
     res.end()
     return

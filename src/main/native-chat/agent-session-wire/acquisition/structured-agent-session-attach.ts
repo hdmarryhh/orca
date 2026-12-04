@@ -36,7 +36,6 @@ import {
   agentSessionFingerprintConflict,
   computeAgentSessionPayloadFingerprint
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import { agentSessionProviderHandleLinkId } from '../../../runtime/agent-session/ownership/agent-session-provider-handle-link-id'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { AdoptedTranscriptSource } from '../../agent-session-journal/history-import/adopted-transcript-source'
@@ -188,7 +187,10 @@ function adoptedProviderHandleLink(
   observedAt: number
 ): AgentSessionProviderHandleLink {
   return {
-    linkId: agentSessionProviderHandleLinkId(handle.agent, ADOPTED_HANDLE_FENCE, handle.nativeId),
+    // Pi native IDs are paths; link IDs must be bounded slugs.
+    linkId: `${handle.agent}-${ADOPTED_HANDLE_FENCE}-${handle.nativeId}`
+      .replace(/[^A-Za-z0-9_-]/g, '_')
+      .slice(0, 128),
     handle,
     origin: 'adopted',
     mintedAtFence: ADOPTED_HANDLE_FENCE,

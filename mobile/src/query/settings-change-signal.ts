@@ -3,6 +3,7 @@ import { useOptionalHostProtocolGates } from '../components/host-connection/host
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../worktree/execution-hosts/workspace-server-context'
 import { useHostEventStreamReady } from './host-event-router'
+import type { HostQuerySignal } from './host-query'
 
 /**
  * Whether a settings family can hold its answer until a settingsChanged event marks it stale: the
@@ -19,4 +20,16 @@ export function useHostSettingsChangeSignal(hostId: string, client: RpcClient | 
     published ? client : null
   )
   return published && streamReady
+}
+
+/** The signal of a family that reads only `keys` of the host's settings. */
+export function settingsSignal(keys: readonly string[]): HostQuerySignal {
+  return {
+    events: ['settingsChanged'],
+    // An event without a key list (malformed) could name anything.
+    matches: (event) =>
+      event.type !== 'settingsChanged' ||
+      !Array.isArray(event.keys) ||
+      event.keys.some((key) => keys.includes(key))
+  }
 }

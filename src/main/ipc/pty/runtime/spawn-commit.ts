@@ -1,9 +1,6 @@
 import '../spawn/spawn-outcome'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
-import {
-  isNativeWindowsLocalPtySpawn,
-  recordPtyEffectiveShell
-} from '../../../runtime/terminal/output/terminal-model-query-authority'
+import { isNativeWindowsLocalPtySpawn } from '../../../runtime/terminal/output/terminal-model-query-authority'
 import { normalizeValidPaneKey } from '../pane/key-state'
 import type { RuntimePtySpawnState } from './spawn-state'
 import { startupCwdFallbackOutcome } from '../host-env/spawn-startup-target'
@@ -19,13 +16,6 @@ export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
     // Fallback may follow an access error; only proven absence authorizes changing the saved folder.
     const correctStartupCwd = startupCwdFallback ? ctx.correctStartupCwd : undefined
     const ensure = ctx.result.agentSessionEnsure
-    if (!args.connectionId) {
-      const isFreshSpawn = ctx.result.isReattach !== true && ensure?.disposition !== 'adopted'
-      recordPtyEffectiveShell(
-        ctx.result.id,
-        ctx.result.wslDistro ? 'wsl.exe' : isFreshSpawn ? ctx.daemonShellOverride : undefined
-      )
-    }
     return commitPtySpawn({
       state: ctx,
       nativeWindowsConptySpawn: isNativeWindowsLocalPtySpawn({

@@ -27,7 +27,6 @@ const AVAILABILITY_FAILURES: ReadonlySet<AgentSessionFailureKind> = new Set([
   'agentCommandNotRunnable',
   'claudeAccountFolderMissing',
   'claudeAccountSetupFailed',
-  'claudeBackgroundSessionOwned',
   'providerStartFailed'
 ])
 

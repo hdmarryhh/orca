@@ -25,7 +25,6 @@ import {
   assertNotExists,
   createLocalFile
 } from '../../filesystem/local-file-io/filesystem-create-path'
-import { assertWindowsUsableEntryName } from '../../filesystem/windows-entry-name'
 import { classifyFilesystemDirectoryEntries } from '../../filesystem/local-file-io/filesystem-symlink-directory-entries'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../ipc/worktrees/local-worktree-runtime-options'
 import { listMarkdownDocuments } from '../../ipc/filesystem/search/markdown-documents'
@@ -159,13 +158,10 @@ export function createLocalFilesystemProvider(
     createDir: async (dirPath) => {
       const authorizedPath = await authorize(dirPath)
       await assertNotExists(authorizedPath)
-      assertWindowsUsableEntryName(authorizedPath)
       await mkdir(authorizedPath, { recursive: false })
     },
     createDirNoClobber: async (dirPath) => {
-      const authorizedPath = await authorize(dirPath)
-      assertWindowsUsableEntryName(authorizedPath)
-      await mkdir(authorizedPath, { recursive: false })
+      await mkdir(await authorize(dirPath), { recursive: false })
     },
     renameNoClobber: async (oldPath, newPath) => {
       const authorizedOldPath = await authorizeLink(oldPath)

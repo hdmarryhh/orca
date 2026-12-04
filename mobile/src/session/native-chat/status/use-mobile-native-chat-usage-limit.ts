@@ -44,7 +44,7 @@ export type MobileNativeChatUsageLimit = {
   /** This Antigravity chat's host takes a phone's pick of another saved account; separate from
    *  canSwitchAccount, which older phones offer for any agent. */
   antigravityAccounts: AntigravityChatAccounts | null
-  /** Sends NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE for this cut. */
+  /** Sends desktop's "Continue where you left off." for this cut. */
   continueNow: () => void
 }
 

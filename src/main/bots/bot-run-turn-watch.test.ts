@@ -471,11 +471,6 @@ it('a bot-run wake reads the operation window without tool output', async () => 
     role: 'assistant',
     blocks: [{ type: 'text', text: 'done' }]
   })
-  journal.writeTurnItem(codexEcho(3), {
-    kind: 'message',
-    role: 'assistant',
-    blocks: [{ type: 'text', text: 'NO_REPLY' }]
-  })
   journal.writeTurn('completed', 'success', agentJournalSubmissionKey('run'))
   emitBatch({ type: 'batch' })
 

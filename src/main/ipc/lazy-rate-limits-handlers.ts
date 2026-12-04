@@ -14,10 +14,8 @@ const RATE_LIMIT_IPC_CHANNELS = [
   'rateLimits:fetchInactiveCodexAccounts',
   'rateLimits:refreshGrok',
   'rateLimits:refreshCursor',
-  'rateLimits:refreshCopilot',
   'rateLimits:refreshOpenCodeGo',
   'rateLimits:refreshZcode',
-  'rateLimits:refreshDeepSeek',
   'rateLimits:readUsageForRuntimeTarget'
 ] as const
 

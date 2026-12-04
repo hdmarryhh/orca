@@ -84,17 +84,11 @@ describe('mobile pairing userData path stability', () => {
 
     const { DeviceRegistry } = await import('./device-registry')
     const registry = new DeviceRegistry(getCanonicalUserDataPath())
-    expect(registry.validateToken('late-token')?.deviceId).toBe('late-phone')
-    const canonicalDevicesAfterLoad = readFileSync(
-      join(canonicalDir, DEVICE_REGISTRY_FILENAME),
-      'utf-8'
-    )
+    expect(registry.getDevice('late-phone')?.token).toBe('late-token')
 
     writeFileSync(join(lateDir, DEVICE_REGISTRY_FILENAME), JSON.stringify([]))
     migrateMobilePairingDataToCanonicalUserDataPath(appState.userData)
-    expect(readFileSync(join(canonicalDir, DEVICE_REGISTRY_FILENAME), 'utf-8')).toBe(
-      canonicalDevicesAfterLoad
-    )
+    expect(readFileSync(join(canonicalDir, DEVICE_REGISTRY_FILENAME), 'utf-8')).toBe(lateDevices)
   })
 
   it('skips legacy migration when only part of the canonical credential pair exists', async () => {

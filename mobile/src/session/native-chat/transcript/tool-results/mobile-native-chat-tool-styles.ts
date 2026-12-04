@@ -28,16 +28,6 @@ export const TOOL_ROW_HEIGHT = TURN_LINE_HEIGHT
 /** A tool line's glyph, centred in the transcript's 24 pt glyph slot. */
 export const TOOL_GLYPH_SIZE = 14
 
-const DIFF_GUTTER_PADDING_RIGHT = 6
-const DIFF_GUTTER_CHAR_WIDTH_RATIO = 0.62
-
-/** Border-box gutter width: every gutter column, spare one included, plus paddingRight on top. */
-export function diffGutterWidth(gutterChars: number, fontSize: number): number {
-  return (
-    Math.ceil(gutterChars * fontSize * DIFF_GUTTER_CHAR_WIDTH_RATIO) + DIFF_GUTTER_PADDING_RIGHT
-  )
-}
-
 export const toolStylesSheet = themedStyleSheet((colors) => ({
   run: {
     marginTop: spacing.xs
@@ -250,8 +240,7 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.diffDeletedBg
   },
   diffGutter: {
-    flexShrink: 0,
-    paddingRight: DIFF_GUTTER_PADDING_RIGHT,
+    paddingRight: 6,
     textAlign: 'right',
     color: colors.textMuted,
     fontVariant: ['tabular-nums']
@@ -263,7 +252,6 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.diffDeletedGutter
   },
   diffSign: {
-    flexShrink: 0,
     width: 14,
     textAlign: 'center'
   },
@@ -275,7 +263,6 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   },
   diffText: {
     flex: 1,
-    minWidth: 0,
     paddingRight: spacing.sm
   },
   diffGap: {

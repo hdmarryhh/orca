@@ -79,9 +79,8 @@ export function MobileNativeChatAskOptionRow({
               <Text style={styles.badge}>{t('chat.ask.recommended', 'Recommended')}</Text>
             ) : null}
           </View>
-          {/* A tap only picks (Send answers), so the picked row shows its whole hint. */}
           {description ? (
-            <Text style={card.rowSubtitle} numberOfLines={selected ? undefined : 3}>
+            <Text style={card.rowSubtitle} numberOfLines={3}>
               {description}
             </Text>
           ) : null}

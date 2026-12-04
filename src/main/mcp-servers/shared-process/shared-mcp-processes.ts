@@ -62,8 +62,6 @@ export type SharedMcpProcessRequest = {
   body: Buffer | undefined
   /** The relay's cut: the token was revoked, or the relay closed. */
   signal?: AbortSignal
-  /** Normalize `tools/list` array schemas without `items` (Antigravity / Gemini compatibility). */
-  normalizeArrayItems?: boolean
 }
 
 /** Where the server comes from and how its launch is built: the host list and the login shell. */
@@ -147,7 +145,7 @@ export class SharedMcpProcesses {
 
   /** False when the child stopped before it could answer an initialize. */
   private async handleOnce(
-    { folder, serverId, req, res, body, normalizeArrayItems }: SharedMcpProcessRequest,
+    { folder, serverId, req, res, body }: SharedMcpProcessRequest,
     parsed: unknown
   ): Promise<boolean> {
     const key = `${folder}\0${serverId}`
@@ -183,7 +181,7 @@ export class SharedMcpProcesses {
       process = this.start(key, server, fingerprint, SharedMcpProcess)
     }
     try {
-      return await process.handle(req, res, parsed, normalizeArrayItems)
+      return await process.handle(req, res, parsed)
     } catch (error) {
       if (error instanceof SharedMcpStartFailed) {
         // Every agent waiting on that start lands here; the first records it. One a newer start

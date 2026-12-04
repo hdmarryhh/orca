@@ -15,10 +15,6 @@ import {
   launchRelayedProviderProcess,
   providerRelayRouteInstalled
 } from '../../provider-relay/app-provider-relays'
-import {
-  directProviderSpawnAdmission,
-  spawnWithProviderAdmission
-} from '../../provider-relay/provider-relay-route'
 import { CLAUDE_RELAY_WORK_MARKERS } from '../relay/claude-relay-markers'
 import { claudeLaunchToolsKey, claudeRelayKeepFor } from '../relay/claude-relay-kept-mode'
 import { ClaudeRelaySpawnStandIn } from '../relay/claude-relay-spawn-stand-in'
@@ -117,8 +113,7 @@ export function createClaudeCodeProcessSpawn(
           policy: (supervised) => claudeChildClosePolicy(supervised, platform),
           acceptClose: claudeChildCloseProven
         })
-      const tryRelay = relayChatKey !== undefined && providerRelayRouteInstalled()
-      if (!tryRelay && !directProviderSpawnAdmission()) {
+      if (relayChatKey === undefined || !providerRelayRouteInstalled()) {
         managed = direct()
         if (onStdout) {
           observeStdoutWithReader(managed.child.stdout, onStdout)
@@ -133,22 +128,16 @@ export function createClaudeCodeProcessSpawn(
       }
       bound = (async () => {
         // A key that can't be made leaves the note without one: a later reattach starts afresh.
-        const kept = tryRelay
-          ? await launchRelayedProviderProcess(processLaunch, {
-              chatKey: relayChatKey,
-              markers: CLAUDE_RELAY_WORK_MARKERS,
-              keep: claudeRelayKeepFor(
-                args,
-                await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => '')
-              ),
-              inheritedEnv,
-              only: 'spawn'
-            })
-          : null
+        const toolsKey = await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => '')
+        const kept = await launchRelayedProviderProcess(processLaunch, {
+          chatKey: relayChatKey,
+          markers: CLAUDE_RELAY_WORK_MARKERS,
+          keep: claudeRelayKeepFor(args, toolsKey),
+          inheritedEnv,
+          only: 'spawn'
+        })
         relayed = kept !== null
-        const admit = directProviderSpawnAdmission()
-        managed =
-          kept?.managed ?? (admit ? await spawnWithProviderAdmission(admit, direct) : direct())
+        managed = kept?.managed ?? direct()
         if (kept) {
           taking = claudeRelaySdkRecordTaking(kept.child.stdout.relayRecords)
           // Same tick as the SDK's reader, so the tap sees every line it reads.

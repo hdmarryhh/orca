@@ -58,7 +58,7 @@ export async function requiresSystemSshForSecurityKey(
   const resolvedPaths = resolveIdentityFilePaths(target, resolved)
   // Use ssh -G identity candidates, including built-in defaults; guess defaults only when config resolution failed.
   const identityPaths =
-    resolvedPaths.length === 0 && !resolved && !target.identityFile && !target.identityFileNone
+    resolvedPaths.length === 0 && !resolved && !target.identityFile
       ? listDefaultIdentityFilePaths()
       : resolvedPaths
   for (const keyPath of identityPaths) {

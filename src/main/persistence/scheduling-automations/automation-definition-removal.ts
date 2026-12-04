@@ -1,8 +1,5 @@
-import {
-  isFinalAutomationRunStatus,
-  type AutomationRun
-} from '../../../shared/automations/history/automation-run'
-import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import { invalidateLocalWorktreeMetadataPruneInputs } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import {
   assertAutomationOwnerFence,
   type AutomationOwnerPrecondition
@@ -29,9 +26,6 @@ export function deleteAutomation(
   )
   const previousRuns = operations.state.automationRuns
   const keptRuns: AutomationRun[] = []
-  // Mirrors addNonSessionWorkspaceOwners: only these claims pinned metadata.
-  const releasedOwners: (string | null | undefined)[] =
-    automation?.enabled && automation.workspaceMode === 'existing' ? [automation.workspaceId] : []
   const removedIds: string[] = []
   const removedIdSet = new Set<string>()
   let duplicateRemovedId = false
@@ -42,9 +36,6 @@ export function deleteAutomation(
       }
       removedIdSet.add(entry.id)
       removedIds.push(entry.id)
-      if (!isFinalAutomationRunStatus(entry.status)) {
-        releasedOwners.push(entry.workspaceId)
-      }
     } else {
       keptRuns.push(entry)
     }
@@ -64,6 +55,6 @@ export function deleteAutomation(
     keptRuns
   )
   // Removing definitions and unfinished runs releases their workspace claims (#17775).
-  invalidateLocalWorktreeMetadataPruneInputsForOwners(releasedOwners, 'automation-deleted')
+  invalidateLocalWorktreeMetadataPruneInputs()
   operations.flush()
 }

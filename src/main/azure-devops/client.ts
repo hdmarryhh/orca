@@ -1,6 +1,5 @@
 import {
   deriveAzureDevOpsStatus,
-  latestAzureDevOpsStatuses,
   summarizeAzureDevOpsStatuses,
   mapAzureDevOpsPullRequest,
   mapAzureDevOpsPullRequestState,
@@ -9,7 +8,6 @@ import {
   type RawAzureDevOpsStatus
 } from './pull-request-mappers'
 import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
-import { getRepository, readPushRepositoryIds } from './repository-lookup'
 import { getAzureDevOpsRepoRef, type AzureDevOpsRepoRef } from './repository-ref'
 import {
   getHostedReviewLocalGitOptions,
@@ -19,8 +17,7 @@ import {
   BRANCH_PULL_REQUEST_PAGE_SIZE,
   isStaleCompletedPullRequest,
   selectAzureDevOpsBranchPullRequest,
-  type AzureDevOpsBranchLookupOptions,
-  type PullRequestListStatus
+  type AzureDevOpsBranchLookupOptions
 } from './branch-pull-request-selection'
 import {
   azureDevOpsTokenConfigured,
@@ -39,8 +36,35 @@ export type AzureDevOpsAuthStatus = {
   tokenConfigured: boolean
 }
 
+type RawAzureDevOpsRepository = {
+  id?: string | null
+  name?: string | null
+  webUrl?: string | null
+  _links?: {
+    web?: {
+      href?: string | null
+    } | null
+  } | null
+}
+
 function encodePathSegment(value: string): string {
   return encodeURIComponent(value)
+}
+
+async function getRepository(
+  repo: AzureDevOpsRepoRef
+): Promise<{ idOrName: string; webBaseUrl: string } | null> {
+  const raw = await requestAzureDevOpsJson<RawAzureDevOpsRepository>(
+    repo,
+    `/_apis/git/repositories/${encodePathSegment(repo.repository)}`
+  )
+  if (!raw) {
+    return { idOrName: repo.repository, webBaseUrl: repo.webBaseUrl }
+  }
+  return {
+    idOrName: raw.id?.trim() || repo.repository,
+    webBaseUrl: raw.webUrl ?? raw._links?.web?.href ?? repo.webBaseUrl
+  }
 }
 
 function readStatusList(
@@ -77,7 +101,7 @@ async function getPullRequestStatuses(
     `${root}/pullRequests/${encodePathSegment(String(pr.pullRequestId))}/statuses`
   )
   if (prStatuses.statuses.length > 0) {
-    return { ...prStatuses, statuses: latestAzureDevOpsStatuses(prStatuses.statuses) }
+    return prStatuses
   }
   const commitId = pr.lastMergeSourceCommit?.commitId?.trim()
   if (!commitId) {
@@ -198,8 +222,7 @@ export async function getAzureDevOpsPullRequestForBranch(
   const pullRequestsPath = `/_apis/git/repositories/${encodePathSegment(repository.idOrName)}/pullRequests`
   if (branchName) {
     const listBranchPullRequests = async (
-      status: PullRequestListStatus,
-      sourceRepositoryId?: string
+      status: 'all' | 'active'
     ): Promise<RawAzureDevOpsPullRequest[]> => {
       const list = await requestAzureDevOpsJson<{ value?: RawAzureDevOpsPullRequest[] }>(
         repo,
@@ -208,9 +231,6 @@ export async function getAzureDevOpsPullRequestForBranch(
           searchParams: {
             'searchCriteria.sourceRefName': `refs/heads/${branchName}`,
             'searchCriteria.status': status,
-            ...(sourceRepositoryId
-              ? { 'searchCriteria.sourceRepositoryId': sourceRepositoryId }
-              : {}),
             $top: BRANCH_PULL_REQUEST_PAGE_SIZE
           }
         },
@@ -218,14 +238,9 @@ export async function getAzureDevOpsPullRequestForBranch(
       )
       return list?.value ?? []
     }
-    const localGitOptions = getHostedReviewLocalGitOptions(options)
-    const raw = await selectAzureDevOpsBranchPullRequest(listBranchPullRequests, {
-      repositoryId: repository.id,
-      linkedPRNumber,
-      readPushRepositoryIds: () =>
-        readPushRepositoryIds(repo, { repoPath, branchName, connectionId, localGitOptions })
-    })
+    const raw = await selectAzureDevOpsBranchPullRequest(listBranchPullRequests)
     if (raw) {
+      const localGitOptions = getHostedReviewLocalGitOptions(options)
       const hideOnDefaultBranch = await shouldHideNonOpenReviewOnDefaultBranch({
         state: mapAzureDevOpsPullRequestState(raw),
         reviewNumber: raw.pullRequestId ?? null,

@@ -59,7 +59,7 @@ export function installPaneAgentTitleLifecycle(session: ConnectPanePtySession): 
     session.deps.onAgentExitedRef.current(session.pane.leafId)
     session.clearSuppressedTitleSideEffects()
     session.clearCommandInferredPaneAgent()
-    session.requestKnownWindowsShiftEnterReconfirmation({ retainPending: false })
+    session.requestKnownWindowsShiftEnterReconfirmation()
     // Clear cache countdown when title returns to shell; process/PTY lifecycle owns actual agent-row removal.
     session.deps.setCacheTimerStartedAt(session.cacheKey, null)
     session.clearTitleOnlyInterruptTimer()

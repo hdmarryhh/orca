@@ -56,7 +56,7 @@ export function LinearIssueSubIssues({
   const [openingSubIssueId, setOpeningSubIssueId] = useState<string | null>(null)
   const openReadRef = useRef<(() => void) | null>(null)
   const openRequestIdRef = useRef(0)
-  const submitInFlightRef = useRef(false)
+  const createRequestIdRef = useRef(0)
   const mountedRef = useMountedRef()
   const subIssues = useMemo(
     () => mergeLinearSubIssues(issue.subIssues, createdSubIssues),
@@ -121,10 +121,10 @@ export function LinearIssueSubIssues({
 
   const handleCreate = useCallback(() => {
     const trimmed = title.trim()
-    if (submitInFlightRef.current || !trimmed) {
+    if (!trimmed) {
       return
     }
-    submitInFlightRef.current = true
+    const requestId = ++createRequestIdRef.current
     setSubmitting(true)
     void linearCreateSubIssue(providerSettings, {
       parentIssueId: issue.id,
@@ -134,7 +134,7 @@ export function LinearIssueSubIssues({
       projectId: issue.project?.id ?? null
     })
       .then((result) => {
-        if (!mountedRef.current) {
+        if (!mountedRef.current || requestId !== createRequestIdRef.current) {
           return
         }
         if (result.ok) {
@@ -165,7 +165,7 @@ export function LinearIssueSubIssues({
         }
       })
       .catch((error) => {
-        if (mountedRef.current) {
+        if (mountedRef.current && requestId === createRequestIdRef.current) {
           toast.error(
             error instanceof Error
               ? taskProviderErrorText(error.message)
@@ -177,8 +177,7 @@ export function LinearIssueSubIssues({
         }
       })
       .finally(() => {
-        submitInFlightRef.current = false
-        if (mountedRef.current) {
+        if (mountedRef.current && requestId === createRequestIdRef.current) {
           setSubmitting(false)
         }
       })
@@ -230,7 +229,6 @@ export function LinearIssueSubIssues({
         <PopoverContent className="w-80 p-3" align="start">
           <div className="space-y-3">
             <ImeInput
-              readOnly={submitting}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               onKeyDown={(event) => {

@@ -1,4 +1,7 @@
-import type { SleepingAgentSessionRecord } from '../../agent-session/lifecycle/agent-session-resume'
+import {
+  hasSleptAgentToWake,
+  type SleepingAgentSessionRecord
+} from '../../agent-session/lifecycle/agent-session-resume'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 
 export type SleepingAgentWakeRequest = {
@@ -69,43 +72,35 @@ export function isWorkspaceSleepRecord(record: SleepingAgentSessionRecord): bool
   )
 }
 
-/** Whether phone open needs a window: only legacy originless running records cannot be resumed on tab open by main. */
+/** Whether phone open needs a window: main cannot resume window-owned hibernation records. */
 export function hasWindowOnlyWakeRecord(
   records: Readonly<Record<string, SleepingAgentSessionRecord>> | undefined,
   worktreeId: string
 ): boolean {
-  return phoneWakeReport(records, worktreeId, false) === 'unsupported-headless'
+  const windowWoken = Object.entries(records ?? {}).filter(
+    ([, record]) => !isWorkspaceSleepRecord(record)
+  )
+  return hasSleptAgentToWake(Object.fromEntries(windowWoken), worktreeId)
 }
 
-/** Main wakes running sleep captures and non-tab-open-only running records in panes it holds; done hibernations wait for their tab. A headless host only fails on unheld legacy originless running records. */
+/** Main wakes sleep captures; a window wakes its hibernation. A headless host cannot wake the latter. */
 export function phoneWakeReport(
   records: Readonly<Record<string, SleepingAgentSessionRecord>> | undefined,
   worktreeId: string,
-  hasWindow: boolean,
-  mainHoldsPane: (paneKey: string) => boolean = () => false
+  hasWindow: boolean
 ): 'requested' | 'unsupported-headless' | 'not-applicable' {
   if (hasWindow) {
     return 'requested'
   }
-  if (!records) {
-    return 'not-applicable'
+  if (hasWindowOnlyWakeRecord(records, worktreeId)) {
+    return 'unsupported-headless'
   }
-  let mainResumes = false
-  for (const key in records) {
-    const record = records[key]
-    if (!record || record.worktreeId !== worktreeId || record.state === 'done') {
-      continue
-    }
-    if (record.origin === 'worktree-sleep') {
-      mainResumes = true
-    } else if (record.restoreOnTabOpenOnly !== true) {
-      if (mainHoldsPane(record.paneKey)) {
-        mainResumes = true
-      } else if (record.origin === undefined) {
-        return 'unsupported-headless'
-      }
-    }
-  }
+  const mainResumes = Object.values(records ?? {}).some(
+    (record) =>
+      record.worktreeId === worktreeId &&
+      record.origin === 'worktree-sleep' &&
+      record.state !== 'done'
+  )
   return mainResumes ? 'requested' : 'not-applicable'
 }
 

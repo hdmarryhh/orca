@@ -89,8 +89,7 @@ const connect: CommandHandler = async ({ flags, client, cwd }) => {
       },
       readOrcaCliVersion() ?? '0.0.0',
       runMcpCommandBridge,
-      cwd,
-      { normalizeArrayItems: agent === 'antigravity' }
+      cwd
     )
   } catch (error) {
     // Orca isn't running (or can't be reached): the agent shows this server as failed to start.

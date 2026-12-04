@@ -28,7 +28,6 @@ type HostEntryOpenerState = {
   pendingOpens: HostClientOpenRegistry
   pendingAcquisitions: Map<string, number>
   primedHosts: Map<string, HostProfile>
-  previouslyConnectedHosts: Set<string>
   retryScheduler: HostOpenRetryScheduler
   notifyHostState: (hostId: string, state: ConnectionState) => void
   notifyAllHosts: () => void
@@ -109,9 +108,7 @@ export async function openHostClientEntry(
     let client: RpcClient
     try {
       recordConnectionClientSessionStart(hostId)
-      client = openHostLogicalClient(host, (entry) => connectionLogStore.append(hostId, entry), {
-        previouslyConnected: state.previouslyConnectedHosts.has(hostId)
-      })
+      client = openHostLogicalClient(host, (entry) => connectionLogStore.append(hostId, entry))
     } catch {
       failCurrentOpen('client-construction')
       return null
@@ -148,9 +145,6 @@ export async function openHostClientEntry(
       if (!current) {
         return
       }
-      if (next === 'connected') {
-        state.previouslyConnectedHosts.add(hostId)
-      }
       syncPushRegistration(next)
       syncDescriptorProbe(next)
       current.state = next
@@ -182,9 +176,6 @@ export async function openHostClientEntry(
     client.setHeld?.(entry.refCount > 0)
     state.pendingAcquisitions.delete(hostId)
     state.store.set(hostId, entry)
-    if (entry.state === 'connected') {
-      state.previouslyConnectedHosts.add(hostId)
-    }
     syncPushRegistration(entry.state)
     syncDescriptorProbe(entry.state)
     settle()

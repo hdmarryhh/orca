@@ -5,11 +5,7 @@ import type { RuntimeRequestSelection } from '../../shared/remote-runtime/rpc/ru
 import { BOT_CREATE_HANDLERS } from './bot-create'
 
 /** `orca bot create --offer --agent …` against a host advertising `capabilities`; what it sent, if anything. */
-async function offerOn(
-  capabilities: string[],
-  agent?: string,
-  extraFlags: [string, string | boolean][] = []
-) {
+async function offerOn(capabilities: string[], agent: string) {
   const sent: unknown[] = []
   const call = async (
     _method: string,
@@ -25,8 +21,7 @@ async function offerOn(
       ['offer', true],
       ['name', 'Design critic'],
       ['purpose', 'Reviews designs.'],
-      ...(agent === undefined ? [] : [['agent', agent] as const]),
-      ...extraFlags
+      ['agent', agent]
     ]),
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an offer without --worktree uses only client.call.
     client: { call } as never,
@@ -43,44 +38,6 @@ async function offerOn(
 beforeEach(() => {
   vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, 'session-1')
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
-})
-
-describe('orca bot create --offer --on', () => {
-  it('sends the selector to the proposing runtime only after capability negotiation', async () => {
-    const { sent, failure } = await offerOn(['bots.create-offer-destination.v1'], undefined, [
-      ['on', 'Saved server']
-    ])
-    expect(failure).toBeNull()
-    expect(sent).toEqual([
-      {
-        callerSessionId: 'session-1',
-        name: 'Design critic',
-        purpose: 'Reviews designs.',
-        on: 'Saved server'
-      }
-    ])
-  })
-
-  it('sends nothing to a proposing runtime that would drop the selector', async () => {
-    const { sent, failure } = await offerOn([], undefined, [['on', 'Saved server']])
-    expect(sent).toEqual([])
-    expect(failure).toMatchObject({ code: 'incompatible_runtime' })
-  })
-
-  it.each<[string, [string, string][]]>([
-    ['an empty selector', [['on', '']]],
-    [
-      'source worktrees with a destination',
-      [
-        ['on', 'Saved server'],
-        ['worktree', 'id:source-worktree']
-      ]
-    ]
-  ])('refuses %s before sending', async (_description, flags) => {
-    const { sent, failure } = await offerOn(['bots.create-offer-destination.v1'], undefined, flags)
-    expect(sent).toEqual([])
-    expect(failure).toMatchObject({ code: 'invalid_argument' })
-  })
 })
 
 afterEach(() => {

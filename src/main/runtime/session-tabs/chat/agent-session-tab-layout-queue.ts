@@ -1,9 +1,7 @@
-import { noteRequestWrite } from '../../../persistence/request-write-scope'
 import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-agent-session-restoration'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { SavedPartitionCacheOwner } from '../../terminal/surface/saved-partition-layout-cache'
 import {
   chatTabLayoutCommand,
   loadChatTabLayout,
@@ -24,8 +22,6 @@ export function createChatTabLayoutQueue(deps: {
   sessionOf: (worktreeId: string) => WorkspaceSessionState | null
   /** Called only with a saved session; unplaceable worktrees throw. */
   hostIdOf: (worktreeId: string) => ExecutionHostId
-  /** Owning store for incremental saved-partition caching; released with the store. */
-  cacheOwner?: () => SavedPartitionCacheOwner | null
   apply: (
     command: ChatTabLayoutCommand,
     run?: { admit: (partitions?: readonly WorkspaceSessionState[]) => boolean }
@@ -39,12 +35,7 @@ export function createChatTabLayoutQueue(deps: {
       return chatTabLayoutCommand(undefined, undefined, worktreeId, change)
     }
     const hostId = deps.hostIdOf(worktreeId)
-    const { loaded, activeGroupId } = loadChatTabLayout(
-      hostId,
-      session,
-      worktreeId,
-      deps.cacheOwner?.()
-    )
+    const { loaded, activeGroupId } = loadChatTabLayout(hostId, session, worktreeId)
     return chatTabLayoutCommand(
       loaded.layout.workspaces[worktreeId],
       activeGroupId,
@@ -138,8 +129,6 @@ export function createChatTabLayoutQueue(deps: {
         }
       }
     })
-    // A request that queued these changes answers after they reach main's layout.
-    noteRequestWrite(queue)
     return queue
   }
   return Object.assign(enqueue, { pendingOpens: () => [...pending] })

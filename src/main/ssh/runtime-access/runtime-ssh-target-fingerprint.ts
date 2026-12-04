@@ -10,7 +10,6 @@ export function fingerprintRuntimeSshTarget(target: SshTarget): string {
         username: target.username,
         configHost: target.configHost,
         identityFile: target.identityFile,
-        identityFileNone: target.identityFileNone,
         identityAgent: target.identityAgent,
         identitiesOnly: target.identitiesOnly,
         gssapiAuthentication: target.gssapiAuthentication,

@@ -2,7 +2,6 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
-import { resolveDispatchCliTarget } from '../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../orchestration/turn-delivery/send-agent-turn'
 import { resolveDispatchCreator } from './dispatch-creator'
 import {
@@ -25,7 +24,6 @@ import {
 } from '../chat-assignee-admission'
 import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
-import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
 
 export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
@@ -122,13 +120,8 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       }
 
       // Require a detected agent before injection so a bare shell cannot execute the preamble.
-      let observedAgent: TerminalAgent | null = null
       if (params.inject && !chatAssignee) {
-        const hasAgent = await runtime.isTerminalRunningAgent(to, {
-          onObservedAgent: (agent) => {
-            observedAgent = agent
-          }
-        })
+        const hasAgent = await runtime.isTerminalRunningAgent(to)
         if (!hasAgent) {
           throw injectRejectedError(to, 'no_agent_detected')
         }
@@ -164,7 +157,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
         workerHandle: orcaSessionIdOrHandle(to, db),
         devMode: params.devMode,
-        ...resolveDispatchCliTarget(runtime.getTerminalOrchestrationCliTarget(to), observedAgent)
+        ...runtime.getTerminalOrchestrationCliTarget(to)
       })
 
       let injected = false

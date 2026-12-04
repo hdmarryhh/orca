@@ -11,7 +11,6 @@ import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-u
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
 import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
-import { fetchCopilotRateLimits } from '../providers/copilot/copilot-fetcher'
 import { fetchCursorRateLimits } from '../providers/cursor/cursor-fetcher'
 import { readCursorAuthSession } from '../providers/cursor/cursor-auth'
 import { fetchGrokRateLimits } from '../providers/grok/grok-fetcher'
@@ -77,9 +76,6 @@ vi.mock('../providers/zcode/zcode-usage-credentials', async (importOriginal) => 
 }))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: vi.fn()
-}))
-vi.mock('../providers/copilot/copilot-fetcher', () => ({
-  fetchCopilotRateLimits: vi.fn()
 }))
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
@@ -158,12 +154,6 @@ describe('RateLimitService provider refresh races', () => {
     vi.mocked(fetchMuseRateLimits)
       .mockReset()
       .mockImplementation(async () => okReading('muse', 99))
-    vi.mocked(fetchCopilotRateLimits)
-      .mockReset()
-      .mockImplementation(async () => ({
-        configured: false,
-        rateLimits: okReading('copilot', 10)
-      }))
   })
 
   afterEach(() => {

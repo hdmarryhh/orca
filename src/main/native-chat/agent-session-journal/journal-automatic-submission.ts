@@ -2,7 +2,6 @@ import type { AgentSessionJournalPosition } from '../../../shared/agent-session/
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredMessageSteeringInputs } from '../../../shared/agent-session/options/codex-message-compiler'
-import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalCurrentWorkAuthority } from './journal-observer-read'
 import type { JournalSqlFailure } from './journal-sql-failure'
 
@@ -49,7 +48,6 @@ export type JournalAutomaticSubmissionResult =
       messageId: string
       fingerprint: string
       body: AgentJournalMessageItem
-      targetSelection?: StructuredAgentSessionTargetSelection
     }
   | {
       kind: 'claimed'
@@ -58,7 +56,5 @@ export type JournalAutomaticSubmissionResult =
       body: AgentJournalMessageItem
       /** Handed into the running turn rather than opening one. */
       steer: boolean
-      /** The agent picked for this card; the host switches to it before handing the send over. */
-      targetSelection?: StructuredAgentSessionTargetSelection
     }
   | { kind: 'failed'; messageId: string; failure: JournalSqlFailure }

@@ -1,10 +1,7 @@
 import { daemonRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
 import { macDaemonJobLabel } from '../executable-host/macos/macos-daemon-job-label'
 import { releaseMacDaemonJob } from '../executable-host/macos/macos-daemon-job-state'
-import {
-  listMacDaemonJobVersions,
-  listMacRustDaemonJobLabels
-} from '../executable-host/macos/macos-retired-daemon-jobs'
+import { listMacDaemonJobVersions } from '../executable-host/macos/macos-retired-daemon-jobs'
 import {
   PREVIOUS_DAEMON_PROTOCOL_VERSIONS,
   PROTOCOL_VERSION
@@ -23,17 +20,10 @@ export async function isLocalTerminalDaemonLive(userDataPath: string): Promise<b
 
 // The job is already stopped once its daemon exits (KeepAlive is off); boot it out so no label is left.
 async function bootOutMacDaemonJobs(userDataPath: string): Promise<void> {
-  const uid = process.getuid?.()
   const versions = await listMacDaemonJobVersions(userDataPath).catch(() => [])
   for (const version of versions) {
-    const service = `gui/${uid}/${macDaemonJobLabel(userDataPath, version)}`
+    const service = `gui/${process.getuid?.()}/${macDaemonJobLabel(userDataPath, version)}`
     await releaseMacDaemonJob(service, Date.now() + MAC_JOB_EXIT_WAIT_MS).catch(() => false)
-  }
-  const rustLabels = await listMacRustDaemonJobLabels(userDataPath).catch(() => [])
-  for (const label of rustLabels) {
-    await releaseMacDaemonJob(`gui/${uid}/${label}`, Date.now() + MAC_JOB_EXIT_WAIT_MS).catch(
-      () => false
-    )
   }
 }
 

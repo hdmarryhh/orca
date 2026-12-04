@@ -2,10 +2,7 @@ import type { JournalForkInstall } from './journal-fork-stages'
 import type { JournalSendAdmission } from './journal-send-admission'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import type {
-  AgentSessionQueueBatch,
-  AgentSessionQueuedMessageMoveAnchor
-} from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentSessionQueuedMessageMoveAnchor } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionProviderContextBoundary } from '../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import type {
   AgentJournalEpochReason,
@@ -91,7 +88,6 @@ export type JournalWriterCommand = {
 export type JournalWriterInputOperation =
   | ({ kind: 'send-admission' } & JournalSendAdmission)
   | { kind: 'automatic-submission'; clientMessageId: string; fence: number }
-  | { kind: 'queue-batch'; batch: AgentSessionQueueBatch; clientMessageId: string; fence: number }
   | { kind: 'edit-lease'; operation: JournalDomainEditLeaseOperation }
   | {
       kind: 'submission'

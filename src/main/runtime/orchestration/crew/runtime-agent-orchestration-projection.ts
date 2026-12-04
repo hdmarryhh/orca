@@ -28,7 +28,6 @@ export type RuntimeAgentOrchestrationDependencies = {
   getLeaves(): Iterable<RuntimeLeafRecord>
   getPtys(): Iterable<RuntimePtyWorktreeRecord>
   paneOf: PtyPaneOf
-  capturePaneOf?(): PtyPaneOf
   issueLeafHandle(leaf: RuntimeLeafRecord): string
   issuePtyHandle(pty: RuntimePtyWorktreeRecord): string
   makePaneKey(leaf: RuntimeLeafRecord): string

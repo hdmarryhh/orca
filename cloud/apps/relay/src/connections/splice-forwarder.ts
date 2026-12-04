@@ -56,8 +56,6 @@ export function wireSplice(input: {
   onClose: () => void
   onForwardedBytes?: (bytes: number) => void
   onClosed?: (closeInfo: SpliceCloseInfo) => void
-  dropLeadingClientFrame?: (data: RawData, binary: boolean) => boolean
-  dropLeadingHostFrame?: (data: RawData, binary: boolean) => boolean
 }): (code?: number, reason?: string) => void {
   let closed = false
   const timers = new Set<ReturnType<typeof setTimeout>>()
@@ -79,10 +77,7 @@ export function wireSplice(input: {
     input.onClose()
   }
 
-  let dropLeadingClientFrame = input.dropLeadingClientFrame
-  let dropLeadingHostFrame = input.dropLeadingHostFrame
-
-  const direction = (source: WebSocket, target: WebSocket, isClientSource: boolean): void => {
+  const direction = (source: WebSocket, target: WebSocket): void => {
     const queue: (QueuedFrame | undefined)[] = []
     let queueHead = 0
     let queuedFrames = 0
@@ -173,20 +168,6 @@ export function wireSplice(input: {
 
     source.on('message', (data, binary) => {
       if (closed) return
-      if (isClientSource && dropLeadingClientFrame) {
-        const shouldDrop = dropLeadingClientFrame
-        dropLeadingClientFrame = undefined
-        if (shouldDrop(data, binary)) {
-          return
-        }
-      }
-      if (!isClientSource && dropLeadingHostFrame) {
-        const shouldDrop = dropLeadingHostFrame
-        dropLeadingHostFrame = undefined
-        if (shouldDrop(data, binary)) {
-          return
-        }
-      }
       const bytes = frameBytes(data)
       if (
         queuedFrames === 0 &&
@@ -222,8 +203,8 @@ export function wireSplice(input: {
 
   transport(input.client)?.setNoDelay(true)
   transport(input.host)?.setNoDelay(true)
-  direction(input.client, input.host, true)
-  direction(input.host, input.client, false)
+  direction(input.client, input.host)
+  direction(input.host, input.client)
   input.client.once('close', () => close(undefined, undefined, 'client-closed'))
   input.host.once('close', () => close(undefined, undefined, 'host-closed'))
   input.client.once('error', (error) => close(undefined, undefined, errorTrigger('client', error)))

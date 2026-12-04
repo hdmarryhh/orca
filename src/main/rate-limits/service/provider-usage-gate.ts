@@ -23,10 +23,8 @@ export const GATED_PROVIDER_STATE_SLOTS: readonly (readonly [
   ['grok', 'grok'],
   ['antigravity', 'antigravity'],
   ['cursor', 'cursor'],
-  ['copilot', 'copilot'],
   ['zcode', 'zcode'],
-  ['muse', 'muse'],
-  ['deepseek', 'deepseek']
+  ['muse', 'muse']
 ]
 
 export function hasOpenCodeGoConfiguredCredential(config: OpenCodeGoResolvedConfig): boolean {
@@ -180,10 +178,8 @@ export class ProviderUsageGate {
       grok: this.signal('grok'),
       antigravity: this.signal('antigravity'),
       cursor: this.signal('cursor'),
-      copilot: this.signal('copilot'),
       zcode: this.signal('zcode'),
-      muse: this.signal('muse'),
-      deepseek: this.signal('deepseek')
+      muse: this.signal('muse')
     }
   }
 
@@ -207,23 +203,12 @@ export class ProviderUsageGate {
     nextState: InternalRateLimitState
     stateChanged: boolean
     reEnabled: boolean
-    sharedReEnabled: boolean
-    antigravityReEnabled: boolean
     configuredOnlyChanged: boolean
   } {
     const nextState: InternalRateLimitState = { ...state }
     let stateChanged = false
-    let sharedReEnabled = false
-    let antigravityReEnabled = false
+    let reEnabled = false
     let configuredOnlyChanged = false
-
-    const markReEnabled = (provider: GatedUsageProvider): void => {
-      if (provider === 'antigravity') {
-        antigravityReEnabled = true
-      } else {
-        sharedReEnabled = true
-      }
-    }
 
     for (const [provider, slot] of GATED_PROVIDER_STATE_SLOTS) {
       const policy = this.getPolicy(provider, hasPairedViewer)
@@ -241,9 +226,6 @@ export class ProviderUsageGate {
         }
         continue
       }
-      if (provider === 'antigravity' && previousPolicy === 'disabled') {
-        antigravityReEnabled = true
-      }
       if (policy === 'configured-only' && previousPolicy === 'enabled') {
         this.abort(provider)
         configuredOnlyChanged = true
@@ -254,9 +236,7 @@ export class ProviderUsageGate {
       }
       if (policy === 'enabled' && (provider === 'opencode-go' || provider === 'zcode')) {
         this.clearConfiguredOnlySkipped(provider)
-        if (previousPolicy === 'configured-only') {
-          markReEnabled(provider)
-        }
+        reEnabled ||= previousPolicy === 'configured-only'
       }
       if (
         policy === 'configured-only' &&
@@ -268,17 +248,10 @@ export class ProviderUsageGate {
       if (state[slot] === disabledSnapshot) {
         nextState[slot] = this.takeSuspendedReading(provider)
         stateChanged = true
-        markReEnabled(provider)
+        reEnabled = true
       }
     }
 
-    return {
-      nextState,
-      stateChanged,
-      reEnabled: sharedReEnabled || antigravityReEnabled,
-      sharedReEnabled,
-      antigravityReEnabled,
-      configuredOnlyChanged
-    }
+    return { nextState, stateChanged, reEnabled, configuredOnlyChanged }
   }
 }

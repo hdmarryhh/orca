@@ -5,7 +5,7 @@ import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
+import { structuredAgentSessionTurnAssistantMessage } from '../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { structuredAgentSessionTurnFailureLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionSendTurn } from '../../shared/structured-agent-session-send-turn'
 import { readAgentJournalTurnOutcome } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -101,17 +101,15 @@ async function readRunTurn(host: BotTurnHost, send: BotRunSend): Promise<BotTurn
   if (shared && outcome === 'success') {
     return unavailable('shared')
   }
-  if (!outcome) {
-    return unavailable('unread')
-  }
-  const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
-  return {
-    outcome,
-    message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
-    ...(outcome === 'failure'
-      ? { error: structuredAgentSessionTurnFailureLine(items, sent.itemId) }
-      : {})
-  }
+  return outcome
+    ? {
+        outcome,
+        message: shared ? '' : structuredAgentSessionTurnAssistantMessage(items, sent.itemId),
+        ...(outcome === 'failure'
+          ? { error: structuredAgentSessionTurnFailureLine(items, sent.itemId) }
+          : {})
+      }
+    : unavailable('unread')
 }
 
 /** Started before the prompt is sent, so a turn that ends before its session id is known still

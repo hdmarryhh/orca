@@ -114,15 +114,7 @@ async function probeLinuxProcess(
   if (commandLine === undefined) {
     return unknown('command_line_unavailable', ['process_command_line'])
   }
-  if (
-    !commandLineMatchesDaemon(
-      commandLine,
-      endpoint.socketPath,
-      endpoint.tokenPath,
-      exactIncarnation.launchSocketPath,
-      exactIncarnation.launchTokenPath
-    )
-  ) {
+  if (!commandLineMatchesDaemon(commandLine, endpoint.socketPath, endpoint.tokenPath)) {
     return unknown('command_line_mismatch', ['process_command_line'])
   }
   if (expectedTicks && expectedBootId) {
@@ -169,15 +161,7 @@ async function probeMacosProcess(
       ['process_command_line', 'process_signal']
     )
   }
-  if (
-    !commandLineMatchesDaemon(
-      commandLine,
-      endpoint.socketPath,
-      endpoint.tokenPath,
-      exactIncarnation.launchSocketPath,
-      exactIncarnation.launchTokenPath
-    )
-  ) {
+  if (!commandLineMatchesDaemon(commandLine, endpoint.socketPath, endpoint.tokenPath)) {
     return unknown('command_line_mismatch', ['process_command_line'])
   }
   const startedAtMs = await (dependencies.readProcessStartedAtMs ?? readMacosProcessStartedAtMs)(
@@ -236,13 +220,7 @@ async function probeWindowsProcess(
   return present(
     'windows_identity_match',
     identity.commandLine &&
-      commandLineMatchesDaemon(
-        identity.commandLine,
-        endpoint.socketPath,
-        endpoint.tokenPath,
-        exactIncarnation.launchSocketPath,
-        exactIncarnation.launchTokenPath
-      )
+      commandLineMatchesDaemon(identity.commandLine, endpoint.socketPath, endpoint.tokenPath)
       ? ['windows_cim', 'process_command_line', 'endpoint_identity']
       : ['windows_cim', 'endpoint_identity']
   )

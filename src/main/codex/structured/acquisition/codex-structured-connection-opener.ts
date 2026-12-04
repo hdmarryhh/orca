@@ -3,7 +3,6 @@ import {
   spawnRelayedCodexAppServerConnection
 } from '../../app-server/codex-app-server-connection'
 import { codexLaunchToolsKey } from '../../app-server/codex-app-server-relay'
-import { reportCodexServerLaunch } from '../../app-server/codex-server-launch-telemetry'
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { CodexSharedServerUncontainedError } from '../../app-server/shared-servers/codex-shared-server-windows-job'
 import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
@@ -59,17 +58,11 @@ export function codexConnectionOpener(
   if (launch.appBoundGrants) {
     traceRelayFallback('its tools are bound to this app')
   }
-  const wantsShared = deps.sharedServers?.() === true
-  const launchOwn = spawnRelayedCodexAppServerConnection({
+  const own = spawnRelayedCodexAppServerConnection({
     chatKey: sessionId,
     ...(launch.appBoundGrants ? { only: 'reattach' as const } : {}),
     toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
   })
-  const own: CodexConnectionOpen = async (connectionLaunch, handlers) => {
-    const connection = await launchOwn(connectionLaunch, handlers)
-    reportCodexServerLaunch(wantsShared ? 'fallback' : 'dedicated')
-    return connection
-  }
   // A run kept on a shared server is reattached there whatever the setting says now.
   const pooledRun = platform !== 'win32' && codexPooledRunOf(sessionId) !== null
   // A chat's own app-server runs under the terminal daemon where it can, so it survives a restart.
@@ -79,7 +72,7 @@ export function codexConnectionOpener(
   const pooled =
     !launch.customCommand &&
     platform !== 'win32' &&
-    wantsShared &&
+    deps.sharedServers?.() === true &&
     !providerRelayFrontPinned(sessionId)
   if (!pooledRun && !pooled) {
     return own
@@ -110,19 +103,13 @@ export function codexConnectionOpener(
         // A shared server runs no daemon tool front: a bot's tools here end with this app, so its run does.
         keepable: !launch.appBoundGrants
       })
-      .then((connection) => {
-        reportCodexServerLaunch('shared')
-        return connection
-      })
-      .catch(async (error: unknown) => {
+      .catch((error: unknown) => {
         // A chat nobody waits for any more gets no server of its own.
         const stopped = startup.attempt?.cancelled === true || startup.signal?.aborted === true
         if (error instanceof CodexSharedServerUncontainedError && !stopped) {
           // The chat's own server from here: recovery may signal it.
           sharedOpeners.delete(open)
-          const connection = await spawnCodexAppServerConnection(connectionLaunch, handlers)
-          reportCodexServerLaunch('fallback')
-          return connection
+          return spawnCodexAppServerConnection(connectionLaunch, handlers)
         }
         throw error
       })

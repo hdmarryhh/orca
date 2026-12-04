@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import {
   buildConfiguredProxyEnv,
   normalizeProxyBypassRules,
@@ -20,9 +19,7 @@ type Env = Record<string, string | undefined>
 
 async function readSettingsEnv(path: string): Promise<Record<string, string>> {
   try {
-    const env = settingsEnvSchema.safeParse(
-      JSON.parse(withoutByteOrderMark(await readFile(path, 'utf8')))
-    ).data?.env
+    const env = settingsEnvSchema.safeParse(JSON.parse(await readFile(path, 'utf8'))).data?.env
     return Object.fromEntries(
       Object.entries(env ?? {}).filter(
         (entry): entry is [string, string] => typeof entry[1] === 'string'

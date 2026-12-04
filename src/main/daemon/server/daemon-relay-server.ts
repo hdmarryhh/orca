@@ -14,7 +14,6 @@ import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
 import { answerProviderRelayRequest } from '../provider-relay/provider-relay-requests'
 import { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
 import { DaemonClientConnections } from './daemon-client-connections'
-import type { DaemonServerOptions } from './daemon-server-options'
 import { answerDaemonControlRequest } from './daemon-control-request'
 import { answerProviderRequest } from './daemon-provider-requests'
 import { DaemonServerLifecycle } from './daemon-server-lifecycle'
@@ -35,7 +34,6 @@ export type DaemonRelayServerOptions = {
   onIdleShutdown?: () => void
   onRpcShutdown?: () => void
   onShutdownRequested?: () => void
-  initialAdoptionTestConfig?: DaemonServerOptions['initialAdoptionTestConfig']
   log?: DaemonFileLog
 }
 
@@ -135,10 +133,8 @@ export class DaemonRelayServer {
     let nextTimerId = 1
     this.lifecycle = new DaemonServerLifecycle({
       protocolVersion,
-      initialAdoptionTimeoutMs:
-        options.initialAdoptionTestConfig?.timeoutMs ??
-        DaemonRelayServer.INITIAL_ADOPTION_TIMEOUT_MS,
-      clock: options.initialAdoptionTestConfig?.clock ?? {
+      initialAdoptionTimeoutMs: DaemonRelayServer.INITIAL_ADOPTION_TIMEOUT_MS,
+      clock: {
         setTimeout: (callback: () => void, delayMs: number) => {
           const id = nextTimerId++
           const handle = setTimeout(() => {
@@ -235,7 +231,8 @@ export class DaemonRelayServer {
       // Replacement preflight reads missing relay counts as zero and kills the daemon's live relays.
       return {
         sessions: [],
-        ...this.relays.sessionCounts()
+        liveRelays: this.relays.liveCount,
+        runningRelays: this.relays.runningCount
       }
     }
     if (request.type === 'shutdownIfIdle') {

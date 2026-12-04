@@ -21,15 +21,7 @@ export class ReplacementAuthenticationTimeoutError extends Error {
 
 // Cut over only after authenticated connected state; socket open alone is insufficient.
 // Give progressing relay stages separate budgets so slow assignment does not restart the same work through director fallback.
-export function waitForAuthenticated(
-  session: RpcClient,
-  timeoutMs: number,
-  shouldAbort?: () => boolean,
-  subscribeAbort?: (check: () => void) => () => void
-): Promise<void> {
-  if (shouldAbort?.()) {
-    return Promise.reject(new Error('migration superseded'))
-  }
+export function waitForAuthenticated(session: RpcClient, timeoutMs: number): Promise<void> {
   if (session.getState() === 'connected') {
     return Promise.resolve()
   }
@@ -38,23 +30,11 @@ export function waitForAuthenticated(
     let settled = false
     let unsubscribe: (() => void) | null = null
     let unsubscribeStage: (() => void) | null = null
-    let unsubscribeAbort: (() => void) | null = null
     let timer: ReturnType<typeof setTimeout> | null = null
-    const abortIfSuperseded = (): boolean => {
-      if (!shouldAbort?.()) {
-        return false
-      }
-      finish()
-      reject(new Error('migration superseded'))
-      return true
-    }
     // Why: armed before subscribing — a synchronous notification during registration
     // must find a timer to clear, or a settled wait leaves it running for 12s.
     arm(stages?.getDialStage() ?? null)
     unsubscribe = session.onStateChange((state) => {
-      if (abortIfSuperseded()) {
-        return
-      }
       if (state === 'connected') {
         finish()
         resolve()
@@ -68,20 +48,7 @@ export function waitForAuthenticated(
       unsubscribe()
       unsubscribe = null
     } else if (stages) {
-      unsubscribeStage = stages.onDialStageChange((stage) => {
-        if (!abortIfSuperseded()) {
-          arm(stage)
-        }
-      })
-    }
-    if (!settled && subscribeAbort) {
-      unsubscribeAbort = subscribeAbort(() => {
-        abortIfSuperseded()
-      })
-      if (settled) {
-        unsubscribeAbort()
-        unsubscribeAbort = null
-      }
+      unsubscribeStage = stages.onDialStageChange((stage) => arm(stage))
     }
 
     function arm(stage: RelayDialStage | null): void {
@@ -112,8 +79,6 @@ export function waitForAuthenticated(
       unsubscribe = null
       unsubscribeStage?.()
       unsubscribeStage = null
-      unsubscribeAbort?.()
-      unsubscribeAbort = null
     }
   })
 }

@@ -11,19 +11,14 @@ import { answerWithNoTools } from './mcp-no-tools-server'
 export { HttpBridge } from './mcp-http-bridge'
 
 type CommandConnection = Extract<McpServerConnection, { command: string }>
-export type RunMcpCommand = (
-  connection: CommandConnection,
-  cwd: string,
-  options?: { normalizeArrayItems?: boolean }
-) => Promise<number>
+export type RunMcpCommand = (connection: CommandConnection, cwd: string) => Promise<number>
 
 /** Bridges until the agent closes stdin (or the command ends); resolves to the exit code. */
 export async function bridgeMcpServer(
   connect: Connect,
   version: string,
   runCommand: RunMcpCommand,
-  cwd = process.cwd(),
-  options: { normalizeArrayItems?: boolean } = {}
+  cwd = process.cwd()
 ): Promise<number> {
   const connection = await connect()
   if (!connection.on) {
@@ -31,16 +26,9 @@ export async function bridgeMcpServer(
     return 0
   }
   if ('command' in connection) {
-    return await runCommand(connection, cwd, options)
+    return await runCommand(connection, cwd)
   }
-  const bridge = new HttpBridge(
-    new StdioServerTransport(),
-    connection,
-    connect,
-    undefined,
-    undefined,
-    options.normalizeArrayItems === true
-  )
+  const bridge = new HttpBridge(new StdioServerTransport(), connection, connect)
   await bridge.run()
   return 0
 }

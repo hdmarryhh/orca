@@ -6,7 +6,7 @@ import {
 import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
 import { PAIRING_OFFER_VERSION } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './pairing/network/network-exposure-guidance'
-import { createOwnerPairingAdminContext } from './pairing/pairing-offer-requests'
+import { createOwnerPairingOffer } from './pairing/pairing-offer-requests'
 import { createDelegatedPhoneServerOffer } from './pairing/delegated-phone-server-offers'
 import type { DeviceEntry } from './pairing/device-entry'
 import type { RuntimePairingReach } from '../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
@@ -26,14 +26,17 @@ const RELAY_PROVIDER_INSTALL_WAIT_MS = 15_000
 
 export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
   protected override ownerPairingAdmin(): PairingAdminRpcContext {
-    return createOwnerPairingAdminContext({
-      server: this,
+    return {
       listDevices: () => this.listPairingDevices(),
       revokeDevice: (deviceId) => this.revokePairingDevice(deviceId),
-      setOriginClientInstance: (deviceId, id) =>
-        this.deviceRegistry?.setOriginClientInstance(deviceId, id),
-      onOfferCreated: (notification) => this.emitDesktopPairingNotification(notification)
-    })
+      create: async (params, createdByDeviceId, createdByClientInstanceId) => {
+        const offer = await createOwnerPairingOffer(this, params, undefined, createdByDeviceId)
+        if (offer.available && createdByClientInstanceId) {
+          this.deviceRegistry?.setOriginClientInstance(offer.deviceId, createdByClientInstanceId)
+        }
+        return offer
+      }
+    }
   }
 
   protected override delegatedPhoneServerOffers(
@@ -131,28 +134,27 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
   ): Promise<MobilePairingOffer> {
     // Renderer input is untrusted; only explicit local-only may suppress Relay provisioning.
     const connectionMode = args.connectionMode === 'local-only' ? 'local-only' : 'automatic'
-    const registry = this.deviceRegistry
     // Expired offers leave through discard so their Relay invites are revoked too.
-    for (const expired of registry?.listExpiredPairingOffers('mobile') ?? []) {
+    for (const expired of this.deviceRegistry?.listExpiredPairingOffers('mobile') ?? []) {
       this.discardPendingMobilePairingDevice(expired.deviceId)
     }
-    const pending = registry?.getPendingDevice(
+    const pending = this.deviceRegistry?.getPendingDevice(
       'mobile',
       args.offerTtlMs,
       [],
       args.createdByDeviceId
     )
-    // Rotate when connection policy changes (including pre-restart offers) or a pre-restart Relay offer cannot be re-shown.
+    // Rotate when connection policy changes so old QR credentials retain no new-policy authority.
     const switchingPendingMode =
-      registry?.hasPendingMobileOfferRequiringRotation(
-        connectionMode,
-        pending != null,
-        args.createdByDeviceId
-      ) ?? false
+      pending != null &&
+      this.deviceRegistry?.getMobilePairingConnectionMode(pending.deviceId) !== connectionMode
     if (args.rotate || switchingPendingMode) {
       // Durably enqueue cloud revocation for every offer rotation drops, or old invites outlive the QR.
       // A paired client's rotation drops only its own offers, never the owner's QR.
-      for (const offer of registry?.listPendingDevices('mobile', args.createdByDeviceId) ?? []) {
+      for (const offer of this.deviceRegistry?.listPendingDevices(
+        'mobile',
+        args.createdByDeviceId
+      ) ?? []) {
         if (offer.relayBinding && !this.queueRelayDeviceRevoke(offer.relayBinding)) {
           return pairingUnavailable(
             'device_registry_unavailable',
@@ -220,9 +222,9 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
         message: 'Orca Relay is not available on this host'
       })
     }
-    const deviceToken = this.deviceRegistry?.getSessionToken(direct.deviceId)
+    const device = this.deviceRegistry?.getDevice(direct.deviceId)
     const publicKeyB64 = this.getE2EEPublicKey()
-    if (!deviceToken || !publicKeyB64) {
+    if (!device?.token || !publicKeyB64) {
       return refuseAutomaticWithoutRelay({
         code: 'e2ee_key_unavailable',
         stage: 'e2ee_missing',
@@ -231,7 +233,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
     }
     let relayPairing: Awaited<ReturnType<MobileRelayPairingProvider['createPairingRelay']>>
     try {
-      relayPairing = await relayProvider.createPairingRelay(direct.deviceId)
+      relayPairing = await relayProvider.createPairingRelay(device.deviceId)
     } catch (error) {
       // Provider errors may contain credentials/metadata; log validated codes only.
       const relayFailure = mobileRelayMintFailureFromUnknown({
@@ -243,21 +245,22 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
       console.warn(`[runtime] Failed to create Relay pairing invite: ${relayFailure.code}`)
       return refuseAutomaticWithoutRelay(relayFailure)
     }
+    const currentDevice = this.deviceRegistry?.getDevice(device.deviceId)
     if (
       generation !== this.mobilePairingOfferGeneration ||
       relayProvider !== this.mobileRelayPairingProvider ||
-      !this.deviceRegistry?.matchesDeviceToken(direct.deviceId, deviceToken) ||
-      this.deviceRegistry?.getMobilePairingConnectionMode(direct.deviceId) !== 'automatic'
+      currentDevice?.token !== device.token ||
+      this.deviceRegistry?.getMobilePairingConnectionMode(device.deviceId) !== 'automatic'
     ) {
-      this.queueOrRetainRelayDeviceRevoke(direct.deviceId, relayPairing.binding)
+      this.queueOrRetainRelayDeviceRevoke(device.deviceId, relayPairing.binding)
       if (createdNewPendingDevice) {
         this.discardPendingMobilePairingDevice(direct.deviceId)
       }
       return this.relayPairingRequestSuperseded()
     }
     try {
-      if (!this.setMobileRelayBinding(direct.deviceId, relayPairing.binding)) {
-        this.queueOrRetainRelayDeviceRevoke(direct.deviceId, relayPairing.binding)
+      if (!this.setMobileRelayBinding(device.deviceId, relayPairing.binding)) {
+        this.queueOrRetainRelayDeviceRevoke(device.deviceId, relayPairing.binding)
         return refuseAutomaticWithoutRelay({
           code: 'relay_binding_failed',
           stage: 'binding_failed',
@@ -266,7 +269,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
       }
     } catch (error) {
       console.warn('[runtime] Failed to persist Relay pairing binding:', error)
-      this.queueOrRetainRelayDeviceRevoke(direct.deviceId, relayPairing.binding)
+      this.queueOrRetainRelayDeviceRevoke(device.deviceId, relayPairing.binding)
       return refuseAutomaticWithoutRelay({
         code: 'relay_binding_failed',
         stage: 'binding_failed',
@@ -279,9 +282,9 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
       pairingUrl: encodePairingOffer({
         v: PAIRING_OFFER_VERSION,
         endpoint: direct.endpoint,
-        deviceToken,
+        deviceToken: device.token,
         publicKeyB64,
-        pairedDeviceId: direct.deviceId,
+        pairedDeviceId: device.deviceId,
         scope: 'mobile',
         relay: relayPairing.relay
       })

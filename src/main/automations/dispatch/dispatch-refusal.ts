@@ -150,11 +150,9 @@ export function missedBeyondGrace(input: {
   scheduledFor: number
   now: number
   wakeGateDelayMs: number
-  /** A scheduled run's spread after its occurrence, which is not lateness. */
-  spreadMs?: number
 }): boolean {
   const graceMs = input.automation.missedRunGraceMinutes * 60 * 1000
-  const lateMs = input.now - input.wakeGateDelayMs - input.scheduledFor - (input.spreadMs ?? 0)
+  const lateMs = input.now - input.wakeGateDelayMs - input.scheduledFor
   return lateMs > graceMs + LATE_START_TOLERANCE_MS
 }
 

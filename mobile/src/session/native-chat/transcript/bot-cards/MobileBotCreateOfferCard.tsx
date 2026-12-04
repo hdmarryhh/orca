@@ -18,13 +18,9 @@ import { botTemplateText } from '../../../../../../src/shared/bots/bot-template-
 import {
   botCreateOfferState,
   proposalCreateParams,
-  type BotCreateOfferRecord,
-  type BotOfferDestination
+  type BotCreateOffer
 } from '../../../../../../src/shared/bots/bot-proposal'
-import {
-  BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY,
-  BOTS_TEMPLATES_RUNTIME_CAPABILITY
-} from '../../../../../../src/shared/bot-runtime-capabilities'
+import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
 import { botCreate } from '../../../../bots/bot-sheet-operations'
 import { publishHostBot, useHostBotById, useHostBotsEntry } from '../../../../bots/host-bot-store'
 import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
@@ -93,7 +89,7 @@ function offerAgentCheck(
 function useTakenOver(
   client: RpcClient | null,
   createdFolderId: string | undefined,
-  worktrees: BotCreateOfferRecord['proposal']['worktrees']
+  worktrees: BotCreateOffer['proposal']['worktrees']
 ): number {
   const [taken, setTaken] = useState(0)
   useEffect(() => {
@@ -125,62 +121,13 @@ function useTakenOver(
   return taken
 }
 
-type OfferCardProps = Parameters<typeof MobileSameHostBotOfferCard>[0]
-
-export function MobileBotCreateOfferCard(props: OfferCardProps): React.JSX.Element {
-  const destination = props.offer.proposal.destination
-  return destination ? (
-    <MobileRemoteBotOfferCard {...props} destination={destination} />
-  ) : (
-    <MobileSameHostBotOfferCard {...props} />
-  )
-}
-
-function MobileRemoteBotOfferCard({
-  offer: { proposal },
-  destination,
-  fontScale
-}: OfferCardProps & { destination: BotOfferDestination }): React.JSX.Element {
-  const t = useMobileTranslation()
-  const canAccept = useRouteCapability(BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY)
-  const host = destination.label
-  return (
-    <MobileBotCardFrame
-      avatar={
-        <MobileBotAvatar
-          avatar={{ kind: 'text', text: botInitial(proposal.name) }}
-          size={BOT_CARD_AVATAR_SIZE}
-        />
-      }
-      heading={t('chat.botCards.offer.heading', 'New bot')}
-      title={proposal.name}
-      meta={
-        <MobileBotCardMeta fontScale={fontScale} lines={3}>
-          {canAccept
-            ? t(
-                'chat.botCards.offer.remoteDesktop',
-                'Runs on {{host}}. Open this chat on desktop to respond.',
-                { host }
-              )
-            : t(
-                'chat.botCards.offer.remoteUpdate',
-                'Runs on {{host}}. Update the proposing server and open this chat on desktop.',
-                { host }
-              )}
-        </MobileBotCardMeta>
-      }
-      fontScale={fontScale}
-    />
-  )
-}
-
-function MobileSameHostBotOfferCard({
+export function MobileBotCreateOfferCard({
   offer,
   cardId,
   fallback,
   fontScale
 }: {
-  offer: BotCreateOfferRecord
+  offer: BotCreateOffer
   cardId: string
   fallback: string
   fontScale: number

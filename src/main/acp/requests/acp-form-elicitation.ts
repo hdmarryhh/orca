@@ -25,7 +25,7 @@ const choiceSchema = lazyZodSchema(() =>
 )
 const propertySchema = lazyZodSchema(() =>
   z.looseObject({
-    type: z.enum(['string', 'boolean', 'array', 'number', 'integer']),
+    type: z.enum(['string', 'boolean', 'array']),
     title: z.string().optional(),
     description: z.string().optional(),
     format: z.string().optional(),
@@ -89,21 +89,6 @@ function fieldChoices(
     throw unsupportedForm()
   }
   return choices
-}
-
-function isNumberField(property: Property): boolean {
-  return property.type === 'number' || property.type === 'integer'
-}
-
-// A number field sends its text as a number when it reads as one, otherwise as typed.
-function textFieldValue(property: Property, text: string): number | string {
-  if (!isNumberField(property)) {
-    return text
-  }
-  const value = Number(text)
-  return (property.type === 'integer' ? Number.isInteger(value) : Number.isFinite(value))
-    ? value
-    : text
 }
 
 function choiceList(property: Property): z.infer<typeof choiceSchema>[] | undefined {
@@ -190,9 +175,7 @@ export function acpFormElicitationPresentation(
       ...(!choices
         ? {
             freeTextInput: {
-              ...(isNumberField(property) || (required.has(key) && (property.minLength ?? 0) >= 1)
-                ? {}
-                : { allowEmpty: true }),
+              ...(required.has(key) && (property.minLength ?? 0) >= 1 ? {} : { allowEmpty: true }),
               ...(typeof property.default === 'string'
                 ? { multiline: true, initialValue: property.default }
                 : {}),
@@ -228,7 +211,7 @@ export function acpFormElicitationPresentation(
       if (!answers || !isValidAgentSessionQuestionAnswers(questions, answers)) {
         throw new AcpRpcError(-32602, 'Question answer does not match the offered questions')
       }
-      const content: Record<string, string | number | boolean | string[]> = {}
+      const content: Record<string, string | boolean | string[]> = {}
       for (const { key, otherKey, choices, writeIn, question } of fields) {
         const answer = answers.find((entry) => entry.questionId === question.id)!
         // Validation admits a skip only for an optional field, which the form content leaves out.
@@ -236,7 +219,7 @@ export function acpFormElicitationPresentation(
           continue
         }
         if (!choices) {
-          content[key] = textFieldValue(properties[key]!, answer.other ?? '')
+          content[key] = answer.other ?? ''
           continue
         }
         const values = answer.optionIds.map(

@@ -99,9 +99,7 @@ export function deriveGeneratedTabTitle(prompt: string): string | null {
     }
   }
 
-  candidate = foldGeneratedTabTitleWhitespace(
-    candidate.replace(/[^\p{L}\p{M}\p{N}\s]\p{M}*|(?:^|\s)\p{M}+/gu, ' ')
-  )
+  candidate = foldGeneratedTabTitleWhitespace(candidate.replace(/[^\p{L}\p{N}\s]/gu, ' '))
 
   if (!candidate) {
     return null

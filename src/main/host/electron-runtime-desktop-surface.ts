@@ -9,28 +9,15 @@ import { encodeRepoIconPng } from './electron-repo-icon-png'
 import { fetchWithElectronManualRedirects } from './electron-manual-redirect-fetch'
 import { electronBrowserTabFaviconFetch } from './electron-browser-tab-favicon-fetch'
 import { holdPowerSaveBlocker } from '../power/power-save-blocker-hold'
-import {
-  type ChosenNotificationSound,
-  resolveChosenNotificationSound
-} from './electron-notification-chosen-sound'
 
 export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
   translateNotification: translateMain,
   isAwayForMobileNotifications: () => readDesktopAwayState(powerMonitor),
-  showNotification: ({ title, body, sound }) => {
+  showNotification: ({ title, body }) => {
     if (!Notification.isSupported()) {
       return false
     }
-    const show = ({ silent, play }: ChosenNotificationSound): void => {
-      showDesktopNotification(new Notification({ title, body, silent }))
-      play?.()
-    }
-    const chosen = resolveChosenNotificationSound(sound)
-    if (chosen instanceof Promise) {
-      void chosen.then(show)
-    } else {
-      show(chosen)
-    }
+    showDesktopNotification(new Notification({ title, body }))
     return true
   },
   sendToRenderers: (channel, payload) => {

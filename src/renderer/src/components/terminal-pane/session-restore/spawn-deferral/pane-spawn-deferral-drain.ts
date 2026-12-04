@@ -12,12 +12,7 @@ const PROBE_TIMEOUT_MS = 10_000
 /** Resolves true when the pane got a PTY; a pane deferred again queues itself anew. */
 type Retry = () => Promise<boolean>
 type Waiting = { environmentId: string | null; retry: Retry }
-type HostDrain = {
-  timer: ReturnType<typeof setTimeout> | null
-  delayMs: number
-  running: boolean
-  pendingCount: number
-}
+type HostDrain = { timer: ReturnType<typeof setTimeout> | null; delayMs: number; running: boolean }
 
 const waiting = new Map<string, Waiting>()
 const hosts = new Map<string, HostDrain>()
@@ -26,39 +21,19 @@ function hostKey(environmentId: string | null): string {
   return environmentId ?? ''
 }
 
-function decrementHostPending(environmentId: string | null): void {
-  const key = hostKey(environmentId)
-  const drain = hosts.get(key)
-  if (!drain) {
-    return
-  }
-  drain.pendingCount = Math.max(0, drain.pendingCount - 1)
-  if (drain.pendingCount === 0 && !drain.running) {
-    if (drain.timer !== null) {
-      clearTimeout(drain.timer)
-    }
-    hosts.delete(key)
-  }
-}
-
 export function queueDeferredRestoreRetry(
   paneKey: string,
   environmentId: string | null,
   retry: Retry
 ): void {
   // Reinsert deferred panes at the back so all sleepers get a turn.
-  cancelDeferredRestoreRetry(paneKey)
+  waiting.delete(paneKey)
   waiting.set(paneKey, { environmentId, retry })
-  schedule(environmentId, 1)
+  schedule(environmentId)
 }
 
 export function cancelDeferredRestoreRetry(paneKey: string): void {
-  const removed = waiting.get(paneKey)
-  if (!removed) {
-    return
-  }
   waiting.delete(paneKey)
-  decrementHostPending(removed.environmentId)
 }
 
 function nextWaiting(environmentId: string | null): [string, Waiting] | undefined {
@@ -70,14 +45,13 @@ function nextWaiting(environmentId: string | null): [string, Waiting] | undefine
   return undefined
 }
 
-function schedule(environmentId: string | null, addedCount = 0): void {
+function schedule(environmentId: string | null): void {
   const key = hostKey(environmentId)
   let drain = hosts.get(key)
   if (!drain) {
-    drain = { timer: null, delayMs: FIRST_RETRY_MS, running: false, pendingCount: 0 }
+    drain = { timer: null, delayMs: FIRST_RETRY_MS, running: false }
     hosts.set(key, drain)
   }
-  drain.pendingCount += addedCount
   if (drain.timer !== null || drain.running) {
     return
   }
@@ -105,11 +79,10 @@ async function run(environmentId: string | null, drain: HostDrain): Promise<void
   drain.running = true
   let started = false
   try {
-    if (drain.pendingCount > 0 && (await hostAcceptsAutomaticRestores(environmentId))) {
+    if (nextWaiting(environmentId) && (await hostAcceptsAutomaticRestores(environmentId))) {
       const next = nextWaiting(environmentId)
       if (next) {
         waiting.delete(next[0])
-        drain.pendingCount = Math.max(0, drain.pendingCount - 1)
         started = await next[1].retry()
       }
     }
@@ -120,7 +93,7 @@ async function run(environmentId: string | null, drain: HostDrain): Promise<void
   drain.delayMs = started
     ? AFTER_START_MS
     : Math.min(Math.max(drain.delayMs * 2, FIRST_RETRY_MS), MAX_RETRY_MS)
-  if (drain.pendingCount > 0) {
+  if (nextWaiting(environmentId)) {
     schedule(environmentId)
   } else if (hosts.get(hostKey(environmentId)) === drain) {
     hosts.delete(hostKey(environmentId))

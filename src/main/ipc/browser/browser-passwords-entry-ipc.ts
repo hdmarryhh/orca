@@ -1,7 +1,7 @@
 import { clipboard, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
-  BrowserPasswordProtectedActionResult,
+  BrowserPasswordCopyResult,
   BrowserPasswordEntryDetailsResult,
   BrowserPasswordEntryEditResult
 } from '../../../shared/browser/passwords/browser-passwords-types'
@@ -64,7 +64,7 @@ export function registerBrowserPasswordsEntryHandlers(ipc: IpcHandleRegistrar = 
 
   handleBrowserPasswordsChannel(
     'browserPasswords:copyPassword',
-    async (event, raw): Promise<BrowserPasswordProtectedActionResult> => {
+    async (event, raw): Promise<BrowserPasswordCopyResult> => {
       const request = readBrowserPasswordsVaultRequest(event, raw)
       const entryId = request ? text(request.args.entryId) : ''
       if (!request || !entryId) {
@@ -154,17 +154,15 @@ export function registerBrowserPasswordsEntryHandlers(ipc: IpcHandleRegistrar = 
 
   handleBrowserPasswordsChannel(
     'browserPasswords:deleteAll',
-    async (event, raw): Promise<BrowserPasswordProtectedActionResult> => {
+    async (event, raw): Promise<boolean> => {
       const request = readBrowserPasswordsVaultRequest(event, raw)
       if (!request) {
-        return { ok: false, reason: 'unavailable' }
+        return false
       }
       if (!(await confirmBrowserPasswordOwner('delete all saved passwords', { always: true }))) {
-        return { ok: false, reason: 'auth-failed' }
+        return false
       }
       return deleteBrowserPasswordVault(request.vault).ok
-        ? { ok: true }
-        : { ok: false, reason: 'unavailable' }
     },
     ipc
   )

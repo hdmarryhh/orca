@@ -116,7 +116,3 @@ export function sweepPersistedUnattachedTerminalRows(state: PersistedState): Per
     return sweepUnattachedTerminalRows(session, (key) => ownLive(key) || listedAnywhere.has(key))
   })
 }
-
-export function repairPersistedTabTerminalPanes(state: PersistedState): PersistedState {
-  return bindPersistedTabTerminalPanes(sweepPersistedUnattachedTerminalRows(state))
-}

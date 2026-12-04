@@ -1,6 +1,4 @@
 import { useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { botGroupRouteHref } from './bot-group-room-host'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { HOST_GROUP_ROUTE } from '../navigation/host-stack-navigation'
 import { useMobileScreenDictation } from '../session/use-mobile-screen-dictation'
@@ -22,7 +20,6 @@ export function useMobileBotGroupDictation({
   client,
   connected,
   hostId,
-  executionHost,
   groupId,
   threadId,
   title,
@@ -31,7 +28,6 @@ export function useMobileBotGroupDictation({
   client: RpcClient
   connected: boolean
   hostId: string
-  executionHost?: ExecutionHostId
   groupId: string
   threadId: string | undefined
   title: string
@@ -73,12 +69,12 @@ export function useMobileBotGroupDictation({
     },
     noTerminal,
     {
-      key: JSON.stringify(['group', hostId, groupId, executionHost, threadId]),
+      key: JSON.stringify(['group', hostId, groupId]),
       name: HOST_GROUP_ROUTE,
       title,
       paneKey: undefined,
       // The room it started in, so the pill reopens the thread whose draft gets the words.
-      href: botGroupRouteHref(hostId, groupId, executionHost, threadId)
+      href: `/h/${encodeURIComponent(hostId)}/group/${encodeURIComponent(groupId)}${threadId ? `?threadId=${encodeURIComponent(threadId)}` : ''}`
     }
   )
   const { dictation, dictationLeaveHold: leaveHold } = screen

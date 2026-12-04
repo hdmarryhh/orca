@@ -16,7 +16,6 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   getProviderDisplayName,
   getUsageWindowSections,
-  hasUsageData,
   type UsageWindowSection
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
@@ -30,7 +29,6 @@ import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/d
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { recomputeOn } from '@/lib/recompute-on'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
-import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
 import { formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatPoolCardLabel } from './usage-pool-label'
 import { formatResetsInCaption } from './usage-reset-caption'
@@ -107,12 +105,6 @@ export function ProviderIcon({
   }
   if (provider === 'cursor') {
     return <AgentIcon agent="cursor" size={size} />
-  }
-  if (provider === 'copilot') {
-    return <AgentIcon agent="copilot" size={size} />
-  }
-  if (provider === 'deepseek') {
-    return <AgentIcon agent="dsh" size={size} />
   }
   return <ClaudeIcon size={size} />
 }
@@ -301,7 +293,11 @@ export function ProviderPanel({
     )
   }
 
-  if (p.status === 'error' && (signInRequired || !hasUsageData(p))) {
+  if (
+    p.status === 'error' &&
+    (signInRequired ||
+      (!p.session && !p.weekly && !p.fableWeekly && !p.monthly && !p.buckets?.length))
+  ) {
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
         {embedded ? null : (
@@ -395,29 +391,10 @@ export function ProviderPanel({
         />
       ) : null}
 
-      {p.prepaidBalance ? (
-        <PrepaidBalanceDetails
-          balance={p.prepaidBalance}
-          textClass={textClass}
-          mutedClass={mutedClass}
-          faintClass={faintClass}
-        />
-      ) : null}
-
       {p.error ? (
         <ErrorMessage
-          label={
-            p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
-              ? getProviderUsageStatusLabel(p, t)
-              : undefined
-          }
-          message={
-            formatKimiSessionExpired(p, t) ??
-            (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
-              ? getProviderUsageErrorMessage(p, t)
-              : p.error)
-          }
-          stale={hasUsageData(p)}
+          message={formatKimiSessionExpired(p, t) ?? p.error}
+          stale={!!(p.session || p.weekly || p.fableWeekly || p.monthly || p.buckets?.length)}
           inverted={inverted}
         />
       ) : null}

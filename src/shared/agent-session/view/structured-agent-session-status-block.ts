@@ -18,7 +18,6 @@ import { botRequestCardOf } from '../../bots/bot-request-card'
 import { googleSetupCardOf } from '../../google/google-setup-card'
 import { composioSetupCardOf } from '../../composio/composio-setup-card'
 import type { NativeChatTextBlock } from '../../native-chat/native-chat-types'
-import { SentSessionRequestSchema } from '../../native-chat/transcript/events/sent-session-request'
 import {
   AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION,
   isAgentSessionLegacyCompactionResult
@@ -41,10 +40,6 @@ export function structuredAgentSessionStatusBlock(
   const botImportPlan = botImportPlanOf(body)
   const botImportDone = botImportDoneOf(body)
   const botRequest = botRequestCardOf(body)
-  const sentSessionRequest =
-    'sentSessionRequest' in body
-      ? SentSessionRequestSchema.safeParse(body.sentSessionRequest)
-      : null
   const modelFallback =
     !failure && !orcaStop && body.presentation === undefined && body.tone === undefined
       ? readClaudeModelFallbackFrame(body.providerFrame)
@@ -74,7 +69,6 @@ export function structuredAgentSessionStatusBlock(
     ...(botImportPlan ? { botImportPlan } : {}),
     ...(botImportDone ? { botImportDone } : {}),
     ...(botRequest ? { botRequest } : {}),
-    ...(sentSessionRequest?.success ? { sentSessionRequest: sentSessionRequest.data } : {}),
     ...(googleSetup ? { googleSetup } : {}),
     ...(composioSetup ? { composioSetup } : {}),
     ...(body.forkedFrom

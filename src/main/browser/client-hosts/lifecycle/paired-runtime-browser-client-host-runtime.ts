@@ -4,8 +4,7 @@ import path from 'node:path'
 import { app } from 'electron'
 import {
   BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
-  BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
-  BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY
+  BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY
 } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import { BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
 import {
@@ -147,7 +146,6 @@ const browserClientHosts =
               BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY,
               BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
               BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
-              BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY,
               BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY
             ],
             handler,

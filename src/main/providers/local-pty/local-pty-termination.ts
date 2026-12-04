@@ -110,11 +110,7 @@ function armLocalPtyForceKill(
 
 export function destroyPtyProcess(proc: pty.IPty, options: { alreadyKilled?: boolean } = {}): void {
   // Why: neutralize proc.kill before destroy(), whose close-listener SIGHUPs a possibly-recycled POSIX pid; destroy() frees the ptmx fd (docs/fix-pty-fd-leak.md); on Windows destroy() is itself kill().
-  if (
-    process.platform === 'win32' &&
-    options.alreadyKilled &&
-    !('isRustPtyHost' in proc && proc.isRustPtyHost === true)
-  ) {
+  if (process.platform === 'win32' && options.alreadyKilled) {
     return
   }
   if (process.platform !== 'win32') {
@@ -162,10 +158,7 @@ function finishPtyTermination(id: string, proc: pty.IPty): void {
     }
   }
   // Shutdown/orphan cleanup can overlap; retain onExit and tracking until physical exit.
-  // RustPtyHandle.destroy() clears exit listeners immediately, so wait for physical onExit instead.
-  if (!('isRustPtyHost' in proc && proc.isRustPtyHost === true)) {
-    destroyPtyProcess(proc, { alreadyKilled: true })
-  }
+  destroyPtyProcess(proc, { alreadyKilled: true })
 }
 
 function requestTrackedPtyShutdown(id: string, proc: pty.IPty, immediate: boolean): void {

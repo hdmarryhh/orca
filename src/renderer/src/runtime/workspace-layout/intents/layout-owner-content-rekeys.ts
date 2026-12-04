@@ -89,23 +89,17 @@ export function framesShowTabRekeys(
   )
 }
 
-const EMPTY_REKEY_PATCH: Partial<AppState> = {}
-
 /** The rekeys these frames show, applied over `state` as one patch; each is taken once. */
 export function shownContentRekeyPatch(
   state: AppState,
   cache: WorkspaceLayoutCache
 ): Partial<AppState> {
-  if (pending.size === 0) {
-    return EMPTY_REKEY_PATCH
-  }
-  let patch: Partial<AppState> = EMPTY_REKEY_PATCH
+  let patch: Partial<AppState> = {}
   for (const entry of pending) {
     if (entry.rekey.shows(cache)) {
       let ok = false
       try {
-        const nextState = patch === EMPTY_REKEY_PATCH ? state : { ...state, ...patch }
-        patch = { ...patch, ...entry.rekey.patch(nextState) }
+        patch = { ...patch, ...entry.rekey.patch({ ...state, ...patch }) }
         ok = true
       } finally {
         finish(entry, ok)

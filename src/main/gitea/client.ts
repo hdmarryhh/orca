@@ -7,7 +7,6 @@ import {
   type RawGiteaPullRequest
 } from './pull-request-mappers'
 import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
-import { findOwnedBranchPullRequest, matchesBranch } from './pull-request-head-ownership'
 import { getGiteaRepoRef, type GiteaRepoRef } from './repository-ref'
 import { invalidateGiteaPullRequestScan, scanGiteaPullRequests } from './pull-request-scan-cache'
 import {
@@ -74,6 +73,15 @@ async function normalizePullRequest(
 ): Promise<GiteaPullRequestInfo | null> {
   const status = await getCommitStatus(repo, raw.head?.sha?.trim())
   return mapGiteaPullRequest(raw, status)
+}
+
+function matchesBranch(raw: RawGiteaPullRequest, branchName: string): boolean {
+  const ref = raw.head?.ref?.trim()
+  if (ref === branchName) {
+    return true
+  }
+  const label = raw.head?.label?.trim()
+  return label === branchName || label?.endsWith(`:${branchName}`) === true
 }
 
 async function readPullRequests(
@@ -208,20 +216,10 @@ export async function getGiteaPullRequestForBranch(
   // Snapshot the base once so a Settings change cannot mix lookups across servers.
   const apiBase = giteaApiBaseUrlForRepo(repo)
   const pullsPath = `/repos/${encodedRepoPath(repo)}/pulls`
-  const findOwned = (pulls: readonly RawGiteaPullRequest[]) =>
-    findOwnedBranchPullRequest(pulls, {
-      repoPath,
-      branchName,
-      linkedPRNumber,
-      connectionId,
-      localGitOptions: getHostedReviewLocalGitOptions(options)
-    })
-  const byHead =
+  const direct =
     creationBase && branchName
       ? await findPullRequestByHead(apiBase, pullsPath, branchName)
       : undefined
-  // A stranger's fork PR can hide this branch's own one behind the one-item limit.
-  const direct = byHead ? await findOwned([byHead]) : byHead
   const scanKey = giteaPullRequestScanKey(repo, apiBase)
   const scan =
     branchName && direct === undefined
@@ -247,7 +245,10 @@ export async function getGiteaPullRequestForBranch(
           MAX_PULL_REQUEST_PAGES
         )
       : null
-  const raw = direct === undefined ? await findOwned(scan?.pullRequests ?? []) : direct
+  const raw =
+    direct === undefined
+      ? scan?.pullRequests.find((item) => matchesBranch(item, branchName))
+      : direct
   if (raw) {
     const hideOnDefaultBranch =
       !creationBase &&

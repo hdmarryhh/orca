@@ -4,7 +4,6 @@ import path from 'node:path'
 import { BrowserError } from '../../browser/browser-error'
 import { assertUploadFilesExist } from '../../browser/cdp/input/browser-upload-files'
 import {
-  DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
   DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
@@ -87,14 +86,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   }
   const hostFiles = await hostFileTransfer(forwardedMethod, params)
   // After every await: forward picks the newest attachment, which may have changed by now.
-  if (
-    params.expectUrl !== undefined &&
-    (!options.registry.newestAttachmentEnforcesExpectUrl() ||
-      (forwardedMethod === 'browser.mouseClick' &&
-        !options.registry.newestAttachmentDeclares(
-          DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY
-        )))
-  ) {
+  if (params.expectUrl !== undefined && !options.registry.newestAttachmentEnforcesExpectUrl()) {
     throw new BrowserError(
       BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
       'The Orca desktop sharing its browser cannot check --expect-url. Update Orca on that desktop or drop the flag.'
@@ -109,30 +101,6 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     throw new BrowserError(
       DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
       'The Orca desktop sharing its browser is too old to bring a new tab to the front. Update Orca on that desktop or drop --focus.'
-    )
-  }
-  // Older desktops lack neutral cancellation on revocation (and strip inline x/y on mouseDown/Up).
-  if (
-    forwardedMethod === 'browser.mouseClick' &&
-    !options.registry.newestAttachmentDeclares(
-      DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY
-    )
-  ) {
-    throw new BrowserError(
-      DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
-      'The Orca desktop sharing its browser is too old for atomic `orca mouse click`. Update Orca on that desktop.'
-    )
-  }
-  if (
-    (forwardedMethod === 'browser.mouseDown' || forwardedMethod === 'browser.mouseUp') &&
-    (params.x !== undefined || params.y !== undefined) &&
-    !options.registry.newestAttachmentDeclares(
-      DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY
-    )
-  ) {
-    throw new BrowserError(
-      DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
-      'The Orca desktop sharing its browser is too old for positioned mouse down/up. Update Orca on that desktop or run `orca mouse move` first.'
     )
   }
   if (!options.registry.newestAttachmentServes(forwardedMethod)) {

@@ -18,7 +18,7 @@ import { useAppStore } from '@/store/index'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { useTranslate } from '@/i18n/use-translate'
-import { isStatusBarItemAvailable, isZcodeStatusBarItemAvailable } from './status-bar-agent-gating'
+import { isStatusBarItemAvailable } from './status-bar-agent-gating'
 import type { StatusBarController } from './use-status-bar-controller'
 
 export function StatusBarVisibilityMenu({
@@ -31,7 +31,6 @@ export function StatusBarVisibilityMenu({
     detectedAgentIds,
     menuOpen,
     menuPoint,
-    ownerUsage,
     recordFeatureInteraction,
     setMenuOpen,
     statusBarItems,
@@ -133,10 +132,7 @@ export function StatusBarVisibilityMenu({
             {t('auto.components.status.bar.StatusBar.grokUsageMenu', 'Grok Usage')}
           </DropdownMenuCheckboxItem>
         )}
-        {isZcodeStatusBarItemAvailable(
-          detectedAgentIds,
-          ownerUsage.rateLimits.zcodePlanApiKeyConfigured
-        ) && (
+        {isStatusBarItemAvailable('zcode', detectedAgentIds) && (
           <DropdownMenuCheckboxItem
             checked={statusBarItems.includes('zcode')}
             onCheckedChange={() => {
@@ -169,26 +165,6 @@ export function StatusBarVisibilityMenu({
         >
           <AgentIcon agent="cursor" size={14} />
           {t('auto.components.status.bar.StatusBar.cursorUsageMenu', 'Cursor Usage')}
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuCheckboxItem
-          checked={statusBarItems.includes('copilot')}
-          onCheckedChange={() => {
-            recordFeatureInteraction('usage-tracking')
-            toggleStatusBarItem('copilot')
-          }}
-        >
-          <AgentIcon agent="copilot" size={14} />
-          {t('auto.components.status.bar.StatusBar.copilotUsageMenu', 'Copilot Usage')}
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuCheckboxItem
-          checked={statusBarItems.includes('deepseek')}
-          onCheckedChange={() => {
-            recordFeatureInteraction('usage-tracking')
-            toggleStatusBarItem('deepseek')
-          }}
-        >
-          <AgentIcon agent="dsh" size={14} />
-          {t('auto.components.status.bar.StatusBar.deepseekUsageMenu', 'DeepSeek Balance')}
         </DropdownMenuCheckboxItem>
         <DropdownMenuCheckboxItem
           checked={statusBarItems.includes('ssh')}

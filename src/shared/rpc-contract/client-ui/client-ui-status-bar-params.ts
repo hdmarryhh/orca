@@ -11,10 +11,8 @@ export const StatusBarItem = lazyZodSchema(() =>
     'minimax',
     'grok',
     'cursor',
-    'copilot',
     'zcode',
     'muse',
-    'deepseek',
     'ssh',
     'resource-usage',
     'ports',
@@ -44,10 +42,8 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
         grok: z.string().optional(),
         antigravity: z.string().optional(),
         cursor: z.string().optional(),
-        copilot: z.string().optional(),
         zcode: z.string().optional(),
-        muse: z.string().optional(),
-        deepseek: z.string().optional()
+        muse: z.string().optional()
       })
       .optional()
   })
@@ -65,10 +61,8 @@ export const ClientUiStatusBarFields = {
   _antigravityStatusBarDefaultRestored: OptionalBoolean,
   _grokStatusBarDefaultAdded: OptionalBoolean,
   _cursorStatusBarDefaultAdded: OptionalBoolean,
-  _copilotStatusBarDefaultAdded: OptionalBoolean,
   _zcodeStatusBarDefaultAdded: OptionalBoolean,
   _museStatusBarDefaultAdded: OptionalBoolean,
-  _deepseekStatusBarDefaultAdded: OptionalBoolean,
   _gitBlameStatusBarDefaultAdded: OptionalBoolean,
   statusBarVisible: OptionalBoolean,
   usagePercentageDisplay: lazyZodSchema(() => z.enum(['used', 'remaining']).optional()),

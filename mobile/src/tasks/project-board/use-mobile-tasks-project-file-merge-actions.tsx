@@ -29,7 +29,6 @@ export type ProjectFileMergeActionsInput = Pick<
   | 'prFileContents'
   | 'projectMutating'
   | 'projectRowDetail'
-  | 'reportProjectRowError'
   | 'setActionItem'
   | 'setError'
   | 'setExpandedPrFilePath'
@@ -58,7 +57,6 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
     prFileContents,
     projectMutating,
     projectRowDetail,
-    reportProjectRowError,
     setActionItem,
     setError,
     setExpandedPrFilePath,
@@ -280,8 +278,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
         )
       } catch (err) {
         triggerError()
-        reportProjectRowError(
-          row,
+        setProjectRowDetailError(
           err instanceof Error ? err.message : 'Failed to merge pull request'
         )
       } finally {

@@ -6,7 +6,7 @@ import {
   PTY_SPAWN_HEALTH_TIMEOUT_MS,
   runPtySpawnHealthProbe
 } from '../../daemon/pty-subprocess/spawn-preflight'
-import { shutdownSharedRustPtyHostClient } from '../../pty/rust-pty-host/pty-backend'
+import { resolveRustDaemonBinary } from '../../daemon/launch/rust-daemon-launch'
 import { WatcherProcessSupervisor } from '../../ipc/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor'
 import { awaitRustSidecarProbe } from '../../ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch'
 import { isWatcherProcessFailure } from '../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
@@ -33,11 +33,9 @@ export async function preflightOrcadNativeRuntime(
   if (options.nativeFeatures === false) {
     return
   }
-  // Exercises the active PTY backend (thin Rust orca-terminal-host or node-pty fallback).
-  try {
+  // Skip node-pty probe when the Rust terminal host binary handles PTYs.
+  if ((await resolveRustDaemonBinary()) === null) {
     await probePtySpawn()
-  } finally {
-    await shutdownSharedRustPtyHostClient()
   }
   // Ensure the async Rust sidecar probe settles before the first watcher subscribe.
   const rustSidecar = await awaitRustSidecarProbe()

@@ -121,8 +121,3 @@ export async function runExpectingPageUrl<T>(
 export function assertExpectedPageUrlForStep(): void {
   stepCheck.getStore()?.()
 }
-
-/** Runs cleanup (such as cancelling a held press off-frame) without re-triggering an expected-URL check. */
-export function runWithoutExpectedPageUrl<T>(run: () => T): T {
-  return stepCheck.run(() => {}, run)
-}

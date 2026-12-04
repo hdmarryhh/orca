@@ -84,19 +84,6 @@ export class RuntimeWorkspaceSessionController {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN || !splitWorktreeId(worktreeId)) {
       return null
     }
-    if (store.getRepoRegistrations) {
-      const registrations = store.getRepoRegistrations(repoId)
-      if (registrations.length < 2) {
-        return null
-      }
-      return resolveTwinRepoSessionHostId(
-        store,
-        registrations,
-        repoId,
-        worktreeId,
-        this.deps.getCachedWorktrees?.() ?? null
-      )
-    }
     // Only registered repos can have twins; avoid hydrating the inventory on every routing lookup.
     const inventory = repos ?? (store.getRepo?.(repoId) ? store.getRepos?.() : undefined)
     return inventory
@@ -139,9 +126,6 @@ export class RuntimeWorkspaceSessionController {
     const preferredHostId = this.getPreferredHostId(worktreeId, store)
     if (!preferredHostId) {
       return null
-    }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && parseExecutionHostId(preferredHostId)?.kind !== 'runtime') {
-      return preferredHostId
     }
     const persistedHostIds = store?.getWorkspaceSessionHostIds?.()
     if (!store.getWorkspaceSession || !persistedHostIds) {

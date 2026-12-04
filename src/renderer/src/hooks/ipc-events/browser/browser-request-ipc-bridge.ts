@@ -1,7 +1,4 @@
 import { translate } from '@/i18n/i18n'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { browserCreatePageNaming, replyOnceInLayout } from './browser-tab-layout-replies'
 import { useAppStore } from '../../../store/index'
 import { acquireBrowserAutomationBootstrapLease } from './browser-automation-bootstrap-lease'
 import {
@@ -21,13 +18,6 @@ function pairedServerWorkspaceError(): string {
   return translate(
     'browser.request.pairedServerWorkspace',
     "This workspace runs on a paired server. Use that server's browser tabs."
-  )
-}
-
-function floatingWorkspaceDisabledError(): string {
-  return translate(
-    'browser.request.floatingWorkspaceDisabled',
-    'Floating Workspace is disabled on this desktop.'
   )
 }
 
@@ -87,10 +77,7 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
         // Why the fallback last: an extension's tab goes where its profile was last used only when
         // nothing is active, and only to a workspace this window still knows.
         const fallbackWorktreeId =
-          data.fallbackWorktreeId &&
-          (store.getKnownWorktreeById(data.fallbackWorktreeId) ||
-            (isFloatingWorkspaceId(data.fallbackWorktreeId) &&
-              store.settings?.floatingTerminalEnabled === true))
+          data.fallbackWorktreeId && store.getKnownWorktreeById(data.fallbackWorktreeId)
             ? data.fallbackWorktreeId
             : null
         const worktreeId =
@@ -113,35 +100,6 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
           })
           return
         }
-        // FloatingTerminalPanel stays unmounted while disabled, so a floating tab created here could never register.
-        if (isFloatingWorkspaceId(worktreeId) && store.settings?.floatingTerminalEnabled !== true) {
-          window.api.ui.replyTabCreate({
-            requestId: data.requestId,
-            error: floatingWorkspaceDisabledError()
-          })
-          return
-        }
-        // A paired desktop's page joins the tab it named (main sends one only with the switch on).
-        if (ORCA_LAYOUT_OWNER_IS_MAIN && data.browserTabId) {
-          const joinedTab = (store.browserTabsByWorktree[worktreeId] ?? []).find(
-            (tab) => tab.id === data.browserTabId
-          )
-          if (!joinedTab) {
-            // Refused before any page starts; the catch answers with the code.
-            throw new Error('browser_tab_not_found')
-          }
-          const joinedPage = store.createBrowserPage(joinedTab.id, data.url, {
-            title: data.url,
-            ...(data.browserPageId ? { browserPageId: data.browserPageId } : {}),
-            browserRuntimeEnvironmentId: null,
-            activate: data.activate === true
-          })
-          if (joinedPage) {
-            acquireBrowserAutomationBootstrapLease(worktreeId, joinedPage.id)
-            replyOnceInLayout(data.requestId, joinedPage.id, joinedPage.id)
-            return
-          }
-        }
         // Why: CLI-created tabs should land in the active browser tab's group, not the terminal's UI-active group.
         const activeBrowserTabId = store.activeBrowserTabIdByWorktree[worktreeId]
         const activeBrowserUnifiedTab = activeBrowserTabId
@@ -159,14 +117,10 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
             )
           : undefined
 
-        const naming = ORCA_LAYOUT_OWNER_IS_MAIN
-          ? browserCreatePageNaming(data.browserPageId)
-          : { browserPageId: data.browserPageId }
         // Foreground explicit user opens; agent/automation/paired-device background opens stay in the browser group without moving this host’s view.
         const workspace = store.createBrowserTab(worktreeId, data.url, {
           title: data.url,
-          browserPageId: naming.browserPageId,
-          ...(naming.namedByPage ? { namedByPage: true } : {}),
+          browserPageId: data.browserPageId,
           ...(data.split && !browserPaneGroupId
             ? { split: browserTabSplitTarget(store, worktreeId, data.split, data.splitFromTabId) }
             : {
@@ -176,7 +130,6 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
               }),
           // A split open asked to see the page beside the caller: show it there, keeping focus.
           ...(browserPaneGroupId ? { showInGroup: true } : {}),
-          ...(ORCA_LAYOUT_OWNER_IS_MAIN && data.afterTabId ? { afterTabId: data.afterTabId } : {}),
           sessionProfileId: data.sessionProfileId,
           sessionPartition: data.sessionPartition,
           // This runtime asks for desktop-rendered pages, including managed-SSH workspaces; explicit null prevents streaming another host’s page.
@@ -187,13 +140,9 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
         const pages = useAppStore.getState().browserPagesByWorkspace[workspace.id] ?? []
         // A layout-owner build draws the page once main's frame lands: answer the id it was opened under.
         const browserPageId =
-          naming.browserPageId ?? pages[0]?.id ?? workspace.activePageId ?? workspace.id
+          data.browserPageId ?? pages[0]?.id ?? workspace.activePageId ?? workspace.id
         acquireBrowserAutomationBootstrapLease(worktreeId, browserPageId)
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          replyOnceInLayout(data.requestId, workspace.id, browserPageId)
-        } else {
-          window.api.ui.replyTabCreate({ requestId: data.requestId, browserPageId })
-        }
+        window.api.ui.replyTabCreate({ requestId: data.requestId, browserPageId })
       } catch (err) {
         window.api.ui.replyTabCreate({
           requestId: data.requestId,

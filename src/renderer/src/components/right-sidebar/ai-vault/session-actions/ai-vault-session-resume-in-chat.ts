@@ -22,11 +22,7 @@ export type AiVaultResumeInChatBlockedReason =
 
 export type AiVaultResumeInChatEligibility =
   | { available: true; workspaceId: string }
-  | {
-      available: false
-      reason: AiVaultResumeInChatBlockedReason
-      waitForHost?: () => Promise<void> | null
-    }
+  | { available: false; reason: AiVaultResumeInChatBlockedReason }
 
 /** Codex can resume anywhere; other providers require the original cwd or silently miss/refuse/fork the conversation. */
 export function aiVaultSessionResumeInChatWorkspaceMatters(

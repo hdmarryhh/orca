@@ -1,8 +1,5 @@
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import {
-  isDisplayOnlySentRequest,
-  type JournalWriterCommit
-} from '../../agent-session-journal/journal-writer-changes'
+import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
@@ -45,11 +42,7 @@ export class StructuredAgentSessionConversations extends Map<
         commit?: JournalWriterCommit
       ) => void
       forget?: (sessionId: string) => void
-      deliver: (
-        sessionId: string,
-        journal: AgentSessionJournal,
-        batch: { inputChanged: boolean; operational: boolean }
-      ) => void
+      deliver: (sessionId: string, journal: AgentSessionJournal, inputChanged?: boolean) => void
       /** Settle edges write no row and renew no activity clock. */
       deliverSettleEdge?: (sessionId: string, journal: AgentSessionJournal) => void
       logger: StructuredAgentSessionLogger
@@ -81,7 +74,6 @@ export class StructuredAgentSessionConversations extends Map<
     this.attachments.get(sessionId)?.release()
     let queued = false
     let inputChanged = false
-    let operational = false
     const source = {
       journal,
       release: () => {
@@ -95,20 +87,17 @@ export class StructuredAgentSessionConversations extends Map<
       if (!current()) {
         return
       }
-      if (!isDisplayOnlySentRequest(commit)) {
-        operational = true
-        this.publish(sessionId, 'commit', commit)
-        session.workChanged?.()
-        this.settledTurns.deliver(sessionId, journal, commit)
-        try {
-          this.delivery.observe?.(sessionId, journal, commit)
-        } catch (error) {
-          this.delivery.logger.warn('observing committed requests failed', {
-            scope: 'request-outcomes',
-            sessionId,
-            error
-          })
-        }
+      this.publish(sessionId, 'commit', commit)
+      session.workChanged?.()
+      this.settledTurns.deliver(sessionId, journal, commit)
+      try {
+        this.delivery.observe?.(sessionId, journal, commit)
+      } catch (error) {
+        this.delivery.logger.warn('observing committed requests failed', {
+          scope: 'request-outcomes',
+          sessionId,
+          error
+        })
       }
       inputChanged ||= commit.inputChanged
       if (queued) {
@@ -117,14 +106,13 @@ export class StructuredAgentSessionConversations extends Map<
       queued = true
       queueMicrotask(() => {
         queued = false
-        const batch = { inputChanged, operational }
+        const affectsInput = inputChanged
         inputChanged = false
-        operational = false
         if (!current()) {
           return
         }
         try {
-          this.delivery.deliver(sessionId, journal, batch)
+          this.delivery.deliver(sessionId, journal, affectsInput)
         } catch (error) {
           this.delivery.logger.warn('delivering a journal commit failed', {
             scope: 'journal-delivery',

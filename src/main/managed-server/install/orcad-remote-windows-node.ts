@@ -63,16 +63,10 @@ function quotedArgument(value: string): string {
   return `"${value}"`
 }
 
-function isStandaloneWindowsOrcadExecutable(program: string): boolean {
-  const lower = program.toLowerCase()
-  return lower === 'orcad.exe' || lower.endsWith('\\orcad.exe')
-}
-
 export function orcadWindowsNodeCommandLine(executable: string, args: readonly string[]): string {
   const program = windowsPath(executable)
-  const standalone = isStandaloneWindowsOrcadExecutable(program)
   const argv = args.map(quotedArgument)
-  if (!standalone && BARE_EXECUTABLE.test(program)) {
+  if (BARE_EXECUTABLE.test(program)) {
     return [program, ...argv].join(' ')
   }
   // The inner line is single-quoted PowerShell inside one double-quoted argument both shells keep.
@@ -81,11 +75,7 @@ export function orcadWindowsNodeCommandLine(executable: string, args: readonly s
       throw new OrcadWindowsCommandLineError(value)
     }
   }
-  // Compiled standalone Bun binaries honor BUN_BE_BUN/BUN_OPTIONS; scrub both across cmd.exe & PowerShell.
-  const scrubPrefix = standalone
-    ? ['Remove-Item', 'Env:BUN_BE_BUN,Env:BUN_OPTIONS', '-ErrorAction', 'SilentlyContinue;']
-    : []
-  const inner = [...scrubPrefix, '&', ...[program, ...args].map(powerShellLiteral)].join(' ')
+  const inner = ['&', ...[program, ...args].map(powerShellLiteral)].join(' ')
   return `powershell.exe -NoProfile -NonInteractive -Command "${inner}"`
 }
 

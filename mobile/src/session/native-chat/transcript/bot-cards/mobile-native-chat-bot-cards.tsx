@@ -3,12 +3,12 @@
 import {
   nativeChatBotCardsOf,
   type NativeChatBlockBotCard,
-  type NativeChatBotCardBlock,
   type NativeChatBotCardValues,
   type NativeChatDirectiveBotCard,
   type NativeChatMessageBotCard,
   type NativeChatPhoneBotCardRenderers
 } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import type { NativeChatBotCardFields } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-fields'
 import {
   isConnectorCardOffer,
   MobileNativeChatConnectorOfferRow
@@ -17,7 +17,7 @@ import { MobileBotCreateOfferCard } from './MobileBotCreateOfferCard'
 import { MobileBotImportDoneCard } from './MobileBotImportDoneCard'
 import { MobileBotImportPlanCard } from './MobileBotImportPlanCard'
 import { MobileBotMemoryUpdatedRow } from './MobileBotMemoryUpdatedRow'
-import { MobileBotRequestCard, MobileSentSessionRequest } from './MobileBotRequestCard'
+import { MobileBotRequestCard } from './MobileBotRequestCard'
 import { MobileBotToolAddedCard } from './MobileBotToolAddedCard'
 import { MobileBotWebhookCard } from './MobileBotWebhookCard'
 import { MobileComposioSetupCard } from './MobileComposioSetupCard'
@@ -59,9 +59,6 @@ const MOBILE_BOT_CARDS: NativeChatPhoneBotCardRenderers<
       fontScale={fontScale}
     />
   ),
-  sentSessionRequest: (card, { timestamp, fontScale }) => (
-    <MobileSentSessionRequest card={card} timestamp={timestamp} fontScale={fontScale} />
-  ),
   googleSetup: (card, { fallback, fontScale }) => (
     <MobileGoogleSetupCard card={card} fallback={fallback} fontScale={fontScale} />
   ),
@@ -97,7 +94,7 @@ function draw<K extends AnyCard['kind']>(
 
 /** The first card a status line carries that the phone draws; null to show the host's line. */
 export function mobileNativeChatBotCard(
-  block: NativeChatBotCardBlock,
+  block: NativeChatBotCardFields,
   context: MobileBotCardContext
 ): React.JSX.Element | null {
   for (const card of nativeChatBotCardsOf(block)) {

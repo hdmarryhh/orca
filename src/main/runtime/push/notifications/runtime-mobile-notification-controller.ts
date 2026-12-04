@@ -3,10 +3,9 @@ import {
   NotificationAttentionReadFrontiers,
   notificationWasAcknowledged
 } from '../../../../shared/notifications/notification-attention-acknowledgement'
-import {
-  getEffectiveNotificationSoundId,
-  type NotificationAttentionAcknowledgement,
-  type NotificationSettings
+import type {
+  NotificationAttentionAcknowledgement,
+  NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -303,12 +302,7 @@ export class RuntimeMobileNotificationController {
    */
   dispatchOwnerNotice(
     notice: OwnerNotice,
-    settings:
-      | Pick<
-          NotificationSettings,
-          'enabled' | 'customSoundId' | 'customSoundPath' | 'customSoundVolume'
-        >
-      | undefined
+    settings: Pick<NotificationSettings, 'enabled'> | undefined
   ): void {
     const now = Date.now()
     if (
@@ -319,12 +313,8 @@ export class RuntimeMobileNotificationController {
     }
     const { id, title, body, worktreeId, paneKey } = notice
     if (notice.desktop !== false) {
-      const sound = settings && {
-        id: getEffectiveNotificationSoundId(settings),
-        volume: settings.customSoundVolume
-      }
       try {
-        getRuntimeDesktopSurface().showNotification({ title, body, sound })
+        getRuntimeDesktopSurface().showNotification({ title, body })
       } catch {
         // Headless runtimes still relay the notice to phones.
       }

@@ -36,9 +36,6 @@ const createEnvelope = () => ({
 })
 const provenance = { ownerFence: value, executionOwner: value, echoOf: value }
 const legacyOptions = lazyZodSchema(() => z.record(z.string(), z.unknown()).optional())
-const targetSelection = lazyZodSchema(() =>
-  z.object({ agent: value, options: legacyOptions, permissionMode: value })
-)
 
 const createItemMutation = () => ({
   kind: z.literal('item'),
@@ -64,7 +61,6 @@ const queuedChange = lazyZodSchema(() =>
     queuedAt: z.object({ epoch: value, sequence: value }).nullable(),
     holdReason: value,
     options: legacyOptions,
-    targetSelection: targetSelection.optional(),
     attempt: value,
     deliveryMode: value,
     unattended: value,

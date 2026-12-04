@@ -4,8 +4,7 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import type { MobileFileMedia } from './mobile-file-media'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
-import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
-import { pairedE2EENativeCodec } from '../../transport/encryption/paired-e2ee-native-codec'
+import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 
 export const MOBILE_MEDIA_CHUNK_BYTES = 384 * 1024
 export const MOBILE_MEDIA_MAX_BYTES = 256 * 1024 * 1024
@@ -36,7 +35,10 @@ const chunkRead = bindDeferredRpcOperation(
     read: rpcResultVariant(
       'media-file-chunk',
       z.looseObject({
-        contentBase64: z.string().max((MOBILE_MEDIA_CHUNK_BYTES * 4) / 3),
+        contentBase64: z
+          .string()
+          .max((MOBILE_MEDIA_CHUNK_BYTES * 4) / 3)
+          .regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/),
         bytesRead: z.number().int().min(0).max(MOBILE_MEDIA_CHUNK_BYTES),
         eof: z.boolean()
       })
@@ -66,40 +68,17 @@ export class MobileMediaTooLargeError extends Error {
   }
 }
 
-export type MobileMediaStat = {
-  size: number
-  mtime: number
-  ctime?: number
-}
-
-export type MobileMediaDownloadOptions = {
-  /** A file being shared may be empty; a preview has nothing to play then. */
-  allowEmpty?: boolean
-  /** Return an already-staged URI when stat proves the remote file has not changed. */
-  reuseCached?: (stat: MobileMediaStat) => string | null | Promise<string | null>
-  /** Report the verified final stat right before returning a newly downloaded URI. */
-  onCompletedStat?: (stat: MobileMediaStat) => void
-}
-
 export async function downloadMobileFileMedia(
   client: MobileFilePreviewRpcSender,
   media: Pick<MobileFileMedia, 'worktreeId' | 'relativePath'>,
-  sink: MobileMediaSink | (() => MobileMediaSink),
+  sink: MobileMediaSink,
   signal: AbortSignal,
   onProgress: (bytes: number, total: number) => void,
-  download: MobileMediaDownloadOptions = {}
+  /** A file being shared may be empty; a preview has nothing to play then. */
+  download: { allowEmpty?: boolean } = {}
 ): Promise<string> {
   const params = { worktree: `id:${media.worktreeId}`, relativePath: media.relativePath }
-  const options = { failWhenDisconnected: true, timeoutMs: 30_000, signal }
-  let activeSink: MobileMediaSink | null = typeof sink === 'function' ? null : sink
-  let finished = false
-  const disposeActiveSink = () => {
-    if (!finished && activeSink) {
-      activeSink.dispose()
-      activeSink = null
-    }
-  }
-  signal.addEventListener('abort', disposeActiveSink, { once: true })
+  const options = { failWhenDisconnected: true, timeoutMs: 30_000 }
   try {
     checkDownloadActive(signal)
     const statReply = await statRead.request(client, params, options)
@@ -117,23 +96,6 @@ export async function downloadMobileFileMedia(
     if (stat.size > MOBILE_MEDIA_MAX_BYTES) {
       throw new MobileMediaTooLargeError()
     }
-    const cachedUri = await download.reuseCached?.({
-      size: stat.size,
-      mtime: stat.mtime,
-      ctime: stat.ctime
-    })
-    checkDownloadActive(signal)
-    if (cachedUri !== null && cachedUri !== undefined) {
-      finished = true
-      return cachedUri
-    }
-    if (activeSink === null && typeof sink === 'function') {
-      activeSink = sink()
-      checkDownloadActive(signal)
-    }
-    if (activeSink === null) {
-      throw new Error('Media sink is unavailable')
-    }
     let offset = 0
     while (offset < stat.size) {
       checkDownloadActive(signal)
@@ -142,7 +104,7 @@ export async function downloadMobileFileMedia(
         await chunkRead.request(client, { ...params, offset, length }, options)
       )
       checkDownloadActive(signal)
-      const bytes = decodeChunkBase64(chunk.contentBase64)
+      const bytes = decodeBase64Bytes(chunk.contentBase64)
       if (
         bytes.byteLength !== chunk.bytesRead ||
         chunk.bytesRead === 0 ||
@@ -151,7 +113,7 @@ export async function downloadMobileFileMedia(
       ) {
         throw new Error('File changed during download. Retry the preview')
       }
-      activeSink.append(bytes)
+      sink.append(bytes)
       offset += chunk.bytesRead
       onProgress(offset, stat.size)
     }
@@ -165,25 +127,11 @@ export async function downloadMobileFileMedia(
     ) {
       throw new Error('File changed during download. Retry the preview')
     }
-    download.onCompletedStat?.({ size: latest.size, mtime: latest.mtime, ctime: latest.ctime })
-    const uri = activeSink.finish()
-    finished = true
-    return uri
+    return sink.finish()
   } catch (error) {
-    disposeActiveSink()
+    sink.dispose()
     throw error
-  } finally {
-    signal.removeEventListener('abort', disposeActiveSink)
   }
-}
-
-function decodeChunkBase64(value: string): Uint8Array {
-  const native = pairedE2EENativeCodec()
-  const bytes = native ? native.decodeBase64(value) : decodeCanonicalBase64Bytes(value)
-  if (!bytes) {
-    throw new Error('File chunk is not valid base64')
-  }
-  return bytes
 }
 
 function checkDownloadActive(signal: AbortSignal): void {

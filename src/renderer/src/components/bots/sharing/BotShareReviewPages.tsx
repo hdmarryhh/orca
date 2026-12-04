@@ -62,10 +62,6 @@ export function BotShareReviewOverview({ ctx }: { ctx: BotShareReviewContext }):
   const list = (name: BotShareReviewList) => () => ctx.open({ kind: 'list', list: name })
   const soul = review.files.find((file) => file.path === 'SOUL.md')
   const soulLines = soul?.text ? textLineCount(soul.text) : 0
-  const lines =
-    soulLines === 1
-      ? t('bots.share.oneLine', '1 line')
-      : t('bots.share.lines', '{{count}} lines', { count: soulLines })
   const automations = bot.schedules.length + bot.eventSuggestions.length
   const accounts = reviewAccounts(review)
   const count = (value: number) => (value > 0 ? String(value) : t('bots.share.review.none', 'None'))
@@ -73,14 +69,14 @@ export function BotShareReviewOverview({ ctx }: { ctx: BotShareReviewContext }):
     <div>
       <BotShareRow
         title={t('bots.share.soul', 'Soul')}
-        value={lines}
+        value={t('bots.share.lines', '{{count}} lines', { count: soulLines })}
         flag={flagOf(spots, 'soul')}
         onOpen={() =>
           ctx.open({
             kind: 'part',
             part: 'soul',
             title: t('bots.share.soul', 'Soul'),
-            detail: `SOUL.md · ${lines}`
+            detail: `SOUL.md · ${t('bots.share.lines', '{{count}} lines', { count: soulLines })}`
           })
         }
       />
@@ -265,10 +261,7 @@ export function BotShareReviewList({
               <BotShareItem
                 key={name}
                 title={name}
-                detail={t('bots.share.review.files', '{{count}} files', {
-                  count: files,
-                  defaultValue_one: '{{count}} file'
-                })}
+                detail={t('bots.share.review.files', '{{count}} files', { count: files })}
                 note={spots.map((spot) => (
                   <BotShareFlagNote
                     key={`${spot.flag.where}:${spot.flag.line}:${spot.flag.kind}`}

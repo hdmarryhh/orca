@@ -1,8 +1,10 @@
 import type { ChildProcess } from 'node:child_process'
 import {
   failAllWatcherSubscriptions,
+  type PendingWatcherUnsubscribe,
   resolvePendingWatcherUnsubscribes
 } from './parcel-watcher-host-subscriptions'
+import type { WatcherCancellationTracker } from './parcel-watcher-cancellation-tracker'
 import {
   createWatcherChildTerminationFailure,
   terminateWatcherChild
@@ -10,7 +12,6 @@ import {
 import { resetPendingSubscribeAttempt } from './parcel-watcher-pending-subscribe'
 import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
 import type { WatcherProcessSubscriptionRecord } from '../parcel-watcher-process-subscription'
-import type { WatcherRecoveryBindings } from './parcel-watcher-child-recovery'
 
 export function restoreWatcherRecordsAfterCancellation(
   records: Map<number, WatcherProcessSubscriptionRecord>,
@@ -54,17 +55,14 @@ export function failWatcherRecordsAfterTerminationDeadline(
 
 export async function restartCancelledWatcherChild(
   child: ChildProcess,
-  bindings: WatcherRecoveryBindings,
-  onTerminationFinished: (exited: boolean) => boolean
+  records: Map<number, WatcherProcessSubscriptionRecord>,
+  pendingUnsubscribes: Map<number, PendingWatcherUnsubscribe>,
+  cancelledSubscribes: WatcherCancellationTracker,
+  onTerminationFinished: (exited: boolean) => boolean,
+  ensureWatcherProcess: () => ChildProcess | null,
+  sendSubscribe: (child: ChildProcess, record: WatcherProcessSubscriptionRecord) => void,
+  onUnavailable: () => void
 ): Promise<void> {
-  const {
-    records,
-    pendingUnsubscribes,
-    cancelledSubscribes,
-    ensureWatcherProcess,
-    sendSubscribe,
-    removeCanary
-  } = bindings
   const exited = await terminateWatcherChild(child)
   const shouldRestore = onTerminationFinished(exited)
   if (!exited) {
@@ -79,5 +77,10 @@ export async function restartCancelledWatcherChild(
   if (!shouldRestore) {
     return
   }
-  restoreWatcherRecordsAfterCancellation(records, ensureWatcherProcess, sendSubscribe, removeCanary)
+  restoreWatcherRecordsAfterCancellation(
+    records,
+    ensureWatcherProcess,
+    sendSubscribe,
+    onUnavailable
+  )
 }

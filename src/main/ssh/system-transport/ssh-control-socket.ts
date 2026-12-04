@@ -55,7 +55,6 @@ export function getControlSocketPath(
       proxyCommand: target.proxyCommand || '',
       jumpHost: target.jumpHost || '',
       identityFile: target.identityFile || '',
-      identityFileNone: target.identityFileNone || false,
       identityAgent: target.identityAgent || '',
       identitiesOnly: target.identitiesOnly || false
     },

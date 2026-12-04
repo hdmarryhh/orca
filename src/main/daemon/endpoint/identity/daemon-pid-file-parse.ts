@@ -13,9 +13,6 @@ export type ParsedDaemonPid = {
   spawnerExecPath: string | null
   /** Self-detected systemd scope; null for unscoped or older daemons. */
   cgroupUnit: string | null
-  /** Original staging socket/token argv paths preserved across handover rebind. */
-  launchSocketPath?: string | null
-  launchTokenPath?: string | null
   /** Null when the daemon predates the ceiling report. */
   processCeiling?: PtyProcessCeilingState | null
 }
@@ -52,9 +49,6 @@ export function parseDaemonPidFile(contents: string): ParsedDaemonPid | null {
         bootId: typeof parsed.bootId === 'string' ? parsed.bootId : null,
         spawnerExecPath: typeof parsed.spawnerExecPath === 'string' ? parsed.spawnerExecPath : null,
         cgroupUnit: typeof parsed.cgroupUnit === 'string' ? parsed.cgroupUnit : null,
-        launchSocketPath:
-          typeof parsed.launchSocketPath === 'string' ? parsed.launchSocketPath : null,
-        launchTokenPath: typeof parsed.launchTokenPath === 'string' ? parsed.launchTokenPath : null,
         processCeiling: parsePtyProcessCeilingState(parsed.processCeiling)
       }
     }

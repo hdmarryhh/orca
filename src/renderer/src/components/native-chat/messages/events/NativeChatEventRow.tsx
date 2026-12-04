@@ -217,8 +217,7 @@ export function NativeChatEventRow({
   const disclosure = useNativeChatDisclosure(disclosureKey, defaultOpen)
   const { findActive } = useContext(NativeChatToolRunWindowContext)
   const t = useTranslate()
-  const toggles = details !== undefined && details !== null && details !== false
-  const time = useNativeChatMessageTimeLabel(toggles ? timestamp : null)
+  const time = useNativeChatMessageTimeLabel(timestamp)
   const state =
     badge === 'running'
       ? t('components.native-chat.eventRow.running', 'Running')
@@ -226,6 +225,7 @@ export function NativeChatEventRow({
         ? t('components.native-chat.eventRow.failed', 'Failed')
         : null
   const detailsId = useId()
+  const toggles = details !== undefined && details !== null && details !== false
   const open = openProp ?? disclosure.open
   const hasTime = timestamp !== undefined && timestamp !== null
   // Find searches drawn text: while it has a query, folded details are drawn so it can reach them.

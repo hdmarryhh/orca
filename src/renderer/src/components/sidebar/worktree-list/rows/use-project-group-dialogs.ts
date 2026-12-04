@@ -11,7 +11,6 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { failProjectGroupCreate } from './project-group-create-failure'
 import { refreshFolderProjectGroup } from './project-group-folder-refresh'
 import {
   selectDetectedWorktreesByRepo,
@@ -174,10 +173,9 @@ export function useProjectGroupDialogs(args: {
       }
       if (nameDialog.type === 'create-from-repo') {
         const group = await createProjectGroup(name, getRepoExecutionHostId(nameDialog.repo))
-        if (!group) {
-          failProjectGroupCreate()
+        if (group) {
+          await moveProjectToGroup(nameDialog.repo, group.id)
         }
-        await moveProjectToGroup(nameDialog.repo, group.id)
         return
       }
       const renamed = await updateProjectGroup(

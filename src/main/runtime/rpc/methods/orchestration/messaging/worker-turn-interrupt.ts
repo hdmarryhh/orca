@@ -11,7 +11,6 @@ import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecyc
 type SessionHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 const MAX_ACKNOWLEDGED_SESSIONS = 256
 const inFlightChatTurnInterrupts = new Set<string>()
-const pendingInterruptMail = new Map<string, () => void>()
 /** Per-host bounded O(1) map remembering an acknowledged turn interrupt until the turn ends or changes. */
 const acknowledgedChatTurnInterruptsByHost = new WeakMap<SessionHost, Map<string, string>>()
 
@@ -39,12 +38,6 @@ function recordAcknowledgedTurn(
       acknowledged.delete(oldest)
     }
   }
-}
-
-export function notifyPendingInterruptMail(messageId: string): boolean {
-  const pending = pendingInterruptMail.get(messageId)
-  pending?.()
-  return pending !== undefined
 }
 
 function supportsTurnInterruptForSession(sessionId: string): boolean {
@@ -95,8 +88,7 @@ export function assertInterruptDispatchSupported(db: OrchestrationDb, dispatchId
 export function interruptRunningChatWorkerTurnAndNudge(
   db: OrchestrationDb,
   to: string,
-  nudge: () => void,
-  messageId?: string
+  nudge: () => void
 ): void {
   const custody = structuredMailboxCustody(to, db)
   if (typeof custody !== 'object') {
@@ -124,16 +116,6 @@ export function interruptRunningChatWorkerTurnAndNudge(
   ) {
     return
   }
-  let notified = false
-  const deliver = () => {
-    if (!notified) {
-      nudge()
-      notified = true
-    }
-  }
-  if (messageId) {
-    pendingInterruptMail.set(messageId, deliver)
-  }
   inFlightChatTurnInterrupts.add(key)
   void host.mutations
     .interruptTurn(sessionId, host.currentWork, publishedTurnId, acknowledged.get(sessionId))
@@ -156,7 +138,7 @@ export function interruptRunningChatWorkerTurnAndNudge(
           ) {
             acknowledged.delete(sessionId)
           }
-          deliver()
+          nudge()
         }
       },
       () => {
@@ -167,13 +149,10 @@ export function interruptRunningChatWorkerTurnAndNudge(
         ) {
           acknowledged.delete(sessionId)
         }
-        deliver()
+        nudge()
       }
     )
     .finally(() => {
       inFlightChatTurnInterrupts.delete(key)
-      if (messageId) {
-        pendingInterruptMail.delete(messageId)
-      }
     })
 }

@@ -1,6 +1,5 @@
 import type { OrcadActivationRecord } from './orcad-activation-record'
 import { ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION } from './orcad-activation-transaction-schema'
-import type { OrcadCandidateProcess } from './orcad-foreground-candidate-process'
 import type {
   OrcadActivateTransaction,
   OrcadRollbackTransaction
@@ -54,14 +53,6 @@ export function withOrcadActivationSnapshot(
   }
 }
 
-export function withOrcadActivationCandidateProcess(
-  transaction: OrcadActivateTransaction,
-  candidateProcess: OrcadCandidateProcess,
-  now: Date
-): OrcadActivateTransaction {
-  return { ...transaction, updatedAt: now.toISOString(), candidateProcess }
-}
-
 export function withOrcadActivationCandidateReady(
   transaction: OrcadActivateTransaction,
   recordAfter: OrcadActivationRecord,
@@ -101,7 +92,7 @@ export function createOrcadRollbackTransaction(options: {
 }
 
 export function withOrcadRollbackPhase(
-  { stopRequest: _stopRequest, ...transaction }: OrcadRollbackTransaction,
+  transaction: OrcadRollbackTransaction,
   phase: 'incumbent-stopped' | 'rollback-state-restored' | 'target-ready',
   now: Date
 ): OrcadRollbackTransaction {

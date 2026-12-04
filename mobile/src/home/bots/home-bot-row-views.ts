@@ -203,7 +203,7 @@ export function botRow(
 export function groupRow(
   place: Place,
   group: BotGroup,
-  bots: readonly PhoneBot[] | ReadonlyMap<string, PhoneBot>,
+  bots: readonly PhoneBot[],
   agentOf: (paneKey: string) => RuntimeWorktreeAgentRow | undefined,
   unread: boolean,
   now: number,
@@ -267,7 +267,6 @@ export function keptRows(
     }
   }
   const bots = answer.bots
-  const botsById = groups.length > 0 ? new Map(bots.map((bot) => [bot.id, bot])) : undefined
   return [
     ...bots.map((bot): HomeBotRow => ({
       ...kept(`${place.placeKey}\nbot:${bot.id}`, bot.name),
@@ -281,7 +280,7 @@ export function keptRows(
       ...kept(`${place.placeKey}\ngroup:${group.id}`, group.name),
       kind: 'group',
       group,
-      faces: botGroupMemberBots(group, botsById ?? bots).map((bot) => ({
+      faces: botGroupMemberBots(group, bots).map((bot) => ({
         id: bot.id,
         name: bot.name,
         avatar: mobileBotAvatarSource(bot)

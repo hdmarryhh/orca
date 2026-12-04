@@ -175,7 +175,7 @@ export function resolvePrivateKeys(
   skipped?: SkippedIdentityFiles
 ): PrivateKeyFile[] {
   const keyPaths = resolveIdentityFilePaths(target, resolved)
-  if (keyPaths.length > 0 || resolved || target.identityFile || target.identityFileNone) {
+  if (keyPaths.length > 0 || resolved || target.identityFile) {
     return readPrivateKeys(keyPaths, skipped)
   }
   const defaultKey = findDefaultKeyFile(skipped)

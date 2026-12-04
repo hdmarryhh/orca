@@ -300,10 +300,10 @@ async function createSurface(
 }
 
 async function createTerminalSurface(
-  { intent, surfaces, signal }: AgentLaunchSurfaceExecution,
+  execution: AgentLaunchSurfaceExecution,
   workspace: { worktreeId: string; connectionId?: string | null }
 ): Promise<CreatedSurface> {
-  assertTerminalLaunchAdmissible(intent, 'terminal')
+  const { intent, surfaces } = execution
   const startupPrompt = argvLaunchPrompt(intent)
   const terminal = await surfaces.createTerminalAgent({
     worktreeId: workspace.worktreeId,
@@ -311,7 +311,7 @@ async function createTerminalSurface(
     ...(startupPrompt ? { startupPrompt } : {}),
     ...terminalLaunchInputs(intent),
     viewMode: 'terminal',
-    ...(signal ? { signal } : {})
+    ...(execution.signal ? { signal: execution.signal } : {})
   })
   return {
     outcome: {

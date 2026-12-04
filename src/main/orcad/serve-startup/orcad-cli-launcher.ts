@@ -62,11 +62,9 @@ export async function prepareOrcadCliLauncher(): Promise<void> {
 export function buildWindowsCliLauncherConfig(
   nodePath: string,
   cliEntryPath: string,
-  userDataPath: string,
-  runtimeKind: 'node' | 'bun-compiled' = 'node'
+  userDataPath: string
 ): string {
-  const runtimeLine = runtimeKind === 'bun-compiled' ? 'runtime=bun-compiled\n' : ''
-  return `node=${nodePath}\ncli=${cliEntryPath}\nuser-data=${userDataPath}\n${runtimeLine}`
+  return `node=${nodePath}\ncli=${cliEntryPath}\nuser-data=${userDataPath}\n`
 }
 
 /** Native exe preserves arguments that cmd.exe reparses through batch %*. */
@@ -94,12 +92,7 @@ async function prepareWindowsLauncher(
     }
   }
   const configPath = join(binDir, ORCAD_WINDOWS_CLI_LAUNCHER_CONFIG_FILENAME)
-  const config = buildWindowsCliLauncherConfig(
-    process.execPath,
-    entry,
-    userDataPath,
-    isBunCompiledExecutable() ? 'bun-compiled' : 'node'
-  )
+  const config = buildWindowsCliLauncherConfig(process.execPath, entry, userDataPath)
   if ((await readFile(configPath, 'utf8').catch(() => null)) !== config) {
     writeFileAtomically(configPath, config)
   }

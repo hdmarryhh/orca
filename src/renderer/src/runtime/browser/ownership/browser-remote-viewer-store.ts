@@ -77,16 +77,7 @@ export function hydrateBrowserRemoteViewerPages(browserPageIds: readonly string[
     affectedPageIds.add(browserPageId)
     remotelyViewedPageIds.add(browserPageId)
   }
-  if (affectedPageIds.size === 0) {
-    return
-  }
-  version += 1
   for (const browserPageId of affectedPageIds) {
-    for (const listener of changeListeners) {
-      listener(browserPageId)
-    }
-  }
-  for (const listener of snapshotListeners) {
-    listener()
+    notifyChange(browserPageId)
   }
 }

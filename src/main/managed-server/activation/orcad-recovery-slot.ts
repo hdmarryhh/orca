@@ -204,7 +204,7 @@ export async function quiesceInterruptedOrcadSlot(
   return 'exited'
 }
 
-export async function dataRootOwnerAdmission(
+async function dataRootOwnerAdmission(
   options: OrcadSlotOptions,
   remoteDir: string
 ): Promise<OrcadInitialActivationAdmission> {

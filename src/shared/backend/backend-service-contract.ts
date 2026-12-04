@@ -113,8 +113,6 @@ export const BackendRequestSchema = lazyZodSchema(() =>
 export type AutomationUsageInput = {
   worktreeId: string | null
   terminalSessionId: string | null
-  /** The chat's provider-native session id (Claude's session id), when the run has a structured chat. */
-  providerSessionId?: string | null
   startedAt: number | null
   completedAt: number | null
 }

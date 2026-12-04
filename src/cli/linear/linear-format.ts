@@ -239,7 +239,8 @@ export function printLinearIssueWarnings(result: LinearIssueContextResult): void
 
 export function printLinearSearchWarnings(result: LinearSearchResult): void {
   if (result.meta.limitReached) {
-    console.error(`warning: showing first ${shownIssues(result.meta.returned, result.meta.total)}`)
+    const total = result.meta.total === undefined ? '' : ` of ${result.meta.total}`
+    console.error(`warning: showing first ${result.meta.returned}${total} Linear issues`)
   }
   for (const error of result.meta.workspaceErrors ?? []) {
     console.error(
@@ -253,10 +254,10 @@ export function printLinearListWarnings(
 ): void {
   const meta = result.meta
   if ('hasMore' in meta && meta.hasMore) {
-    console.error(`warning: showing first ${shownIssues(meta.returned)}`)
+    console.error(`warning: showing first ${meta.returned} Linear issues`)
   }
   if ('limitReached' in meta && meta.limitReached) {
-    console.error(`warning: showing first ${shownIssues(meta.returned)}`)
+    console.error(`warning: showing first ${meta.returned} Linear issues`)
   }
   for (const error of meta.workspaceErrors ?? []) {
     console.error(
@@ -269,12 +270,6 @@ export function printLinearProjectListWarnings(result: LinearProjectListResult):
   for (const warning of linearProjectListWarningLines(result)) {
     console.error(warning)
   }
-}
-
-function shownIssues(returned: number, total?: number): string {
-  return total === undefined
-    ? `${returned} Linear issue${returned === 1 ? '' : 's'}`
-    : `${returned} of ${total} Linear issues`
 }
 
 function formatSearchRow(issue: LinearSearchIssueSummary): string {

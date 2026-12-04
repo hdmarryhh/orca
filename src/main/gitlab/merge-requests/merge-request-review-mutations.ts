@@ -98,26 +98,31 @@ export async function addMRInlineComment(
       }
       await acquire()
       try {
-        // Why: glab sends POST fields as JSON and rejects bracketed names there, so the position goes in the query.
-        const position = new URLSearchParams({
-          'position[position_type]': 'text',
-          'position[base_sha]': input.baseSha,
-          'position[start_sha]': input.startSha,
-          'position[head_sha]': input.headSha,
-          'position[old_path]': input.oldPath ?? input.path,
-          'position[new_path]': input.path,
-          'position[new_line]': String(input.line),
-          ...(input.oldLine !== undefined ? { 'position[old_line]': String(input.oldLine) } : {})
-        })
+        const oldPath = input.oldPath ?? input.path
         const { stdout } = await glabExecFileAsync(
           [
             'api',
             ...glabHostnameArgs(projectRef, connectionId),
             '-X',
             'POST',
-            `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/discussions?${position}`,
+            `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/discussions`,
             '-f',
-            `body=${body}`
+            `body=${body}`,
+            '-f',
+            'position[position_type]=text',
+            '-f',
+            `position[base_sha]=${input.baseSha}`,
+            '-f',
+            `position[start_sha]=${input.startSha}`,
+            '-f',
+            `position[head_sha]=${input.headSha}`,
+            '-f',
+            `position[old_path]=${oldPath}`,
+            '-f',
+            `position[new_path]=${input.path}`,
+            '-f',
+            `position[new_line]=${input.line}`,
+            ...(input.oldLine !== undefined ? ['-f', `position[old_line]=${input.oldLine}`] : [])
           ],
           glabRepoExecOptions(repoPath, connectionId, localGitOptions)
         )
@@ -244,6 +249,10 @@ export async function updateMRReviewers(
     async (projectRef) => {
       await acquire()
       try {
+        const fields =
+          reviewerIds.length > 0
+            ? reviewerIds.flatMap((id) => ['-f', `reviewer_ids[]=${id}`])
+            : ['-f', 'reviewer_ids=']
         const { stdout } = await glabExecFileAsync(
           [
             'api',
@@ -251,8 +260,7 @@ export async function updateMRReviewers(
             '-X',
             'PUT',
             `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`,
-            '-f',
-            `reviewer_ids=${reviewerIds.join(',')}`
+            ...fields
           ],
           glabRepoExecOptions(repoPath, connectionId, localGitOptions)
         )

@@ -20,12 +20,10 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     activeGitHubProjectHost,
     client,
     findProjectRowRepo,
-    isProjectRowOpen,
     openWorkspaceCreate,
     projectCommentDraft,
     projectEditingCommentDraft,
     projectMutating,
-    reportProjectRowError,
     setError,
     setGithubProjectTable,
     setProjectCommentDraft,
@@ -180,14 +178,14 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
               }
             : table
         )
-        if (updates.body !== undefined && isProjectRowOpen(row)) {
+        if (updates.body !== undefined) {
           setProjectRowDetail((current) =>
             current?.provider === 'github' ? { ...current, body: updates.body ?? '' } : current
           )
         }
       } catch (err) {
         triggerError()
-        reportProjectRowError(row, err instanceof Error ? err.message : 'Failed to update item')
+        setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to update item')
       } finally {
         setProjectMutating(false)
       }
@@ -206,7 +204,6 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         return
       }
       setProjectMutating(true)
-      setProjectRowDetailError('')
       try {
         const reply = await githubProjectCommentWrite.request(
           client,
@@ -224,7 +221,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
           throw new Error(result.error?.message ?? 'Failed to add comment')
         }
         setProjectCommentDraft('')
-        if (result.comment && isProjectRowOpen(row)) {
+        if (result.comment) {
           setProjectRowDetail((current) =>
             current?.provider === 'github'
               ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the comment's `id` and types its body/author/createdAt; the thread renderer owns the rest of the record, and the recorded reply carries `id` as a NUMBER, which DetailComment permits and a narrower requirement would refuse.
@@ -234,7 +231,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         }
       } catch (err) {
         triggerError()
-        reportProjectRowError(row, err instanceof Error ? err.message : 'Failed to add comment')
+        setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to add comment')
       } finally {
         setProjectMutating(false)
       }

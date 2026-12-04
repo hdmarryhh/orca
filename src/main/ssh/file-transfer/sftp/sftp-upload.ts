@@ -27,20 +27,6 @@ function mkdirSftp(
   })
 }
 
-/** ssh2 destroys the stream before it reports a failed WRITE, so only the write callback sees that error. */
-function endAfterWrite(
-  stream: ReturnType<SFTPWrapper['createWriteStream']>,
-  contents: Buffer | string,
-  onError: (err: Error) => void
-): void {
-  stream.write(contents, (err) => {
-    if (err) {
-      onError(err)
-    }
-  })
-  stream.end()
-}
-
 export function uploadBuffer(
   sftp: SFTPWrapper,
   buffer: Buffer,
@@ -73,7 +59,7 @@ export function uploadBuffer(
 
     writeStream.on('close', onClose)
     writeStream.on('error', onError)
-    endAfterWrite(writeStream, buffer, onError)
+    writeStream.end(buffer)
   })
 }
 
@@ -112,7 +98,7 @@ export function writeStringViaSftp(
     sftp.prependOnceListener('error', onError)
     ws.once('close', onClose)
     ws.once('error', onError)
-    endAfterWrite(ws, contents, onError)
+    ws.end(contents)
   })
 }
 

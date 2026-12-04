@@ -11,7 +11,6 @@ import type {
   ClaudeUsageSummary
 } from '../../shared/agent-usage/analytics/claude-usage-types'
 import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
-import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
 import type { UsageStoreHost } from '../usage/usage-store-host'
 import type { ClaudeUsagePersistedState } from './types'
 import {
@@ -21,6 +20,7 @@ import {
 import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
 import { buildBreakdown, buildDaily, buildSummary } from './claude-usage-report-aggregation'
 import { buildRecentSessions } from './claude-usage-session-rows'
+import type { AutomationUsageLookupInput } from './claude-usage-automation-attribution'
 import { resolveAutomationRunUsage } from './claude-usage-automation-attribution'
 import {
   parseClaudeUsageReport,
@@ -139,7 +139,7 @@ export class ClaudeUsageStore extends UsageProviderStoreLifecycle<
     return buildRecentSessions(this.state, scope, range, limit)
   }
 
-  async getAutomationRunUsage(input: AutomationUsageInput): Promise<AutomationRunUsage> {
+  async getAutomationRunUsage(input: AutomationUsageLookupInput): Promise<AutomationRunUsage> {
     await this.whenLoaded()
     return resolveAutomationRunUsage(input, {
       getState: () => this.state,

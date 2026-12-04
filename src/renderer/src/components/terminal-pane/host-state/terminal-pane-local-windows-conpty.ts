@@ -4,10 +4,7 @@ import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remot
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import {
-  isLocalNativeWindowsConpty,
-  resolveWindowsShellOverride
-} from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
+import { isLocalNativeWindowsConpty } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
 import type { PaneCwdMap } from '../layout/split/resolve-split-cwd'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 
@@ -16,7 +13,6 @@ type TerminalTabShellState = {
     string,
     readonly { id: string; shellOverride?: string | null }[] | undefined
   >
-  settings?: { terminalWindowsShell?: string | null } | null
 }
 
 export type TerminalPaneConptyState = Parameters<typeof getConnectionIdFromState>[0] &
@@ -80,10 +76,7 @@ export function isTerminalPaneLocalWindowsConpty({
     userAgent,
     connectionId,
     cwd: sessionMetadata?.cwd ?? paneCwd.get(paneId)?.cwd ?? fallbackCwd,
-    shellOverride: resolveWindowsShellOverride(
-      sessionMetadata?.shellOverride ?? tabShellOverride,
-      state.settings?.terminalWindowsShell
-    ),
+    shellOverride: sessionMetadata?.shellOverride ?? tabShellOverride,
     executionHostId
   })
 }

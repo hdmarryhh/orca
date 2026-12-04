@@ -36,10 +36,6 @@ import {
 } from './codex-account-history-fastpath'
 import { setAsideCodexDatabases } from './codex-account-databases-set-aside'
 import {
-  forgetSettledConflicts,
-  recordSettledConflicts
-} from './codex-account-history-settled-conflicts'
-import {
   compressedRolloutsFirst,
   holdsRolloutTwins,
   isRolloutTwinKeptFromStore
@@ -113,7 +109,6 @@ export async function shareCodexAccountHistory(
     await recordSharedPass(args, 'shared')
     return 'shared'
   }
-  await forgetSettledConflicts(args.accountHome)
   // An older build's recursive removal would follow a junction and delete the store's history.
   if (args.platform === 'win32' && !(await markHomeLinked(args.accountHome))) {
     return 'private'
@@ -201,9 +196,6 @@ export async function shareCodexAccountHistory(
   }
   await writeSharedSqliteHome(args.accountHome, args.sqliteHome)
   const result = failed ? 'incomplete' : 'shared'
-  if (result === 'shared') {
-    await recordSettledConflicts(args.accountHome, args.storeHome).catch(args.onWarning)
-  }
   await recordSharedPass(args, result)
   return result
 }

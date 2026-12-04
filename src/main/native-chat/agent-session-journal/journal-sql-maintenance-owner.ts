@@ -1,6 +1,5 @@
 import { JournalSqlBackgroundMaintenance } from './journal-sql-background-maintenance'
 import { JournalLegacyRetirement } from './journal-legacy-retirement'
-import { getLegacyJournalRetirementRelay } from './journal-legacy-retirement-relay'
 import type { JournalSqlOwner } from './journal-sql-owner'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { JournalBackgroundConversions } from './journal-sql-conversions'
@@ -27,10 +26,7 @@ export function createJournalSqlMaintenance(
     conversions,
     activity,
     options.onMaintenanceError,
-    () => {
-      getLegacyJournalRetirementRelay()?.refreshClaimLease()
-      options.onMaintenanceTick?.()
-    }
+    options.onMaintenanceTick
   )
   // Writes turned back on: the saved-output pass resumes from its cursor.
   writer.onStoredOutputWrites = (enabled) => enabled && maintenance.storedOutput.resume()

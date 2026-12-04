@@ -24,21 +24,15 @@ export type McpCommandLaunchInput = {
 const LAUNCHER_ENV = new Set([
   'ORCA_USER_DATA_PATH',
   'ELECTRON_RUN_AS_NODE',
-  'BUN_BE_BUN',
   'ORCA_APP_EXECUTABLE',
   'ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT',
   'ORCA_NODE_OPTIONS',
   'ORCA_NODE_REPL_EXTERNAL_MODULE',
   'ORCA_CLI_HANDOFF',
   'ORCA_CLI_ELECTRON_EXECUTABLE',
-  'ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER',
-  'ORCA_MCP_STDIO_TARGET'
+  'ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER'
 ])
 const LAUNCHER_ENV_LOWER = new Set([...LAUNCHER_ENV].map((name) => name.toLowerCase()))
-const STDIO_TARGET_CHUNK_PREFIX = 'ORCA_MCP_STDIO_TARGET_'
-const STDIO_TARGET_CHUNK_PREFIX_LOWER = STDIO_TARGET_CHUNK_PREFIX.toLowerCase()
-/** Bound stdout drain wait after child exit so descendants inheriting stdout cannot hold the wrapper. */
-const STDOUT_FLUSH_GRACE_MS = 250
 
 export class McpCommandNotFoundError extends Error {
   constructor(readonly command: string) {
@@ -96,10 +90,7 @@ export function prepareMcpCommandLaunch(
   const cleaned: NodeJS.ProcessEnv = {}
   for (const [key, value] of Object.entries(baseEnv)) {
     const isLauncher =
-      platform === 'win32'
-        ? LAUNCHER_ENV_LOWER.has(key.toLowerCase()) ||
-          key.toLowerCase().startsWith(STDIO_TARGET_CHUNK_PREFIX_LOWER)
-        : LAUNCHER_ENV.has(key) || key.startsWith(STDIO_TARGET_CHUNK_PREFIX)
+      platform === 'win32' ? LAUNCHER_ENV_LOWER.has(key.toLowerCase()) : LAUNCHER_ENV.has(key)
     if (!isLauncher) {
       cleaned[key] = value
     }
@@ -147,11 +138,10 @@ export function prepareMcpCommandLaunch(
   }
 }
 
-/** Runs a command MCP server; when `normalizeArrayItems` is set, pipes stdio to add missing array `items`. */
+/** The command takes the agent's stdio itself; the bridge only waits for it and passes signals on. */
 export async function runMcpCommandBridge(
   connection: McpCommandLaunchInput,
-  cwd: string,
-  options: { normalizeArrayItems?: boolean } = {}
+  cwd: string
 ): Promise<number> {
   let launch: ReturnType<typeof prepareMcpCommandLaunch>
   try {
@@ -161,31 +151,13 @@ export async function runMcpCommandBridge(
     process.stderr.write(`orca mcp connect: couldn't start ${connection.command}: ${message}\n`)
     return 1
   }
-  const normalize = options.normalizeArrayItems === true
-  const attachBridge = normalize
-    ? (await import('./mcp-stdio-array-items-bridge.js')).attachStdioArrayItemsBridge
-    : null
   const child = spawnProcess({
     program: launch.program,
     args: launch.args,
     cwd,
     env: launch.env,
-    stdio: normalize ? ['pipe', 'pipe', 'inherit'] : 'inherit'
+    stdio: 'inherit'
   })
-  const detachBridge =
-    attachBridge && child.stdin && child.stdout
-      ? attachBridge({
-          clientIn: process.stdin,
-          clientOut: process.stdout,
-          childIn: child.stdin,
-          childOut: child.stdout,
-          onBrokenSink: () => {
-            child.stdout?.destroy()
-            child.stdin?.destroy()
-            child.kill('SIGTERM')
-          }
-        })
-      : null
   const onSigint = (): void => {
     child.kill('SIGINT')
   }
@@ -194,47 +166,17 @@ export async function runMcpCommandBridge(
   }
   process.on('SIGINT', onSigint)
   process.on('SIGTERM', onSigterm)
-  let flushTimer: ReturnType<typeof setTimeout> | undefined
   try {
     return await new Promise<number>((resolveExit) => {
-      let settled = false
-      const settle = (code: number): void => {
-        if (settled) {
-          return
-        }
-        settled = true
-        clearTimeout(flushTimer)
-        resolveExit(code)
-      }
       child.once('error', (error) => {
         process.stderr.write(
           `orca mcp connect: couldn't start ${connection.command}: ${error.message}\n`
         )
-        settle(1)
+        resolveExit(1)
       })
-      if (!normalize) {
-        child.once('exit', (code) => settle(code ?? 1))
-        return
-      }
-      // Flush trailing piped stdout on normal close, bounded so descendants inheriting stdout cannot hang.
-      let exitCode: number | null = null
-      child.once('close', (code) => settle(code ?? exitCode ?? 1))
-      child.once('exit', (code) => {
-        exitCode = code ?? 1
-        flushTimer = setTimeout(() => settle(exitCode ?? 1), STDOUT_FLUSH_GRACE_MS)
-        flushTimer.unref?.()
-      })
+      child.once('exit', (code) => resolveExit(code ?? 1))
     })
   } finally {
-    clearTimeout(flushTimer)
-    detachBridge?.()
-    if (normalize) {
-      child.stdout?.destroy()
-      child.stdin?.destroy()
-      // Unref paused stdin so the wrapper exits promptly if the child exits while parent keeps stdin open.
-      process.stdin.pause()
-      process.stdin.unref?.()
-    }
     process.off('SIGINT', onSigint)
     process.off('SIGTERM', onSigterm)
   }

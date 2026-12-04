@@ -168,15 +168,13 @@ export function WorktreeCardHoverContent({
             onManage={onManageLinks ? dismissAndRun(onManageLinks) : undefined}
             onOpen={onOpenLink}
             taskMenu={{ actions: taskActions, onOpenChange: handleIssueMenuOpenChange }}
-            renderReviewActions={({ item, storedItem, live }) => (
+            renderReviewActions={(item, live) => (
               <WorktreeCardLinkedReviewActions
                 item={item}
                 review={live}
                 onOpenChange={handleReviewMenuOpenChange}
                 onOpenInOrca={onOpenReviewInOrca}
-                onUnlink={
-                  onUnlinkReview && storedItem ? () => onUnlinkReview(storedItem) : undefined
-                }
+                onUnlink={onUnlinkReview}
                 closeHover={closeHover}
               />
             )}

@@ -14,8 +14,7 @@ export type RelayGrant = { owner: string; folders: RelayFolders }
 /** The one owner every non-bot session's grant is under; it never names a bot (bot ids are UUIDs). */
 export const MCP_HOST_LIST_RELAY_OWNER = 'mcp-host-list'
 
-const PATH = /^\/(bot-tools|mcp-servers|mcp-processes)\/([A-Za-z0-9_-]{8,64})\/mcp(\?.*)?$/
-const NORMALIZE_QUERY = '?normalize=array-items'
+const PATH = /^\/(bot-tools|mcp-servers|mcp-processes)\/([A-Za-z0-9_-]{8,64})\/mcp(?:\?.*)?$/
 
 const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex')
 
@@ -23,49 +22,32 @@ const hashToken = (token: string): string => createHash('sha256').update(token).
 export function relayToolUrl(
   origin: string,
   scope: keyof RelayFolders,
-  credentialId: string,
-  normalizeArrayItems = false
+  credentialId: string
 ): string {
-  return `${origin}/${scope === 'bot' ? 'bot-tools' : 'mcp-servers'}/${credentialId}/mcp${normalizeArrayItems ? NORMALIZE_QUERY : ''}`
+  return `${origin}/${scope === 'bot' ? 'bot-tools' : 'mcp-servers'}/${credentialId}/mcp`
 }
 
 /** A host list command server's address: Orca runs it once on the host for every session. */
-export function relayProcessUrl(
-  origin: string,
-  serverId: string,
-  normalizeArrayItems = false
-): string {
-  return `${origin}/mcp-processes/${serverId}/mcp${normalizeArrayItems ? NORMALIZE_QUERY : ''}`
+export function relayProcessUrl(origin: string, serverId: string): string {
+  return `${origin}/mcp-processes/${serverId}/mcp`
 }
 
 /** What a request path names; null for any other path. */
 export type RelayToolPath =
   /** A tool whose saved values Orca adds, by its credential id, in its grant's folder. */
-  | {
-      scope: keyof RelayFolders
-      credentialId: string
-      process?: undefined
-      normalizeArrayItems: boolean
-    }
+  | { scope: keyof RelayFolders; credentialId: string; process?: undefined }
   /** A command server in the host's list that Orca runs once, by its id. */
-  | { scope: 'host'; process: string; credentialId?: undefined; normalizeArrayItems: boolean }
+  | { scope: 'host'; process: string; credentialId?: undefined }
 
 export function relayToolPath(path: string): RelayToolPath | null {
   const match = PATH.exec(path)
   if (!match) {
     return null
   }
-  const normalizeArrayItems =
-    match[3] !== undefined &&
-    new URLSearchParams(match[3].slice(1)).get('normalize') === 'array-items'
   if (match[1] === 'mcp-processes') {
-    return { scope: 'host', process: match[2]!, normalizeArrayItems }
+    return { scope: 'host', process: match[2]! }
   }
-  return {
-    scope: match[1] === 'mcp-servers' ? 'host' : 'bot',
-    credentialId: match[2]!,
-    normalizeArrayItems
-  }
+  return { scope: match[1] === 'mcp-servers' ? 'host' : 'bot', credentialId: match[2]! }
 }
 
 const VERIFIED_HOST_FOLDERS = new WeakSet<RelayFolders>()

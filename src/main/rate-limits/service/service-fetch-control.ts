@@ -1,15 +1,6 @@
-import { RateLimitServicePublication } from './service-publication'
+import { RateLimitServiceState } from './service-state'
 
-export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
-  protected antigravityInFlightAborted = false
-
-  protected isAntigravityLaneBusy(): boolean {
-    return (
-      this.isAntigravityFetching &&
-      (!this.antigravityInFlightAborted || this.antigravityFetchQueued !== null)
-    )
-  }
-
+export abstract class RateLimitServiceFetchControl extends RateLimitServiceState {
   protected waitForFetchIdle(): Promise<void> {
     if (
       !this.isFetching &&
@@ -18,10 +9,8 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       !this.claudeOnlyFetchQueued &&
       !this.grokOnlyFetchQueued &&
       !this.cursorOnlyFetchQueued &&
-      !this.copilotOnlyFetchQueued &&
       !this.openCodeGoOnlyFetchQueued &&
-      !this.zcodeOnlyFetchQueued &&
-      !this.deepseekOnlyFetchQueued
+      !this.zcodeOnlyFetchQueued
     ) {
       return Promise.resolve()
     }
@@ -39,10 +28,8 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       this.claudeOnlyFetchQueued ||
       this.grokOnlyFetchQueued ||
       this.cursorOnlyFetchQueued ||
-      this.copilotOnlyFetchQueued ||
       this.openCodeGoOnlyFetchQueued ||
-      this.zcodeOnlyFetchQueued ||
-      this.deepseekOnlyFetchQueued
+      this.zcodeOnlyFetchQueued
     ) {
       return
     }
@@ -78,9 +65,6 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.antigravityUsageAbortController = new AbortController()
     this.antigravityFetchQueued = null
     this.antigravityFetchStartedAt = 0
-    if (this.isAntigravityFetching) {
-      this.antigravityInFlightAborted = true
-    }
   }
 
   protected beginFetchCycle(): AbortController {
@@ -124,10 +108,8 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.claudeOnlyFetchQueued = false
     this.grokOnlyFetchQueued = false
     this.cursorOnlyFetchQueued = false
-    this.copilotOnlyFetchQueued = false
     this.openCodeGoOnlyFetchQueued = false
     this.zcodeOnlyFetchQueued = false
-    this.deepseekOnlyFetchQueued = false
   }
 
   protected resolveAndClearFetchIdleWaiters(): void {

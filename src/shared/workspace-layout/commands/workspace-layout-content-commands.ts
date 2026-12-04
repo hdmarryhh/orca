@@ -12,7 +12,6 @@ import type {
   WorkspaceLayoutModel
 } from '../workspace-layout-model'
 import { withWorkspace } from './workspace-layout-removal'
-import { withRefreshedClientHost } from './workspace-layout-browser-client-host'
 import { placeContentTab, promotePreviewTab } from './workspace-layout-tab-commands'
 
 function contentTab(
@@ -55,16 +54,12 @@ export function openEditorTab(
     const next = withEditorFile(drawn.model, key, command.file)
     return applied(withEditorView(next, key, command.tabId, command.view), drawn.result)
   }
-  const hasExistingGroups = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? workspace?.groups.some((entry) => entry.tabOrder.length > 0)
-    : Boolean(workspace?.groups.length)
   if (
     command.groupId &&
-    hasExistingGroups &&
-    !workspace?.groups.some((entry) => entry.id === command.groupId)
+    workspace?.groups.length &&
+    !workspace.groups.some((entry) => entry.id === command.groupId)
   ) {
-    // Another group would put the tab where its sender did not. With only empty split groups left,
-    // the sender drew the workspace before main's frame did: the tab lands in main's first one.
+    // Another group would put the tab where its sender did not.
     return refuse('group_not_found')
   }
   const target = withSendersGroup(model, key, command.groupId)
@@ -145,9 +140,7 @@ export function openBrowserTab(
     ? takenBrowserTabIds(model, key, { tabId, browserTabId, pageId })
     : null
   if (taken) {
-    return taken.ok && command.clientHost
-      ? withRefreshedClientHost(taken, key, browserTabId, command.clientHost)
-      : taken
+    return taken
   }
   const tab = contentTab(context, {
     kind: 'browser',
@@ -162,8 +155,7 @@ export function openBrowserTab(
     sessionProfileId: command.profileId ?? null,
     ...(command.sessionPartition ? { sessionPartition: command.sessionPartition } : {}),
     pageIds: [pageId],
-    createdAt: command.browserCreatedAt ?? tab.createdAt,
-    ...(command.clientHost ? { clientHost: command.clientHost } : {})
+    createdAt: command.browserCreatedAt ?? tab.createdAt
   }
   return applied(
     withWorkspace(next, key, {

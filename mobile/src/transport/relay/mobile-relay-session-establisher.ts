@@ -15,8 +15,6 @@ import type { RelayReconnectController } from './mobile-relay-reconnect-controll
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { RELAY_HOST_CLOSE_REASON } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
-import { waitForAuthenticated } from './replacement-session-authentication'
-import { waitForResumeConfirmationWithAbort } from './mobile-relay-resume-confirmation'
 
 function isDirectorRefusal(error: Error | null): boolean {
   return error instanceof RelayDirectorHttpError && error.status === 401
@@ -60,7 +58,6 @@ export class MobileRelaySessionEstablisher {
       scheduleDirectProbe: () => void
       onBookkeepingError: (error: Error) => void
       onDialFailure: (error: Error) => void
-      subscribeAbort?: (check: () => void) => () => void
     }
   ) {
     this.relay = args.relay
@@ -78,8 +75,7 @@ export class MobileRelaySessionEstablisher {
 
   // Try the next credential only after the relay refuses one; pending comes last (relayDialCandidates).
   async dialEligible(
-    credentials: { token: string; version: number }[],
-    shouldAbort?: () => boolean
+    credentials: { token: string; version: number }[]
   ): Promise<
     | { outcome: 'established' }
     | { outcome: 'aborted' }
@@ -108,8 +104,7 @@ export class MobileRelaySessionEstablisher {
       const result = await this.dial(
         credential,
         !this.resolvedThisAttempt,
-        credential.token !== pendingToken,
-        shouldAbort
+        credential.token !== pendingToken
       )
       if (result.ok) {
         return { outcome: 'established' }
@@ -149,8 +144,7 @@ export class MobileRelaySessionEstablisher {
   dial(
     credential: { token: string; version: number },
     canResolve = true,
-    redialUnchanged = true,
-    shouldAbort?: () => boolean
+    redialUnchanged = true
   ): Promise<EstablishResult> {
     return dialRelayThroughDirectorFallback({
       canResolve,
@@ -158,7 +152,7 @@ export class MobileRelaySessionEstablisher {
       resumeToken: credential.token,
       hostOfflineStreak: this.hostOfflineStreak,
       relay: () => this.relay,
-      dial: () => this.establish(credential, shouldAbort),
+      dial: () => this.establish(credential),
       resolveRelay: (input) => this.resolveRelay(input),
       // A director answer landing after a direct win is stale; direct rotation's route still goes through adoptRelay.
       persistResolvedRelay: (resolved) =>
@@ -184,19 +178,14 @@ export class MobileRelaySessionEstablisher {
     }
   }
 
-  private async establish(
-    credential: {
-      token: string
-      version: number
-    },
-    extraAbort?: () => boolean
-  ): Promise<EstablishResult> {
+  private async establish(credential: {
+    token: string
+    version: number
+  }): Promise<EstablishResult> {
     const { args } = this
     const bundle = args.bundle()
-    const aborted = (): boolean =>
-      !args.isActive() || !args.bundle() || directWon(args.logical) || Boolean(extraAbort?.())
-    // Why: director resolution and grace fallback can finish after background/stop, direct win, or live retained socket proof.
-    if (!bundle || aborted()) {
+    // Why: director resolution and grace fallback can finish after background/stop or a direct win.
+    if (!args.isActive() || !bundle || directWon(args.logical)) {
       return { ok: false, error: new RelayDialAbortedError() }
     }
     let session: ReturnType<typeof args.openRelay>
@@ -217,42 +206,15 @@ export class MobileRelaySessionEstablisher {
       return { ok: false, error: toError(error) }
     }
     try {
-      // Replacing a live connected session must wait for resume confirmation before cutover so a broker hiccup never retires a working relay.
-      if (
-        args.logical.getState() === 'connected' &&
-        !session.getResumeConfirmation() &&
-        session.whenResumeConfirmed
-      ) {
-        const subscribeAbort = (check: () => void): (() => void) => {
-          const unsubState = args.logical.onStateChange(() => check())
-          const unsubInbound = args.logical.onInbound?.(check)
-          const unsubExternal = args.subscribeAbort?.(check)
-          return () => {
-            unsubState()
-            unsubInbound?.()
-            unsubExternal?.()
-          }
-        }
-        await waitForAuthenticated(session, 12_000, aborted, subscribeAbort)
-        if (aborted()) {
-          throw new Error('migration superseded')
-        }
-        const confirmWait = await waitForResumeConfirmationWithAbort(
-          session.whenResumeConfirmed(),
-          aborted,
-          subscribeAbort,
-          // If the incumbent drops mid-wait, stop holding the authenticated replacement back and cut over immediately.
-          () => args.logical.getState() !== 'connected'
-        )
-        if (confirmWait.status === 'failed') {
-          throw session.getFailure() ?? new Error('relay resume confirmation missing')
-        }
-      }
-      // Why: backgrounding, a direct winner, or a proven-live retained relay withdraws this dial before cutover.
-      await args.logical.migrateTo(session, 'relay', undefined, aborted, args.subscribeAbort)
+      // Why: backgrounding or a direct winner withdraws this dial before cutover.
+      await args.logical.migrateTo(
+        session,
+        'relay',
+        undefined,
+        () => !args.isActive() || directWon(args.logical)
+      )
     } catch (error) {
-      session.close()
-      if (aborted()) {
+      if (!args.isActive() || directWon(args.logical)) {
         return { ok: false, error: new RelayDialAbortedError() }
       }
       return { ok: false, error: session.getFailure() ?? toError(error) }
@@ -262,40 +224,22 @@ export class MobileRelaySessionEstablisher {
       args.controller.suspendActiveRelay(args.logical)
     }
     args.recordMigration()
-    const applyConfirmation = async (): Promise<void> => {
-      const currentBundle = args.bundle() ?? bundle
-      try {
-        const applied = await persistResumeConfirmation({
-          session,
-          bundle: currentBundle,
-          usedCredentialVersion: credential.version,
-          writeBundle: args.writeBundle
-        })
-        if (args.isStopped()) {
-          return
-        }
-        args.adoptBundle(applied.bundle)
-        if (applied.bundle.current.version !== currentBundle.current.version) {
-          // Pending was promoted; the old versions' refusals would force a needless direct rotation.
-          args.controller.completeCredentialRefresh()
-        }
-        args.scheduleLease(applied.leaseExpiry)
-      } catch (error) {
-        // Report post-migration bookkeeping separately; counting it as dial failure could suspend the healthy session.
-        args.onBookkeepingError(toError(error))
-      }
-    }
-    if (session.getResumeConfirmation() || !session.whenResumeConfirmed) {
-      await applyConfirmation()
-    } else {
-      // Schedule from relay-hello expiry immediately, then persist the renewed/promoted confirmation once pipelined confirm lands.
-      const sessionGeneration = args.logical.getGeneration()
-      args.scheduleLease(session.getResumeExpiresAt())
-      void session.whenResumeConfirmed().then((confirmed) => {
-        if (confirmed && !args.isStopped() && args.logical.getGeneration() === sessionGeneration) {
-          void applyConfirmation()
-        }
+    try {
+      const applied = await persistResumeConfirmation({
+        session,
+        bundle,
+        usedCredentialVersion: credential.version,
+        writeBundle: args.writeBundle
       })
+      args.adoptBundle(applied.bundle)
+      if (applied.bundle.current.version !== bundle.current.version) {
+        // Pending was promoted; the old versions' refusals would force a needless direct rotation.
+        args.controller.completeCredentialRefresh()
+      }
+      args.scheduleLease(applied.leaseExpiry)
+    } catch (error) {
+      // Report post-migration bookkeeping separately; counting it as dial failure could suspend the healthy session.
+      args.onBookkeepingError(toError(error))
     }
     args.scheduleDirectProbe()
     return { ok: true }

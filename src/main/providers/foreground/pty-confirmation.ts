@@ -15,10 +15,7 @@ import {
 } from './windows/cached-agent-revalidation'
 import { readWindowsConsoleAttachedProcessIds } from './windows/console-attached-processes'
 import { conptySpawnStartedAtMs } from '../../windows/conpty-spawn-time'
-import {
-  isWindowsPtyJobReadable,
-  readWindowsPtyJobProcessIdsAsync
-} from './windows/pty-job-membership'
+import { isWindowsPtyJobReadable, readWindowsPtyJobProcessIds } from './windows/pty-job-membership'
 
 /** Execute fresh confirmation; owners retain cache publication and lifetime fences. */
 export async function confirmFreshPtyForeground(args: {
@@ -35,7 +32,7 @@ export async function confirmFreshPtyForeground(args: {
   if (args.decision) {
     try {
       verdict = judgeCachedAgentJobEvidence({
-        jobProcessIds: await readWindowsPtyJobProcessIdsAsync(proc),
+        jobProcessIds: readWindowsPtyJobProcessIds(proc),
         jobSupported: isWindowsPtyJobReadable(),
         shellPid,
         anchorProcessId: args.anchor?.pid ?? null,

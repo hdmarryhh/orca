@@ -41,8 +41,7 @@ export function formatMemorySnapshot(snapshot: MemorySnapshot): string {
     lines.push(formatWorktreeMemoryLine(worktree))
   }
   if (snapshot.worktrees.length > topWorktrees.length) {
-    const more = snapshot.worktrees.length - topWorktrees.length
-    lines.push(`... ${more} more worktree${more === 1 ? '' : 's'}`)
+    lines.push(`... ${snapshot.worktrees.length - topWorktrees.length} more worktrees`)
   }
   return lines.join('\n')
 }

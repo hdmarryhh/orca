@@ -8,11 +8,8 @@ import {
   type WorkspaceSessionOperationListener,
   type WorkspaceSessionWriteListener
 } from '../workspace-sessions/workspace-session-write-listeners'
-import {
-  ptyBindingGenerationOf,
-  ptyBindingGenerationVersion
-} from '../terminal-bindings/pty-binding-generations'
-import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
+import { ptyBindingGenerationOf } from '../terminal-bindings/pty-binding-generations'
+import type { PartitionEditorViews } from '../workspace-sessions/layout-editor-views'
 import type { ProfileSaveDomains } from '../../profile-save-domains'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 
@@ -93,7 +90,7 @@ type WriteSchedulingOperationsRuntime = Pick<
   | 'worktreeMetaWriteListeners'
   | 'workspaceMetadataCursor'
   | 'ptyBindingGenerations'
-  | 'heldLayouts'
+  | 'layoutEditorViews'
   | 'state'
 >
 
@@ -137,12 +134,8 @@ export class WriteSchedulingOperations {
     return ptyBindingGenerationOf(this[writeSchedulingOperationsContext].runtime, hostId, leafId)
   }
 
-  getPtyBindingGenerationVersion(): number {
-    return ptyBindingGenerationVersion(this[writeSchedulingOperationsContext].runtime)
-  }
-
-  getHeldLayouts(hostId: ExecutionHostId): PartitionHeldLayout | undefined {
-    return this[writeSchedulingOperationsContext].runtime.heldLayouts.get(hostId)
+  getLayoutEditorViews(hostId: ExecutionHostId): PartitionEditorViews | undefined {
+    return this[writeSchedulingOperationsContext].runtime.layoutEditorViews.get(hostId)
   }
 
   /** Observe save-scheduling writes; callbacks must not throw or block. */

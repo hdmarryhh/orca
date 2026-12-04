@@ -202,8 +202,6 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_antigravityStatusBarDefaultAdded',
   '_antigravityStatusBarDefaultRestored',
   '_cursorStatusBarDefaultAdded',
-  '_copilotStatusBarDefaultAdded',
-  '_deepseekStatusBarDefaultAdded',
   '_expandedWorktreeCardPropertiesDefaulted',
   '_explorerDisplayRootMigrated',
   '_gitBlameStatusBarDefaultAdded',

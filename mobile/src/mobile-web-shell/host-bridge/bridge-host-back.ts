@@ -14,7 +14,6 @@ export type BridgeSessionBack = {
   /** The page's `ready` said it answers `appResumed` frames. */
   readonly appResumedFrames?: true
   readonly botItemLinks?: true
-  readonly relayedGroupRooms?: true
   readonly terminalKeyRailClaim?: { readonly inputOwner?: string }
 }
 

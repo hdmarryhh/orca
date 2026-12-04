@@ -4,17 +4,15 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import { toOtherChat } from './bot-chat-self-mail'
 import type { ReceivingBot } from './bot-recipient'
 
-/** The chat a request lands in: the chat it names (null: none), or for a group member the target's
- *  chat in its group. Refuses `--chat new` there, and a chat the sender named (by `--chat` or address)
- *  other than that one. A chat picked for the sender (`--item`'s, a maker comment's) still goes to
- *  the group. */
-export function groupRequestChat(
+/** Refuses `--chat new`, and a chat the sender named (by `--chat` or address) other than the target's
+ *  in this group. A chat picked for the sender (`--item`'s, a maker comment's) still goes to the group. */
+export function assertGroupRequestChat(
   groupScope: Pick<GroupPeerScope, 'target'> | null,
   { receiving, chatPicked }: { receiving: ReceivingBot; chatPicked?: boolean },
   targetName: string
-): string | null {
+): void {
   if (!groupScope) {
-    return receiving.chat
+    return
   }
   if (receiving.newChat) {
     throw new OrchestrationError(
@@ -29,5 +27,4 @@ export function groupRequestChat(
       `That chat is ${targetName}'s outside this room, and from here only ${targetName}'s chat in this room can be reached. Nothing was sent.`
     )
   }
-  return groupScope.target.sessionId
 }

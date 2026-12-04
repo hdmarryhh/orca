@@ -130,28 +130,13 @@ const BatchSchema = lazyZodSchema(() =>
   })
 )
 
-async function batchUpdate(
-  api: GoogleApi,
-  doc: GoogleDocument,
-  requests: unknown[],
-  suggest = false
-) {
+async function batchUpdate(api: GoogleApi, id: string, requests: unknown[], suggest = false) {
   return api.send(
     'docs',
     {
       method: 'POST',
-      url: `${DOCS}/${encodeURIComponent(doc.documentId)}:batchUpdate`,
-      json: {
-        requests,
-        ...(doc.revisionId || suggest
-          ? {
-              writeControl: {
-                ...(doc.revisionId ? { requiredRevisionId: doc.revisionId } : {}),
-                ...(suggest ? { writeMode: 'SUGGEST' } : {})
-              }
-            }
-          : {})
-      }
+      url: `${DOCS}/${encodeURIComponent(id)}:batchUpdate`,
+      json: { requests, ...(suggest ? { writeControl: { writeMode: 'SUGGEST' } } : {}) }
     },
     parseGoogleJson(BatchSchema)
   )
@@ -168,14 +153,14 @@ export async function appendDoc(
   const last = content.at(-1)
   // The body always ends with a newline; new text goes just before it.
   const endIndex = last?.endIndex ?? 2
-  const hasContent = (last?.paragraph?.elements ?? []).some(
-    (part) => !part.textRun || (part.textRun.content ?? '').trim().length > 0
-  )
+  const lastText = (last?.paragraph?.elements ?? [])
+    .map((part) => part.textRun?.content ?? '')
+    .join('')
   const tabId = first?.tabProperties?.tabId
-  const requests = appendRequests(args.markdown, endIndex - 1, hasContent).map((request) =>
-    withTab(request, tabId)
+  const requests = appendRequests(args.markdown, endIndex - 1, lastText.trim().length > 0).map(
+    (request) => withTab(request, tabId)
   )
-  await batchUpdate(api, doc, requests)
+  await batchUpdate(api, doc.documentId, requests)
   return written(api, doc, 'Added to the end')
 }
 
@@ -224,7 +209,7 @@ export async function replaceInDoc(
   }
   const answer = await batchUpdate(
     api,
-    doc,
+    doc.documentId,
     args.pairs.map((pair) => ({
       replaceAllText: {
         containsText: { text: pair.old, matchCase: args.matchCase === true },
@@ -275,7 +260,7 @@ export async function commentOnDoc(
   }
   const startIndex = only.text.at[only.start] ?? 0
   const endIndex = (only.text.at[only.start + args.on.length - 1] ?? startIndex) + 1
-  const answer = await batchUpdate(api, doc, [
+  const answer = await batchUpdate(api, doc.documentId, [
     {
       insertComment: {
         content: args.text,

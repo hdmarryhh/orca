@@ -6,17 +6,12 @@ type Scanned = { outside: string; lastAngle: string | null; blank: boolean; uncl
 
 // Walks one header, dropping comments, keeping quoted text where it stands, and calling `at` for
 // each char outside quotes, comments and angle brackets.
-function scan(
-  text: string,
-  at?: (index: number) => void,
-  commentAt?: (from: number, to: number) => void
-): Scanned {
+function scan(text: string, at?: (index: number) => void): Scanned {
   let outside = ''
   let lastAngle: string | null = null
   let angle: string | null = null
   let quoted = false
   let comment = 0
-  let commentStart = 0
   let blank = true
   const keep = (part: string) => {
     if (angle === null) {
@@ -35,9 +30,6 @@ function scan(
         i += 1
       } else {
         comment += char === '(' ? 1 : char === ')' ? -1 : 0
-        if (comment === 0) {
-          commentAt?.(commentStart, i + 1)
-        }
       }
     } else if (quoted) {
       if (char === '\\') {
@@ -49,7 +41,6 @@ function scan(
       }
     } else if (char === '(') {
       comment = 1
-      commentStart = i
     } else if (char === '"') {
       quoted = true
       keep(char)
@@ -68,17 +59,6 @@ function scan(
     }
   }
   return { outside, lastAngle, blank, unclosed: quoted || comment > 0 || angle !== null }
-}
-
-/** Remove structured address comments, preserving parentheses inside quoted names. */
-export function withoutAddressComments(entry: string): string {
-  let result = ''
-  let from = 0
-  const { unclosed } = scan(entry, undefined, (start, end) => {
-    result += `${entry.slice(from, start)} `
-    from = end
-  })
-  return unclosed ? entry : result + entry.slice(from)
 }
 
 /** A comma-separated address list, commas inside quoted names kept: `"Lee, Kim" <lk@x.com>, a@x.com`. */

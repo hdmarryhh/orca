@@ -1,6 +1,5 @@
 import { runProcess } from '@orca/process-host'
 import { existsSync } from 'node:fs'
-import { access } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { basename } from 'node:path'
 import { runMacosLoginSessionPtyProbe, type LoginPreflightOutcome } from './login-session-pty-probe'
@@ -249,26 +248,43 @@ export function hostReportsChildExitStatus(file: string): boolean {
   return file !== MACOS_LOGIN_PATH
 }
 
-function buildMacosTccLoginSpec(
+/** login(1) gives signed terminal CLIs independent TCC grants; positional trampoline args cannot become shell source. */
+export function wrapShellSpawnForMacosTccAttribution(
   file: string,
   args: string[],
   env?: Record<string, string | undefined>
 ): { file: string; args: string[] } {
+  if (process.platform !== 'darwin') {
+    return { file, args }
+  }
+  if (file === MACOS_LOGIN_PATH || isDisabledByEnv()) {
+    return { file, args }
+  }
+  if (!existsSync(MACOS_LOGIN_PATH)) {
+    return { file, args }
+  }
+
   let username: string
   try {
     username = userInfo().username
   } catch {
     return { file, args }
   }
-  if (!username || cachedLoginPreflightResult !== true) {
+  if (!username) {
     return { file, args }
   }
+  // Unprepared/rejected hosts still need usable shells; fresh-spawn callers prepare asynchronously first.
+  if (cachedLoginPreflightResult !== true) {
+    return { file, args }
+  }
+
   const shellEnvValue = env?.SHELL || file
   // Login argv[0] disables Bash --rcfile; the Orca rcfile already implements login startup.
   const trampoline =
     basename(file).toLowerCase() === 'bash' && args.includes('--rcfile')
       ? DIRECT_SHELL_TRAMPOLINE
       : LOGIN_SHELL_TRAMPOLINE
+
   // -p blocks inherited BASH_ENV and imported functions before the fixed positional trampoline.
   return {
     file: MACOS_LOGIN_PATH,
@@ -287,43 +303,4 @@ function buildMacosTccLoginSpec(
       ...args
     ]
   }
-}
-
-/** login(1) gives signed terminal CLIs independent TCC grants; positional trampoline args cannot become shell source. */
-export function wrapShellSpawnForMacosTccAttribution(
-  file: string,
-  args: string[],
-  env?: Record<string, string | undefined>
-): { file: string; args: string[] } {
-  if (
-    process.platform !== 'darwin' ||
-    file === MACOS_LOGIN_PATH ||
-    isDisabledByEnv() ||
-    !existsSync(MACOS_LOGIN_PATH)
-  ) {
-    return { file, args }
-  }
-  return buildMacosTccLoginSpec(file, args, env)
-}
-
-/** Async variant for callers that must not pull synchronous existsSync into main-thread budgets. */
-export async function wrapShellSpawnForMacosTccAttributionAsync(
-  file: string,
-  args: string[],
-  env?: Record<string, string | undefined>
-): Promise<{ file: string; args: string[] }> {
-  if (
-    process.platform !== 'darwin' ||
-    file === MACOS_LOGIN_PATH ||
-    isDisabledByEnv() ||
-    cachedLoginPreflightResult !== true
-  ) {
-    return { file, args }
-  }
-  try {
-    await access(MACOS_LOGIN_PATH)
-  } catch {
-    return { file, args }
-  }
-  return buildMacosTccLoginSpec(file, args, env)
 }

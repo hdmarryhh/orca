@@ -3,20 +3,14 @@ import { open } from 'node:fs/promises'
 import { parseAgentHookJson } from './request-body'
 import { CopilotReplyLineReader } from './providers/copilot/copilot-transcript-reply'
 import { extractAssistantTextFromLine } from './transcript-entry-text'
-import {
-  REGULAR_FILE_OPEN_FLAGS,
-  scanFileRegionsBackward,
-  scanFileRegionsBackwardAsync
-} from './reverse-file-region-scan'
+import { scanFileRegionsBackward, scanFileRegionsBackwardAsync } from './reverse-file-region-scan'
 
 export const TRANSCRIPT_CHUNK_BYTES = 64 * 1024
 export const TRANSCRIPT_MAX_SCAN_BYTES = 4 * 1024 * 1024
-
 /** Read origin evidence from the first record only; later user records cannot establish root ownership. */
 export function readFirstTranscriptRecord(transcriptPath: string): unknown {
   try {
-    // O_NONBLOCK prevents blocking on a FIFO; positioned readSync then fails immediately with ESPIPE.
-    const fd = openSync(transcriptPath, REGULAR_FILE_OPEN_FLAGS)
+    const fd = openSync(transcriptPath, 'r')
     try {
       const chunks: Buffer[] = []
       let bytesRead = 0
@@ -30,9 +24,6 @@ export function readFirstTranscriptRecord(transcriptPath: string): unknown {
         }
         bytesRead += count
         const chunk = buffer.subarray(0, count)
-        if (chunk.includes(0)) {
-          return undefined
-        }
         const newline = chunk.indexOf(10)
         chunks.push(newline === -1 ? chunk : chunk.subarray(0, newline))
         if (newline !== -1) {
@@ -55,10 +46,7 @@ export async function readFirstTranscriptRecordAsync(
 ): Promise<unknown> {
   let handle: Awaited<ReturnType<typeof open>> | undefined
   try {
-    handle = await open(transcriptPath, REGULAR_FILE_OPEN_FLAGS)
-    if (!(await handle.stat()).isFile()) {
-      return undefined
-    }
+    handle = await open(transcriptPath, 'r')
     const chunks: Buffer[] = []
     let bytesRead = 0
     while (bytesRead < TRANSCRIPT_MAX_SCAN_BYTES && keepReading()) {

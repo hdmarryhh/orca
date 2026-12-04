@@ -3,22 +3,19 @@ import { CODEX_EVENT_NAME_BY_LABEL } from '../../hooks/definitions/codex-hook-id
 import {
   readHookTrustBlocks,
   readHookTrustEntries,
-  readHookTrustSnapshot,
+  readHookTrustKeySpellings,
   restoreHookTrustBlocks,
   upsertHookTrustEntries,
-  type CodexHookTrustSnapshot,
   type CodexTrustEntry
 } from '../toml/config-toml-trust'
 import { computeCodexTrustKey as computeTrustKey } from '../identity/codex-trust-identity'
 
 export function findMissingCodexHookApprovals(
   approvals: readonly CodexTrustEntry[],
-  tomlOrSnapshot: string | CodexHookTrustSnapshot
+  tomlPath: string
 ): CodexTrustEntry[] {
-  const snapshot =
-    typeof tomlOrSnapshot === 'string' ? readHookTrustSnapshot(tomlOrSnapshot) : tomlOrSnapshot
-  const trustStates = snapshot.entries()
-  const spelled = snapshot.spellings()
+  const trustStates = readHookTrustEntries(tomlPath)
+  const spelled = readHookTrustKeySpellings(tomlPath)
   return approvals.filter((entry) => {
     const key = computeTrustKey(entry)
     const state = trustStates.get(key)

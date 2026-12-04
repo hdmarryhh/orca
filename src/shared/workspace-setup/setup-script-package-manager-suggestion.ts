@@ -3,7 +3,6 @@ import type {
   SetupScriptImportFileExists,
   SetupScriptImportFileRead
 } from './setup-script-imports'
-import { parseJsonObject } from './setup-script-import-parsers'
 import { isSetupScriptImportFieldWithinLimit } from './setup-script-import-limits'
 
 const PACKAGE_JSON_PATH = 'package.json'
@@ -23,7 +22,7 @@ export async function inspectPackageManagerSetupCandidate(
   fileExists?: SetupScriptImportFileExists
 ): Promise<SetupScriptImportCandidate | null> {
   const packageJsonContent = await readFile(PACKAGE_JSON_PATH)
-  const packageJson = parseJsonObject(packageJsonContent)
+  const packageJson = parsePackageJson(packageJsonContent)
   if (!packageJson) {
     return null
   }
@@ -66,6 +65,20 @@ export async function inspectPackageManagerSetupCandidate(
 
 function fallbackFileExists(readFile: SetupScriptImportFileRead): SetupScriptImportFileExists {
   return async (relativePath) => (await readFile(relativePath)) !== null
+}
+
+function parsePackageJson(content: string | null): Record<string, unknown> | null {
+  if (!content) {
+    return null
+  }
+  try {
+    const parsed = JSON.parse(content)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null
+  } catch {
+    return null
+  }
 }
 
 function getPackageManagerName(value: unknown): PackageManagerName | null {

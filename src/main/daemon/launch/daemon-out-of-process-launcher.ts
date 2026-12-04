@@ -40,6 +40,8 @@ import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-end
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { noteSeveredDaemon } from '../providers/lifecycle/daemon-host-image-state'
 import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
+import { resolveRustDaemonBinary, tryLaunchRustDaemon } from './rust-daemon-launch'
+import { tryLiveHandoverToRustDaemon } from './rust-daemon-handover'
 
 // Carry the adapter's cause into launch reporting even if the outgoing daemon self-retires first.
 let attributedReplaceReason: DaemonReplaceReason | null = null
@@ -56,19 +58,13 @@ export function attributeNextDaemonReplacement(reason: DaemonReplaceReason): voi
 function createPreservedDaemonHandle(
   runtimeDir: string,
   pidPath: string,
-  options?: {
-    mode?: 'degraded-new-pty-fallback'
-    adopted?: boolean
-    shutdown?: () => Promise<void>
-  }
+  mode?: 'degraded-new-pty-fallback'
 ): DaemonProcessHandle {
   const handle: DaemonProcessHandle = {
-    ...(options?.adopted === false ? {} : { adopted: true }),
-    shutdown:
-      options?.shutdown ??
-      (async () => {
-        await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION)
-      })
+    adopted: true,
+    shutdown: async () => {
+      await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION)
+    }
   }
   const hostImage = inspectDaemonHostImage(readDaemonPidRecord(pidPath))
   if (hostImage.verdict === 'severed') {
@@ -80,8 +76,8 @@ function createPreservedDaemonHandle(
     handle.quarantine = 'host-image-severed'
     return handle
   }
-  if (options?.mode) {
-    handle.mode = options.mode
+  if (mode) {
+    handle.mode = mode
   }
   return handle
 }
@@ -131,15 +127,16 @@ export function createOutOfProcessLauncher(
       adoptionClient = null
     }
     const preserveDaemon = async (
-      mode?: 'degraded-new-pty-fallback',
-      overrides?: { adopted?: boolean; shutdown?: () => Promise<void> }
+      mode?: 'degraded-new-pty-fallback'
     ): Promise<DaemonProcessHandle> => {
       const connectedClient = adoptionClient ?? undefined
       adoptionClient = null
-      return holdDaemonAdoptionLease(
-        createPreservedDaemonHandle(runtimeDir, pidPath, { mode, ...overrides }),
-        { socketPath, tokenPath, pidPath, connectedClient }
-      )
+      return holdDaemonAdoptionLease(createPreservedDaemonHandle(runtimeDir, pidPath, mode), {
+        socketPath,
+        tokenPath,
+        pidPath,
+        connectedClient
+      })
     }
     try {
       const environment = getAppEnvironment()
@@ -152,22 +149,42 @@ export function createOutOfProcessLauncher(
         resolveAppImageGenerationDaemonLaunch({ entryPath, appVersion: environment.getVersion() })
       let generation = resolveGeneration()
       const extractedGeneration = generation && 'launch' in generation ? generation.launch : null
-      const launchParams = {
-        entryPath,
-        userDataPath: environment.getPath('userData'),
+      const rustBinPath = policy.disableRustDaemon ? null : await resolveRustDaemonBinary()
+      const userDataPath = environment.getPath('userData')
+      const rustParams = {
+        entryPath: rustBinPath ?? entryPath,
+        userDataPath,
         socketPath,
         tokenPath,
         pidPath,
         launchNonce,
         macosLoginSessionWatch,
-        startupTimeoutMs,
-        spawnAdmission
+        ...(spawnAdmission ? { spawnAdmission } : {})
+      }
+      if (rustBinPath && process.platform !== 'win32') {
+        const handedOver = await tryLiveHandoverToRustDaemon(
+          rustParams,
+          rustBinPath,
+          releaseAdoptionClient
+        )
+        if (handedOver) {
+          adoptionClient = handedOver.client
+          return await preserveDaemon().catch(async (error) => {
+            if (!handedOver.ownsTransferredSessions) {
+              await handedOver.shutdown?.()
+            }
+            throw error
+          })
+        }
       }
       const preservedHandle = await prepareDaemonReplacement({
         runtimeDir,
         socketPath,
         tokenPath,
+        // Match the identity recorded by surviving AppImage daemons, or the Rust host binary when
+        // opted in so an idle Node daemon automatically migrates to orca-terminal-host.
         entryPath:
+          rustBinPath ??
           extractedGeneration?.identityPath ??
           (appImage ? appImageDaemonIdentityPath(appImage) : entryPath),
         recoveryDeadlineMs,
@@ -190,9 +207,21 @@ export function createOutOfProcessLauncher(
         generation = resolveGeneration()
       }
       const launchGeneration = generation && 'launch' in generation ? generation.launch : null
+      const rustLaunched = rustBinPath ? await tryLaunchRustDaemon(rustParams, rustBinPath) : null
+      if (rustLaunched) {
+        releaseAdoptionClient()
+        adoptionClient = rustLaunched.client
+        try {
+          return await preserveDaemon()
+        } catch (error) {
+          await rustLaunched.shutdown?.()
+          throw error
+        }
+      }
       const macHandle = await launchMacDaemonFromStableBundle(
         {
-          ...launchParams,
+          ...rustParams,
+          entryPath,
           runtimeDir,
           macLaunchdLabelSuffix: policy.macLaunchdLabelSuffix,
           entryFileName: policy.entryFileName
@@ -216,12 +245,20 @@ export function createOutOfProcessLauncher(
       let launched
       try {
         launched = await launchDaemonChild({
-          ...launchParams,
+          entryPath,
           forkEntryPath,
           relocatedExecPath: relocatedHost?.execPath,
           appImage: relocatedHost ? undefined : (appImage ?? undefined),
           extractedGeneration: launchGeneration ?? undefined,
-          fdClosingExec
+          userDataPath,
+          socketPath,
+          tokenPath,
+          pidPath,
+          launchNonce,
+          macosLoginSessionWatch,
+          startupTimeoutMs,
+          fdClosingExec,
+          ...(spawnAdmission ? { spawnAdmission } : {})
         })
       } catch (error) {
         if (!(error instanceof DaemonEndpointUnavailableError) || error.reason !== 'occupied') {

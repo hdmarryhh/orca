@@ -9,7 +9,6 @@ import {
   rm,
   unlink
 } from '../../../filesystem/asar-transparent-fs'
-import { assertWindowsUsableEntryName } from '../../../filesystem/windows-entry-name'
 
 export async function preScanForSymlinks(dirPath: string): Promise<boolean> {
   const entries = await readdirWithFileTypes(dirPath)
@@ -28,7 +27,6 @@ export async function preScanForSymlinks(dirPath: string): Promise<boolean> {
 }
 
 export async function recursiveCopyDir(srcDir: string, destDir: string): Promise<void> {
-  assertWindowsUsableEntryName(destDir)
   // A failed exclusive mkdir gives us no ownership to roll back.
   await mkdir(destDir, { recursive: false })
   try {
@@ -49,7 +47,6 @@ async function copyDirectoryContents(srcDir: string, destDir: string): Promise<v
       throw new Error(`Symlink not allowed in '${entry.name}'`)
     }
     if (statResult.isDirectory()) {
-      assertWindowsUsableEntryName(dstPath)
       await mkdir(dstPath, { recursive: false })
       await copyDirectoryContents(srcPath, dstPath)
       continue
@@ -66,7 +63,6 @@ export async function copyLocalFileNoFollow(
   dstPath: string,
   statResult?: Stats
 ): Promise<void> {
-  assertWindowsUsableEntryName(dstPath)
   const beforeOpenStat = statResult ?? (await lstat(srcPath))
   if (beforeOpenStat.isSymbolicLink()) {
     throw new Error(`Symlink not allowed in '${basename(srcPath)}'`)

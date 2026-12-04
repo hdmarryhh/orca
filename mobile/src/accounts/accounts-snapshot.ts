@@ -1,8 +1,8 @@
 import * as z from 'zod'
 import { translate } from '../i18n/mobile-i18n'
 
-export const TimestampSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
-export const AccountIdSchema = z.string().min(1)
+const TimestampSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+const AccountIdSchema = z.string().min(1)
 
 const RateLimitWindowSchema = z
   .object({
@@ -50,22 +50,6 @@ const UsageMetadataSchema = z
   })
   .passthrough()
 
-const PrepaidBalanceEntrySchema = z
-  .object({
-    currencyCode: z.string().min(1),
-    total: z.number().finite(),
-    granted: z.number().finite(),
-    toppedUp: z.number().finite()
-  })
-  .passthrough()
-
-const PrepaidAccountBalanceSchema = z
-  .object({
-    available: z.boolean(),
-    entries: z.array(PrepaidBalanceEntrySchema)
-  })
-  .passthrough()
-
 export const ProviderRateLimitsSchema = z
   .object({
     // Any provider the host polls, so a provider added on desktop decodes here too.
@@ -74,7 +58,6 @@ export const ProviderRateLimitsSchema = z
     weekly: RateLimitWindowSchema.nullable(),
     fableWeekly: RateLimitWindowSchema.nullable().optional(),
     monthly: RateLimitWindowSchema.nullable().optional(),
-    prepaidBalance: PrepaidAccountBalanceSchema.nullable().optional().catch(undefined),
     buckets: z
       .array(RateLimitWindowSchema.extend({ name: z.string().min(1) }).passthrough())
       .optional(),
@@ -87,7 +70,7 @@ export const ProviderRateLimitsSchema = z
   .passthrough()
 
 // The slots that carry accounts; their exact identity is checked against the slot below.
-export const AccountProviderRateLimitsSchema = ProviderRateLimitsSchema.extend({
+const AccountProviderRateLimitsSchema = ProviderRateLimitsSchema.extend({
   provider: z.enum(['claude', 'codex'])
 })
 

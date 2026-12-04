@@ -3,11 +3,7 @@ import { View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { ChevronLeft } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useForceReconnect } from '../transport/connection/host-client-hooks'
-import { useOptionalHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
-import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
-import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
-import { PageRouteUnavailableScreen } from '../mobile-web-shell/presentation/PageRouteUnavailableScreen'
+import { useForceReconnect, useHostClient } from '../transport/connection/host-client-hooks'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { NavBar } from '../components/nav-bar/NavBar'
@@ -24,12 +20,6 @@ import { MobileBotGroupRoom } from './MobileBotGroupRoom'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { keptHomeComputers, subscribeKeptHomeComputers } from '../home/bots/kept-home-computers'
 import { useThemedStyles } from '../theme/themed-styles'
-import {
-  botGroupRoomClient,
-  botGroupRoomKey,
-  parseGroupRouteExecutionHost
-} from './bot-group-room-host'
-import { hostBotsKey } from './host-bots-read'
 
 export function MobileBotGroupChat() {
   const styles = useThemedStyles(groupStylesSheet)
@@ -44,106 +34,51 @@ export function MobileBotGroupChat() {
   const router = useRouteHandoff()
   const insets = useSafeAreaInsets()
   const forceReconnect = useForceReconnect()
-  const params = useLocalSearchParams<{
-    hostId: string
-    groupId: string
-    threadId?: string
-    executionHost?: string | string[]
-  }>()
-  const routeExecutionHost = useWorkspaceExecutionHost()
-  const parsedExecutionHost = parseGroupRouteExecutionHost(
-    routeExecutionHost ?? params.executionHost
-  )
-  const invalidExecutionHost = parsedExecutionHost.kind === 'invalid'
-  const executionHost =
-    parsedExecutionHost.kind === 'runtime' ? parsedExecutionHost.executionHost : undefined
-  const {
-    client: routeClient,
-    state,
-    pairedHostClient,
-    pairedHostState,
-    workspaceServer
-  } = useWorkspaceClient(params.hostId)
-  const optionalGates = useOptionalHostProtocolGates()
-  const desktopCapabilities =
-    workspaceServer?.desktopCapabilities ?? optionalGates?.hostCapabilities ?? []
-  const place = {
-    pairedHostId: params.hostId,
-    groupId: params.groupId,
-    executionHost
-  }
-  const connected = routeClient !== null && state === 'connected'
-  // Outside WorkspaceRoute (e.g. direct mounts), scope through botGroupRoomClient so a relayed room never hits the paired client.
-  const hostClient = invalidExecutionHost
-    ? null
-    : workspaceServer !== undefined
-      ? connected
-        ? routeClient
-        : null
-      : botGroupRoomClient({
-          paired: pairedHostClient,
-          state: pairedHostState,
-          place,
-          desktopCapabilities
-        })
+  const params = useLocalSearchParams<{ hostId: string; groupId: string; threadId?: string }>()
+  const { client, state } = useHostClient(params.hostId)
+  const connected = client !== null && state === 'connected'
   // Once open, the room outlasts an outage and Reconnect's new client, keeping its transcript as a chat does.
-  const room = botGroupRoomKey(place)
+  const room = `${params.hostId}:${params.groupId}`
   const [opened, setOpened] = useState<{ room: string; client: RpcClient } | null>(null)
-  if (hostClient && (opened?.room !== room || opened.client !== hostClient)) {
-    setOpened({ room, client: hostClient })
-  } else if (pairedHostState === 'auth-failed' && opened) {
+  if (client && connected && (opened?.room !== room || opened.client !== client)) {
+    setOpened({ room, client })
+  } else if (state === 'auth-failed' && opened) {
     // A revoked phone keeps nothing it read, as the host's cache wipe does.
     setOpened(null)
   }
-  const roomClient = opened?.room === room ? (hostClient ?? opened.client) : null
+  const roomClient = opened?.room === room ? (client ?? opened.client) : null
   // The chat's outage line, after the same settle, so a self-healing blip never shows.
   const locked = useSettledMobileNativeChatInputLock(connected ? null : 'disconnected') !== null
   const connectionInputs = useHostConnectionInputs(params.hostId)
-  const pairedHostName = useHostDisplay(useHostProfile(params.hostId)).title
-  const computerKey = hostBotsKey(params.hostId, executionHost)
-  const kept = useSyncExternalStore(
-    subscribeKeptHomeComputers,
-    () => keptHomeComputers().get(params.hostId)?.kept ?? null
-  )
-  const keptName = kept?.groupsByKey[computerKey]?.find(
-    (group) => group.id === params.groupId
-  )?.name
-  const keptServerLabel = executionHost
-    ? kept?.answers.find((entry) => entry.key === computerKey)?.serverLabel
-    : undefined
-  const hostName = executionHost
-    ? workspaceServer?.name || keptServerLabel || pairedHostName
-    : pairedHostName
+  const hostName = useHostDisplay(useHostProfile(params.hostId)).title
   const outage = locked
     ? mobileNativeChatHostOutage(
         {
-          pairedHostState,
-          pairedVerdict: classifyConnection({ state: pairedHostState, ...connectionInputs }, t),
-          hostName: pairedHostName,
-          reconnect: forceReconnect ? () => void forceReconnect(params.hostId) : null,
-          server: workspaceServer
-            ? {
-                ...workspaceServer,
-                name: workspaceServer.name ?? keptServerLabel
-              }
-            : undefined
+          pairedHostState: state,
+          pairedVerdict: classifyConnection({ state, ...connectionInputs }, t),
+          hostName,
+          reconnect: forceReconnect ? () => void forceReconnect(params.hostId) : null
         },
         t
       )
     : null
-  if (invalidExecutionHost) {
-    return <PageRouteUnavailableScreen hostId={params.hostId} reason="unreachable-server" />
-  }
+  const keptName = useSyncExternalStore(
+    subscribeKeptHomeComputers,
+    () =>
+      keptHomeComputers()
+        .get(params.hostId)
+        ?.kept?.groups.find((group) => group.id === params.groupId)?.name
+  )
   if (roomClient) {
     return (
       <MobileBotGroupRoom
         key={room}
         client={roomClient}
-        pairedHostClient={pairedHostClient ?? roomClient}
         connected={connected}
         outage={outage}
-        place={place}
+        groupId={params.groupId}
         initialThreadId={params.threadId}
+        hostId={params.hostId}
         hostName={hostName}
         visible={focused}
       />
@@ -165,12 +100,7 @@ export function MobileBotGroupChat() {
         <MobileStateView loading title={t('common.connectingToHost', 'Connecting to host…')} />
       ) : (
         <MobileOfflineState
-          hostName={hostName}
-          onReconnect={
-            pairedHostState !== 'connected' && forceReconnect
-              ? () => void forceReconnect(params.hostId)
-              : null
-          }
+          onReconnect={forceReconnect ? () => void forceReconnect(params.hostId) : null}
         />
       )}
     </View>

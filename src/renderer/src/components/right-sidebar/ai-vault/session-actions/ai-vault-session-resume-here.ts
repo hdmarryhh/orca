@@ -1,11 +1,11 @@
 import { admitStructuredAgentSession } from '@/lib/agent-session/structured-agent-session-busy'
 import { useAppStore } from '@/store/index'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
 import {
   activateAiVaultStructuredSession,
   openDesktopStructuredSession
 } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import { watchChatOpenIntent, type ChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { insertUnifiedTabAfterAnchor } from '@/lib/workspace/tabs/unified-tab-anchor-insertion'
 
 import { worktreeIdsShareCheckout } from '../../../../../../shared/worktree/id'
@@ -47,14 +47,6 @@ type AiVaultReplacement = AiVaultResumeHere & {
   retry: () => Promise<void>
 }
 
-/** Whether the row's conversation can continue in the chat `/resume` was typed in. */
-export function aiVaultSessionContinuesHere<Here extends Pick<AiVaultResumeHere, 'agent'>>(
-  here: Here,
-  session: Pick<AiVaultSession, 'agent'>
-): here is Here & { agent: AiVaultAgent } {
-  return here.agent !== undefined && aiVaultHistoryAgents(here.agent).includes(session.agent)
-}
-
 /** Replace this chat only after the picked chat opens; confirm busy chats first. False means the row cannot replace it. */
 export function resumeAiVaultSessionHere(args: {
   session: AiVaultSession
@@ -83,7 +75,7 @@ export function resumeAiVaultSessionHere(args: {
   }
   const structured = session.structuredSession
   // A group room never replaces this chat; it opens in its own tab.
-  if (structured && isBotGroupMemberSession(structured.sessionId)) {
+  if (structured && botGroupRoomOfRow(readBotGroups(), session)) {
     here.dismiss()
     return activateAiVaultStructuredSession(session).then(() => undefined)
   }
@@ -96,18 +88,15 @@ export function resumeAiVaultSessionHere(args: {
     args.jump(session)
     return Promise.resolve()
   }
-  if (!aiVaultSessionContinuesHere(here, session)) {
+  if (!here.agent || !aiVaultHistoryAgents(here.agent).includes(session.agent)) {
     return false
   }
-  let replace: (intent: ChatOpenIntent) => Promise<void>
+  let replace: () => Promise<void>
   if (structured) {
     if (structured.workspaceId !== here.workspaceId) {
       return false
     }
-    replace = (intent) => {
-      intent.stop()
-      return revealInPlaceOf(here, structured)
-    }
+    replace = () => revealInPlaceOf(here, structured)
   } else if (
     actions.resumeInNewChatWorkspaceId &&
     adoptsCliConversations(session.agent) &&
@@ -115,14 +104,13 @@ export function resumeAiVaultSessionHere(args: {
     worktreeIdsShareCheckout(actions.resumeInNewChatWorkspaceId, here.workspaceId)
   ) {
     const rowAgent = session.agent
-    replace = (intent) => resumeInPlaceOf(here, session, rowAgent, intent)
+    replace = () => resumeInPlaceOf(here, session, rowAgent)
   } else {
     return false
   }
   const agent = here.agent
-  const intent = watchChatOpenIntent()
   if (!chat) {
-    return replace(intent).finally(intent.stop)
+    return replace()
   }
   const confirmReplace = (signal: AbortSignal) =>
     here.confirm({
@@ -144,11 +132,7 @@ export function resumeAiVaultSessionHere(args: {
     `replace:${session.id}`,
     (busy, attempt) => {
       current = attempt.current
-      const perform = (): Promise<void> | void =>
-        current() && !intent.moved() ? replace(intent) : undefined
-      if (!current() || intent.moved()) {
-        return
-      }
+      const perform = (): Promise<void> | void => (current() ? replace() : undefined)
       if (!busy) {
         return perform()
       }
@@ -157,19 +141,18 @@ export function resumeAiVaultSessionHere(args: {
         if (confirmed) {
           return perform()
         }
-        if (current() && !intent.moved()) {
+        if (current()) {
           requestNativeChatComposerFocus(chat.id)
         }
       })
     }
-  ).finally(intent.stop)
+  )
 }
 
 function resumeInPlaceOf(
   here: AiVaultReplacement,
   session: AiVaultSession,
-  rowAgent: CliConversationRowAgent,
-  intent: ChatOpenIntent
+  rowAgent: CliConversationRowAgent
 ): Promise<void> {
   const focus = captureNativeChatComposerFocusIntent()
   let openedTabId: string | null = null
@@ -184,7 +167,6 @@ function resumeInPlaceOf(
     createNonSecureContextUuid(),
     {
       afterTabId: here.tabId,
-      current: () => here.current() && !intent.moved(),
       // Why: the focus request is the one call every launch path makes once the new tab exists.
       focusIntent: {
         request: (tabId) => {
@@ -194,31 +176,21 @@ function resumeInPlaceOf(
         cancel: focus.cancel
       },
       onSettled: (settlement) => {
-        const moved = intent.moved()
-        intent.stop()
         // A row listed before its chat took it over lacks the link; the host's refusal names that chat.
         const owner =
           settlement?.kind === 'failed'
             ? structuredLaunchConversationOwner(settlement.error)
             : undefined
         let ownerShown: Promise<unknown> | undefined
-        if (
-          owner &&
-          !isBotGroupMemberSession(owner.sessionId) &&
-          owner.sessionId === findChatTab(here)?.entityId
-        ) {
+        if (owner && owner.sessionId === findChatTab(here)?.entityId) {
           here.dismiss()
-        } else if (owner && !moved) {
+        } else if (owner) {
           // An owner open in another tab is switched to; a closed one reopens in this chat's place.
           const elsewhere =
-            isBotGroupMemberSession(owner.sessionId) ||
             owner.workspaceId !== here.workspaceId ||
             findChatTabWhere(owner.workspaceId, (tab) => tab.entityId === owner.sessionId)
           ownerShown = elsewhere
-            ? activateAiVaultStructuredSession({
-                structuredSession: owner,
-                executionHostId: session.executionHostId
-              })
+            ? activateAiVaultStructuredSession({ structuredSession: owner })
             : revealInPlaceOf(here, owner)
         }
         if (

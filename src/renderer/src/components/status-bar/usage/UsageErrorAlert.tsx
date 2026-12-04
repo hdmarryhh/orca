@@ -2,21 +2,19 @@ import { AlertTriangle } from 'lucide-react'
 import React from 'react'
 import type { Translate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  getProviderDisplayName,
-  hasUsageData
-} from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import {
   getProviderUsageStatusLabel,
   isUsageWaitingForCli
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { getTightestUsageSection } from './usage-headline-sections'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 
 /** "<Provider>: <message>" for a chip whose message lives only in the usage menu (alert or "--"), else null. */
 export function getUsageChipDescription(p: ProviderRateLimits, t: Translate): string | null {
   const describe =
     p.status === 'unavailable' ||
-    (p.status === 'error' && !isUsageWaitingForCli(p) && !hasUsageData(p))
+    (p.status === 'error' && !isUsageWaitingForCli(p) && !getTightestUsageSection(p, t, 'all'))
   if (!describe) {
     return null
   }

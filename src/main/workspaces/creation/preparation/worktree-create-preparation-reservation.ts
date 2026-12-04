@@ -82,14 +82,10 @@ export async function reservePreparation(
     }
   }
   const entry = selection.candidate
-  const reservation = takePreparation(entry, selection.canonicalBase)
-  if (!reservation) {
-    return { status: 'miss', reason: 'none_armed' }
-  }
   return {
     status: 'reserved',
     entry,
-    reservation,
+    reservation: takePreparation(entry, selection.canonicalBase),
     retargeted: selection.kind === 'retarget',
     canonicalBase: selection.canonicalBase
   }

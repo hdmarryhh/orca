@@ -1,9 +1,6 @@
 import type { AgentSessionHistoryResult } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionQueuedMessage } from '../../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import {
-  queueBatchSourceList,
-  type QueuePublication
-} from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-publication'
+import type { QueuePublication } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-publication'
 import { AGENT_SESSION_QUEUED_IMAGE_CARDS_CLIENT_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RpcContext } from '../../../core'
 import {
@@ -39,22 +36,8 @@ export function queuedImageSubscriber(ctx: QueuedImageReader) {
     : {
         readHistorySnapshot: queuedImageReaderSnapshot,
         readQueueSourceIds: queuedImageSourceIds,
-        projectJournalEvent: ((journal, event, previous, current, work) =>
-          queuedImageReaderEvent(
-            journal,
-            event,
-            imageSourceQueue(previous),
-            imageSourceQueue(current),
-            work
-          )) satisfies typeof queuedImageReaderEvent
+        projectJournalEvent: queuedImageReaderEvent
       }
-}
-
-function imageSourceQueue(publication: QueuePublication | undefined) {
-  const source = publication && queueBatchSourceList(publication.queuedMessages)
-  return publication && source && source !== publication.queuedMessages
-    ? { ...publication, queuedMessages: source }
-    : publication
 }
 
 function oldImageControl(card: AgentSessionQueuedMessage): AgentSessionQueuedMessage {
@@ -101,20 +84,7 @@ export function projectQueuedImageCardPublication(
   publication: QueuePublication,
   ctx: QueuedImageReader
 ): QueuePublication {
-  if (readsQueuedImageCards(ctx)) {
-    return publication
-  }
-  const cards = publication.queuedMessages
-  const source = queueBatchSourceList(cards)
-  const projected = legacyQueues.get(source) ?? source.map(oldImageControl)
-  legacyQueues.set(source, projected)
-  return {
-    ...publication,
-    queuedMessages:
-      source === cards
-        ? projected
-        : [{ ...projected[0]!, batchBlock: cards[0]!.batchBlock }, ...projected.slice(1)]
-  }
+  return readsQueuedImageCards(ctx)
+    ? publication
+    : { ...publication, queuedMessages: publication.queuedMessages.map(oldImageControl) }
 }
-
-const legacyQueues = new WeakMap<AgentSessionQueuedMessage[], AgentSessionQueuedMessage[]>()

@@ -59,7 +59,6 @@ export function buildSidebarRowPlan(
     sortBy: 'smart',
     worktrees,
     repoMap,
-    repos: [...repoMap.values()],
     prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
     repoOrder,
     workspaceStatuses,

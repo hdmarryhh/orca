@@ -10,7 +10,6 @@ import thumpSoundPath from '../../../../resources/notification-sounds/thump.mp3?
 import twoToneSoundPath from '../../../../resources/notification-sounds/two-tone.mp3?asset'
 import {
   type NotificationSettings,
-  getEffectiveNotificationSoundId,
   usesCustomNotificationSound
 } from '../../../shared/notifications/notification-settings-types'
 
@@ -33,6 +32,14 @@ const BUILT_IN_NOTIFICATION_SOUNDS: ReadonlyMap<string, string> = new Map([
   ['clack', clackSoundPath],
   ['beep', beepSoundPath]
 ])
+type NotificationSoundId = NotificationSettings['customSoundId']
+
+export function getEffectiveNotificationSoundId(
+  settings: NotificationSettings
+): NotificationSoundId {
+  return settings.customSoundId ?? (settings.customSoundPath ? 'custom' : 'system')
+}
+
 export function getSelectedNotificationSoundPath(settings: NotificationSettings): {
   path: string | null
   reason?: 'missing-path' | 'invalid-path' | 'unsupported-type'

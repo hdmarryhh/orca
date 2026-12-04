@@ -11,10 +11,9 @@ import {
 
 /** Dispatched stops cannot be canceled; their completion verdict remains authoritative. */
 export function cancelOrcadManagedStop(
-  request: OrcadManagedStopRequest,
-  standingCancellation: 'canceled' | null = null
+  request: OrcadManagedStopRequest
 ): OrcadManagedStopCancellation['outcome'] {
-  const outcome = standingCancellation ?? claimOrcadManagedStopDecision(request, 'canceled')
+  const outcome = claimOrcadManagedStopDecision(request, 'canceled')
   if (outcome === 'canceled') {
     withdrawOrcadManagedStopRequest(request)
   }

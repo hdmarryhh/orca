@@ -10,7 +10,6 @@ import type {
 } from './worktree-base-directory-event-filter'
 import { startBasePoller } from './worktree-base-directory-marker-poller'
 import { startGitCommonWatch } from '../git/worktree-git-common-watch'
-import { WORKTREE_BASE_POLL_INTERVAL_MS } from './worktree-base-poll-interval'
 
 export type WorktreeBasePollEvent = { type: 'create' | 'update' | 'delete'; path: string }
 
@@ -81,7 +80,8 @@ export type WorktreeBasePollerOptions = {
   pendingMarkerMaxTicks?: number
 }
 
-export { WORKTREE_BASE_POLL_INTERVAL_MS }
+// Shallow polling avoids recursive FSEvents churn; two-second discovery complements immediate Orca mutation notifications.
+export const WORKTREE_BASE_POLL_INTERVAL_MS = 2_000
 
 /** Resolve after the shallow baseline snapshot or native subscription is established. */
 export async function startWorktreeBaseDirectoryPoller(

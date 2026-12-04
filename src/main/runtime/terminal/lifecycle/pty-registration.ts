@@ -168,14 +168,11 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
       const { launchToken, launchAgent, launchConfig } = agentLaunchAuthority
       this.terminalIdentity.setPtyLaunchIdentity(pty, launchToken, binding.incarnationId)
       pty.launchAgent = launchAgent
-      pty.foregroundAgent = null
       recordFreshLaunch(pty, { agent: launchAgent, token: launchToken, config: launchConfig })
       this.armDaemonLaunchNote(pty)
     } else if (binding?.freshSpawn && pty.incarnationId === (binding.incarnationId ?? null)) {
       retireLaunch(pty)
-      pty.launchAgent = null
       pty.launchCommandAgent = binding.launchedAgent ?? null
-      pty.foregroundAgent = null
     }
     this.watchLaunchComposer(ptyId, binding?.launchedAgent ?? null)
     const providerReattachLaunchIdentity = binding?.providerReattachLaunchIdentity
@@ -213,8 +210,7 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
     }
     // Switch point: a pane main binds lists its terminal now, in the same push as the flip below.
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      this.workspaceLayoutReads.invalidateRoutes?.([worktreeId])
-      mainTerminalRegistered(this, ptyId, worktreeId)
+      mainTerminalRegistered(this, ptyId)
     }
     // Why: a listed surface's pending-handle → ready flip must not wait on a later renderer graph change.
     this.touchMobileSessionSnapshotsForPty(ptyId)

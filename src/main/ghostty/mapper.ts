@@ -28,22 +28,9 @@ const PALETTE_INDEX_RE =
 
 type FieldAssignment = { key: keyof GlobalSettings; value: unknown }
 
-// Mirrors Ghostty's cli.args.parseBool, which also reads 1/t/T and 0/f/F.
-const GHOSTTY_BOOLEANS = new Map([
-  ['1', true],
-  ['t', true],
-  ['T', true],
-  ['true', true],
-  ['0', false],
-  ['f', false],
-  ['F', false],
-  ['false', false]
-])
-
 // Accepts `background-blur` (bool, radius, macos-glass-*) and its legacy `background-blur-radius` spelling.
 function mapGhosttyBackgroundBlur(v: string): FieldAssignment | null {
-  const enabled = GHOSTTY_BOOLEANS.get(v)
-  const radius = enabled === undefined ? parseStrictInt(v) : Number(enabled)
+  const radius = v === 'true' ? 1 : v === 'false' ? 0 : parseStrictInt(v)
   if (v.startsWith('macos-glass-') || (radius !== null && radius > 0)) {
     return { key: 'windowMaterial', value: 'blur' }
   }
@@ -65,13 +52,6 @@ type FieldResult =
 const normalizeHex = (v: string): string => (v.startsWith('#') ? v : `#${v}`)
 
 type FieldParser = (value: string, rawValue: string | string[]) => FieldResult
-
-const ghosttyBooleanField =
-  (key: keyof GlobalSettings): FieldParser =>
-  (v) => {
-    const value = GHOSTTY_BOOLEANS.get(v)
-    return value === undefined ? null : { key, value }
-  }
 
 export function mapGhosttyToOrca(
   parsed: Record<string, string | string[]>,
@@ -234,7 +214,12 @@ export function mapGhosttyToOrca(
       return { colorOverrides: { cursorAccent: normalizeHex(v) } }
     },
 
-    'mouse-hide-while-typing': ghosttyBooleanField('terminalMouseHideWhileTyping'),
+    'mouse-hide-while-typing': (v) => {
+      if (v !== 'true' && v !== 'false') {
+        return null
+      }
+      return { key: 'terminalMouseHideWhileTyping', value: v === 'true' }
+    },
 
     'cursor-opacity': (v) => {
       const num = Number(v)
@@ -272,9 +257,19 @@ export function mapGhosttyToOrca(
       return { key: 'terminalCursorStyle', value: v }
     },
 
-    'cursor-style-blink': ghosttyBooleanField('terminalCursorBlink'),
+    'cursor-style-blink': (v) => {
+      if (v !== 'true' && v !== 'false') {
+        return null
+      }
+      return { key: 'terminalCursorBlink', value: v === 'true' }
+    },
 
-    'focus-follows-mouse': ghosttyBooleanField('terminalFocusFollowsMouse'),
+    'focus-follows-mouse': (v) => {
+      if (v !== 'true' && v !== 'false') {
+        return null
+      }
+      return { key: 'terminalFocusFollowsMouse', value: v === 'true' }
+    },
 
     'middle-click-action': (v) => {
       if (v !== 'primary-paste' && v !== 'ignore') {
@@ -316,10 +311,9 @@ export function mapGhosttyToOrca(
       continue
     }
 
-    // Orca preserves only whether blur is enabled; boolean spellings such as `1` carry no radius.
+    // Orca preserves only whether blur is enabled; report radius loss only for nonzero values.
     if (
       (key === 'background-blur' || key === 'background-blur-radius') &&
-      !GHOSTTY_BOOLEANS.has(value) &&
       (parseStrictInt(value) ?? 0) > 0
     ) {
       unsupportedKeys.push(`${key} (radius value not preserved)`)

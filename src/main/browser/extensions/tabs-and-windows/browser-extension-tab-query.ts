@@ -90,9 +90,9 @@ export function matchesDiscardedTabNativeQuery(
   query: Record<string, unknown>
 ): boolean {
   const urlPatterns =
-    typeof query.url === 'string' ? [query.url] : Array.isArray(query.url) ? query.url : []
+    typeof query.url === 'string' ? [query.url] : Array.isArray(query.url) ? query.url : null
   if (
-    urlPatterns.length > 0 &&
+    urlPatterns &&
     !urlPatterns.some(
       (pattern) =>
         typeof pattern === 'string' &&
@@ -104,7 +104,6 @@ export function matchesDiscardedTabNativeQuery(
   }
   if (
     typeof query.title === 'string' &&
-    query.title !== '' &&
     (tab.title === undefined || !matchesChromiumPattern(tab.title, query.title))
   ) {
     return false

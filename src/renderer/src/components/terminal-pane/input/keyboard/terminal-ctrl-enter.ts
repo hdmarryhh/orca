@@ -20,14 +20,11 @@ export function hasCtrlEnterCsiUAuthorityForPane(
   terminalTitle?: string
 ): boolean {
   const foreground = state.paneForegroundAgentByPaneKey[paneKey]
-  if (foreground?.shellForeground === true) {
+  if (foreground?.shellForeground === true || foreground?.routingRevoked === true) {
     return false
   }
-  if (foreground?.routingTrusted === true || foreground?.routingConfirmationPending === true) {
+  if (foreground?.routingTrusted === true) {
     return agentAcceptsCtrlEnterCsiU(foreground.agent)
-  }
-  if (foreground?.routingRevoked === true) {
-    return false
   }
   const titleAgent = terminalTitle ? resolveExplicitTerminalTitleAgentType(terminalTitle) : null
   if (foreground?.agent != null && foreground.agent !== titleAgent) {

@@ -1,7 +1,10 @@
 import { shareFile } from '../../../modules/orca-mobile-web-shell/src/index'
 import { fileShareParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-file-handoff'
+import {
+  createNativeHostFileHandoff,
+  useNativeHostFileHandoff
+} from '../host-file-handoff/native-host-file-handoff'
 
 // Android's share intent needs a type; iOS reads it from the file's extension.
 const UNKNOWN_FILE_MIME = 'application/octet-stream'
@@ -33,4 +36,11 @@ export function createNativeFileSharer(
     },
     dispose: handoff.cancel
   }
+}
+
+export function useNativeFileSharer(
+  hostId: string,
+  sessionId: string | null
+): (params: unknown) => Promise<unknown> {
+  return useNativeHostFileHandoff(hostId, sessionId, createNativeFileSharer).serve
 }

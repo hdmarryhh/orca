@@ -50,7 +50,6 @@ export abstract class OrcaRuntimeWithAgentOrchestrationDependencies extends Orca
       getLeaves: () => this.leaves.values(),
       getPtys: () => this.ptysById.values(),
       paneOf: (pty) => this.paneOfPty(pty),
-      capturePaneOf: () => this.captureTerminalPaneReader(),
       issueLeafHandle: (leaf) => this.issueHandle(leaf),
       issuePtyHandle: (pty) => this.issuePtyHandle(pty),
       makePaneKey: (leaf) => this.makeRuntimePaneKey(leaf),

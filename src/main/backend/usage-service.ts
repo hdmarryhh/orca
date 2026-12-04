@@ -19,7 +19,6 @@ const automationSchema = lazyZodSchema(() =>
   z.object({
     worktreeId: z.string().nullable(),
     terminalSessionId: z.string().nullable(),
-    providerSessionId: z.string().nullable().optional(),
     startedAt: z.number().nullable(),
     completedAt: z.number().nullable()
   })

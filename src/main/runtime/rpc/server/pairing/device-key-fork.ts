@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DeviceEntry } from './device-entry'
 import { devicePrincipalOf } from './device-principal'
-import { hasDeviceTokenCredential } from './device-token-hash'
 
 const MAX_FORKS_PER_TOKEN_ROW = 32
 
@@ -34,7 +33,7 @@ export function planDeviceKeyFork(
   if (!legacy) {
     throw new DeviceKeyForkError('device_not_found')
   }
-  if (legacy.credentialKind === 'device-key' || !hasDeviceTokenCredential(legacy)) {
+  if (legacy.credentialKind === 'device-key' || legacy.token === undefined) {
     throw new DeviceKeyForkError('device_already_keyed')
   }
   // Parent desktops own relayed children's credentials.

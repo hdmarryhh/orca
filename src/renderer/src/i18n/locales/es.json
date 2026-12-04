@@ -1389,14 +1389,6 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame en línea",
-      "diffFileEncoding": "Codificación de archivos",
-      "diffFileEncodingDescription": "Elige cómo se muestran en las diferencias de Git los archivos guardados con una codificación antigua, como GBK.",
-      "diffGuessFileEncoding": "Detectar la codificación de archivos",
-      "diffGuessFileEncodingDescription": "Intenta detectar la codificación de los archivos que no usan UTF-8 al abrir las diferencias de Git.",
-      "diffEncodingKeywordDiff": "diferencias",
-      "diffEncodingKeywordEncoding": "codificación",
-      "diffEncodingKeywordCharset": "juego de caracteres",
-      "searchFileEncodings": "Buscar codificaciones",
       "inlineBlameDescription": "Muestra al final de la línea quién cambió por última vez la línea del cursor y cuándo.",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -12535,6 +12527,9 @@
                   "793a06e899": "Volver a comprobar",
                   "1a9475dace": "Más información",
                   "19fb419c12": "Las credenciales de Gitea están configuradas, pero no se pudo autenticar. Comprueba el token, la URL base de la API y los permisos del repositorio; después reinicia Orca si cambiaron las variables de entorno.",
+                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
+                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
+                  "fcbe0469fd": "Los repositorios públicos se detectan desde su remote de git. Configura",
                   "0613928cb3": "El estado de Gitea aún no está disponible en este runtime.",
                   "05863d2599": "Pull requests y estados de commit mediante la API REST de Gitea.",
                   "52f75876be": "Pull requests y estados de commit para los repositorios detectados",
@@ -18431,8 +18426,7 @@
           "dispatchedAgents_other": "{{agentType}} - {{count}} agentes enviados",
           "dispatchedAgents_many": "{{agentType}} - {{count}} agentes enviados",
           "startedAgo": "iniciado {{time}}",
-          "doneAgo": "completado {{time}}",
-          "noUpdateIn": "Sin actualizaciones desde hace {{duration}}"
+          "doneAgo": "completado {{time}}"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "interrumpido",
@@ -21421,6 +21415,7 @@
       "editDeliveryNotice": "Editar",
       "addSelectionToChat": "Añadir al chat",
       "messageNotSent": "Mensaje no enviado",
+      "messageSending": "Enviando…",
       "userMessage": {
         "showFull": "Mostrar mensaje completo",
         "showLess": "Mostrar menos"
@@ -30839,9 +30834,7 @@
         "off": "Desactivada",
         "suggested": "Sugerida · {{when}}",
         "contact": "Permitir que contacte con {{host}}",
-        "files_one": "{{count}} archivo",
-        "files_many": "{{count}} archivos",
-        "files_other": "{{count}} archivos",
+        "files": "{{count}} archivos",
         "flagLine": "{{flag}}, línea {{line}}",
         "byline": "{{who}} · {{date}} · Sin revisar",
         "someone": "Alguien",

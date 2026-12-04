@@ -133,8 +133,7 @@ export function useFileDeletion({
                   worktreeId: activeWorktreeId ?? undefined,
                   connectionId: operationRoute.connectionId
                 })
-                // U+FFFD may stand for bytes the decode replaced, so writing it back could damage the file.
-                if (!rf.isBinary && !rf.content.includes('\uFFFD')) {
+                if (!rf.isBinary) {
                   undoContent = rf.content
                 }
               } catch {

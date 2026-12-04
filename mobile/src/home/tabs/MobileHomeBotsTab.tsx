@@ -79,7 +79,6 @@ export function MobileHomeBotsTab(props: {
   )
   const newGroup = useHomeNewGroup({
     hosts: data.sortedHosts,
-    bots: data.bots,
     hostStates: data.hostStates,
     botsByHost: data.botsByHost,
     clientOf,

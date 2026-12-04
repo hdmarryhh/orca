@@ -15,12 +15,12 @@ import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pause
 
 type Target = { sessionId: string; epoch: string }
 
-export function readJournalDomainLiveQueueRows(db: Database.Database, target: Target) {
+function liveCards(db: Database.Database, target: Target): QueuedMessageRow[] {
   return db
     .prepare(`${SELECT_JOURNAL_DOMAIN_QUEUE_ROW} WHERE session_id=? AND epoch=?
       AND state IN ('waiting','returned') ORDER BY position, message_id`)
     .all(target.sessionId, target.epoch)
-    .map((row) => readJournalDomainQueueRow(target.sessionId, row))
+    .map((row) => readJournalDomainQueueRow(target.sessionId, row).card)
 }
 
 /** A card a failed send returned, with whether an editor holds it and when its send was taken. */
@@ -81,18 +81,13 @@ function owedDispatchedCards(
     })
 }
 
-export type JournalQueueReadCard = QueuedMessageRow & { rowRevision?: number }
-
 /** Membership outlives automatic eligibility until the card's handoff completes. */
 export function readJournalDomainQueueList(
   db: Database.Database,
   target: Target
-): JournalQueueReadCard[] {
+): QueuedMessageRow[] {
   return [
-    ...readJournalDomainLiveQueueRows(db, target).map(({ card, revision }) => ({
-      ...card,
-      rowRevision: revision
-    })),
+    ...liveCards(db, target),
     ...owedDispatchedCards(db, target, isQueuedAgentJournalSubmission)
   ].sort(compareQueuedRows)
 }
@@ -129,12 +124,11 @@ export function journalDomainQueueAwaitsReopen(db: Database.Database, target: Ta
 export function readJournalDomainQueuePauses(
   db: Database.Database,
   target: Target,
-  reopenFloor: AgentJournalCursor | null,
-  rows = readJournalDomainLiveQueueRows(db, target)
+  reopenFloor: AgentJournalCursor | null
 ): DerivedQueuePause[] {
-  const cards = rows
-    .map(({ card }) => card)
-    .filter((card) => card.state === 'waiting' && card.holdReason === null)
+  const cards = liveCards(db, target).filter(
+    (card) => card.state === 'waiting' && card.holdReason === null
+  )
   const context = readJournalDomainQueuePauseContext(
     db,
     target,

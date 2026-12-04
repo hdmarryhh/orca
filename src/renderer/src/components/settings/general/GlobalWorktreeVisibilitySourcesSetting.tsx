@@ -3,10 +3,7 @@ import type {
   CustomWorktreeVisibilitySource,
   WorktreeVisibilityDefaults
 } from '../../../../../shared/repository/repo-types'
-import { useAppStore } from '@/store'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
-import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
-import { useWorktreeVisibilityDefaults } from './use-worktree-visibility-defaults'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 import {
   MAX_CUSTOM_WORKTREE_VISIBILITY_SOURCES,
@@ -25,18 +22,22 @@ import { useTranslate } from '@/i18n/use-translate'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 type Props = {
-  hostScope: SettingsHostScope
+  settings: GlobalSettings
+  defaultsSupported: boolean
+  sourceDefaultsSupported: boolean
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
 const DEFAULT_WORKTREE_VISIBILITY_DEFAULTS: WorktreeVisibilityDefaults = { external: 'hide' }
 
-export function GlobalWorktreeVisibilitySourcesSetting({ hostScope }: Props): React.JSX.Element {
+export function GlobalWorktreeVisibilitySourcesSetting({
+  settings,
+  defaultsSupported,
+  sourceDefaultsSupported,
+  updateSettings
+}: Props): React.JSX.Element {
   const t = useTranslate()
-  const visibility = useWorktreeVisibilityDefaults(hostScope)
-  const save = useAppStore((state) => state.saveWorktreeVisibilityDefaults)
-  const defaultsSupported = Boolean(visibility.defaults)
-  const defaults = visibility.defaults ?? DEFAULT_WORKTREE_VISIBILITY_DEFAULTS
-  const sourceDefaultsSupported = visibility.sourceDefaultsSupported
+  const defaults = settings.worktreeVisibilityDefaults ?? DEFAULT_WORKTREE_VISIBILITY_DEFAULTS
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const pendingRef = useRef(false)
@@ -58,7 +59,7 @@ export function GlobalWorktreeVisibilitySourcesSetting({ hostScope }: Props): Re
       setPending(true)
       setError(null)
       try {
-        await save(hostScope.target, next)
+        await updateSettings({ worktreeVisibilityDefaults: next })
         return true
       } catch {
         setError(
@@ -73,7 +74,7 @@ export function GlobalWorktreeVisibilitySourcesSetting({ hostScope }: Props): Re
         setPending(false)
       }
     },
-    [hostScope.target, save]
+    [updateSettings]
   )
 
   const handleToggle = useCallback(
@@ -144,19 +145,6 @@ export function GlobalWorktreeVisibilitySourcesSetting({ hostScope }: Props): Re
     },
     [commit, customSources, defaults, sourceDefaultsSupported]
   )
-
-  if (!hostScope.available) {
-    return <SettingsHostScopeUnavailableNotice />
-  }
-  if (visibility.loading || visibility.unavailable) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        {visibility.loading
-          ? t('auto.components.settings.Settings.c7ad095d96', 'Loading settings...')
-          : t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')}
-      </p>
-    )
-  }
 
   return (
     <div className="space-y-2">

@@ -9,7 +9,7 @@ import type {
   LayoutApplyOutcome
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { updateLegacyPersistence } from '../../../../shared/workspace-layout/persistence/workspace-layout-legacy-persistence'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { loadWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type {
@@ -20,29 +20,28 @@ import { patchStoredSession } from '../../../../shared/workspace-layout/persiste
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import {
-  heldLayoutLoadContext,
-  heldLayoutOfModel,
-  type PartitionHeldLayout
-} from '../../loading-store/workspace-sessions/held-layouts'
+  editorViewsOfModel,
+  type PartitionEditorViews
+} from '../../loading-store/workspace-sessions/layout-editor-views'
 
 type PartitionSession = {
   hostId: ExecutionHostId
   session: WorkspaceSessionState
   /** In-memory views may be absent for this partition. */
-  views?: PartitionHeldLayout
+  views?: PartitionEditorViews
 }
 
 export type CrossPartitionTabMove = {
   value: LayoutApplyOutcome
   /** Null means no session changes. */
   sessions: { from: WorkspaceSessionState; to: WorkspaceSessionState } | null
-  views?: { from: PartitionHeldLayout; to: PartitionHeldLayout }
+  views?: { from: PartitionEditorViews; to: PartitionEditorViews }
 }
 
 function loadContext(partition: PartitionSession) {
   const { views } = partition
   return views
-    ? { ...nameBasedLoadContext(), ...heldLayoutLoadContext(views) }
+    ? { ...nameBasedLoadContext(), editorViewsOf: (key: string) => views[key] }
     : nameBasedLoadContext()
 }
 
@@ -80,8 +79,8 @@ export function moveTabAcrossPartitions(
   command: CommandOf<'moveTabToWorkspace'>,
   visibility?: LayoutClientVisibility
 ): CrossPartitionTabMove {
-  const loadedFrom = loadWorkspaceLayoutWithoutReport(from.hostId, from.session, loadContext(from))
-  const loadedTo = loadWorkspaceLayoutWithoutReport(to.hostId, to.session, loadContext(to))
+  const loadedFrom = loadWorkspaceLayout(from.hostId, from.session, loadContext(from))
+  const loadedTo = loadWorkspaceLayout(to.hostId, to.session, loadContext(to))
   if (!loadedFrom.layout.workspaces[command.workspace]) {
     return { value: { ok: false, code: 'workspace_not_found' }, sessions: null }
   }
@@ -124,7 +123,7 @@ export function moveTabAcrossPartitions(
       to: written(to.session, loadedTo, toAfter)
     },
     ...(from.views && to.views
-      ? { views: { from: heldLayoutOfModel(fromAfter), to: heldLayoutOfModel(toAfter) } }
+      ? { views: { from: editorViewsOfModel(fromAfter), to: editorViewsOfModel(toAfter) } }
       : {})
   }
 }

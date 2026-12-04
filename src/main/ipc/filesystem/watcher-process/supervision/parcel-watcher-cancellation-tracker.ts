@@ -59,9 +59,9 @@ export class WatcherCancellationTracker {
     return true
   }
 
-  completeAll(error?: Error): void {
+  completeAll(): void {
     for (const id of this.entries.keys()) {
-      this.complete(id, error)
+      this.complete(id)
     }
   }
 

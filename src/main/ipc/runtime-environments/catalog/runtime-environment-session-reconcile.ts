@@ -3,8 +3,6 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { forgetSavedPartitionLayout } from '../../../runtime/terminal/surface/saved-partition-layout-cache'
 
 type SessionHostStore = {
   getWorkspaceSessionHostIds: () => ExecutionHostId[]
@@ -27,9 +25,6 @@ export function reconcileOrphanedRuntimeSessions(
   })
   for (const hostId of dropped) {
     store.removeWorkspaceSessionHost(hostId)
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      forgetSavedPartitionLayout(store, hostId)
-    }
   }
   return dropped
 }

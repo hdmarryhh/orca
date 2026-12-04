@@ -28,9 +28,9 @@ export type OrcadRollbackOptions = {
   port: number
   census: OrcadTerminalCensus
   /** Close terminal admission, then recount under the host lock; any failure is unverifiable. */
-  recountCensus: (admissionFenceId?: string) => Promise<OrcadTerminalCensus>
+  recountCensus: () => Promise<OrcadTerminalCensus>
   /** Reopen admission if rollback leaves the incumbent serving. */
-  releaseIncumbentAdmission: (admissionFenceId?: string) => Promise<void>
+  releaseIncumbentAdmission: () => Promise<void>
   /** Expected hash from the client's copy of the rollback target. */
   targetBuildHash: string
   /** Protocol facts from the same target bytes. */

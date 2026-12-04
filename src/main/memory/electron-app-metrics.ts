@@ -10,6 +10,15 @@ export type ElectronAppBuckets = {
   hasBrowserProcesses: boolean
 }
 
+function electronMetricMemoryBytes(proc: AppProcessMetric, processIndex: ProcIndex): number {
+  const hostMemory = processIndex.byPid.get(proc.pid)?.memory
+  if (typeof hostMemory === 'number' && Number.isFinite(hostMemory) && hostMemory > 0) {
+    return hostMemory
+  }
+  // Prefer host RSS over shared macOS Electron mappings; retain Electron fallback for vanished processes.
+  return clampMemoryMetric(proc.memory?.workingSetSize) * 1024
+}
+
 export function bucketElectronMetrics(
   metrics: readonly AppProcessMetric[],
   processIndex: ProcIndex,
@@ -25,15 +34,10 @@ export function bucketElectronMetrics(
   const electronPids = new Set<number>()
   for (const proc of metrics) {
     electronPids.add(proc.pid)
-    const row = processIndex.byPid.get(proc.pid)
-    // Exited before the host sweep; Electron's working set is not the snapshot's memory metric.
-    if (!row) {
-      continue
-    }
     const cpu = clampMemoryMetric(proc.cpu?.percentCPUUsage)
-    const memoryBytes = clampMemoryMetric(row.memory)
+    const memoryBytes = electronMetricMemoryBytes(proc, processIndex)
     // Electron does not report helper-process commit; reuse the host sweep.
-    const privateBytes = clampMemoryMetric(row.privateMemory)
+    const privateBytes = clampMemoryMetric(processIndex.byPid.get(proc.pid)?.privateMemory)
 
     const type = (typeof proc.type === 'string' ? proc.type : '').toLowerCase()
     let target = other

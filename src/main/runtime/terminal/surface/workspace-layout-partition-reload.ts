@@ -1,5 +1,4 @@
 // Reload only the workspaces a write reported, plus every workspace sharing a Loader ref with them; null whenever the partial result could differ from a whole load.
-// Clean sliced commits project directly from the records just written, and merging large partition maps is deferred until `loaded` is read.
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
@@ -10,35 +9,46 @@ import {
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import {
   loadedShareRefs,
+  sharedLeafOf,
+  sharedRowOf,
   sliceWorkspaceSession,
   storedShareRefs,
   workspaceMembership
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import type {
+  LoadedWorkspaceLayout,
+  LoadedWorkspaceLayoutRead,
+  WorkspaceLayoutLoadContext
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { projectCommittedSliceRecords } from './committed-slice-partition-projection'
-import {
-  buildPendingMerge,
-  extractWorkspaceSlice,
-  makeDeferredPartitionLoad,
-  type PartitionLoad,
-  type PartitionRefs,
-  type WorkspacePartialSlice
-} from './deferred-partition-merge'
-
-export type { PartitionLoad }
 
 /** Past this many tied workspaces a whole load is as cheap and simpler to trust. */
 const MAX_RELOADED_WORKSPACES = 64
 
-const hasEntries = (record: Readonly<Record<string, unknown>> | undefined): boolean =>
-  record !== undefined && Object.keys(record).length > 0
+/** What a whole load learned about how the partition's workspaces tie together. */
+type PartitionRefs = {
+  byKey: ReverseIndexedMap<string, ReadonlySet<string>, string>
+  /** Partition order as of the last whole load or tied reload, and map membership. */
+  rank: Map<string, number>
+  membership: ReadonlyMap<string, number>
+  subsumedByKey: Map<string, ReadonlyMap<string, string>>
+}
 
-const hasRowWithoutLayout = (session: WorkspaceSessionState): boolean =>
-  Object.values(session.tabsByWorktree ?? {}).some((rows) =>
+export type PartitionLoad = {
+  loaded: LoadedWorkspaceLayoutRead
+  /** Absent when no part of the partition can reload alone. */
+  refs?: PartitionRefs
+}
+
+function hasEntries(record: Readonly<Record<string, unknown>> | undefined): boolean {
+  return record !== undefined && Object.keys(record).length > 0
+}
+
+function hasRowWithoutLayout(session: WorkspaceSessionState): boolean {
+  return Object.values(session.tabsByWorktree ?? {}).some((rows) =>
     rows.some((row) => !session.terminalLayoutsByTabId?.[row.id])
   )
+}
 
 export function loadWholePartition(
   hostId: ExecutionHostId,
@@ -80,43 +90,21 @@ export function reloadWorkspaces(
   session: WorkspaceSessionState,
   written: ReadonlySet<string>,
   context: WorkspaceLayoutLoadContext
-): {
-  load: PartitionLoad
-  workspaces: ReadonlyMap<string, WorkspaceLayout>
-  keys: readonly string[]
-} | null {
+): { load: PartitionLoad; keys: readonly string[] } | null {
   const { refs } = previous
   if (!refs || hasEntries(session.terminalSurfaceTombstonesByPaneKey)) {
     return null
-  }
-  const direct = projectCommittedSliceRecords(hostId, refs, session, written, context)
-  if (direct) {
-    const pending = buildPendingMerge(previous, session, direct.slices, refs.byKey, false)
-    for (const [key, all] of direct.nextRefs) {
-      refs.byKey.set(key, all)
-      refs.membership.set(key, workspaceMembership(session, key))
-      refs.subsumedByKey.delete(key)
-    }
-    return {
-      load: makeDeferredPartitionLoad(refs, pending),
-      workspaces: direct.workspaces,
-      keys: direct.keys
-    }
   }
   const tied = tiedWorkspaces(refs, session, written)
   if (!tied) {
     return null
   }
-  // A new workspace, or one whose map membership changed, can take another place in partition order.
-  const moved = [...tied.keys()].some(
-    (key) => !refs.rank.has(key) || workspaceMembership(session, key) !== refs.membership.get(key)
-  )
   // With no workspace tied, the empty slice still refreshes partition-wide view selections.
-  // Tied workspaces load in partition order, which a write may have changed (a frozen workspace is re-added last).
-  // Kept apart until the reload succeeds: a bail-out leaves the previous load's refs as they were.
-  const rank =
-    tied.size > 1 || moved ? new Map(workspaceKeys(session).map((key, at) => [key, at])) : refs.rank
-  const keys = [...tied.keys()].sort((left, right) => rank.get(left)! - rank.get(right)!)
+  if (tied.size > 1) {
+    // Tied workspaces load in partition order, which a write may have changed (a frozen workspace is re-added last).
+    refs.rank = new Map(workspaceKeys(session).map((key, rank) => [key, rank]))
+  }
+  const keys = [...tied.keys()].sort((left, right) => refs.rank.get(left)! - refs.rank.get(right)!)
   const subsumedElsewhere = new Map<string, string>()
   for (const [key, subsumed] of refs.subsumedByKey) {
     if (!tied.has(key)) {
@@ -126,15 +114,11 @@ export function reloadWorkspaces(
   const worktreeIds = new Set([...tied.values()].map(({ worktreeId }) => worktreeId))
   const part = loadWorkspaceLayoutParts(
     hostId,
-    sliceWorkspaceSession(session, keys, worktreeIds, { forRead: true }),
-    // A lone chooser's workspace has no saved record, so it never ties into a slice (a write naming it
-    // finds no stored refs and loads whole): the slice places none.
-    { ...context, emptyGroupKeys: () => [] },
+    sliceWorkspaceSession(session, keys, worktreeIds),
+    context,
     subsumedElsewhere
   )
   const nextRefs = new Map<string, ReadonlySet<string>>()
-  const workspacesByKey = new Map<string, WorkspaceLayout>()
-  const slicesByKey = new Map<string, WorkspacePartialSlice>()
   for (const key of keys) {
     const workspace = part.loaded.layout.workspaces[key]
     if (!workspace) {
@@ -150,14 +134,10 @@ export function reloadWorkspaces(
       }
     }
     nextRefs.set(key, all)
-    workspacesByKey.set(key, workspace)
-    slicesByKey.set(key, extractWorkspaceSlice(key, workspace, part.loaded))
   }
-  const pending = buildPendingMerge(previous, session, slicesByKey, refs.byKey, moved)
-  refs.rank = rank
+  const loaded = mergeReloaded(previous.loaded, part.loaded, keys, refs.byKey)
   for (const [key, all] of nextRefs) {
     refs.byKey.set(key, all)
-    refs.membership.set(key, workspaceMembership(session, key))
     const subsumed = part.subsumedByKey.get(key)
     if (subsumed) {
       refs.subsumedByKey.set(key, subsumed)
@@ -165,10 +145,10 @@ export function reloadWorkspaces(
       refs.subsumedByKey.delete(key)
     }
   }
-  return { load: makeDeferredPartitionLoad(refs, pending), workspaces: workspacesByKey, keys }
+  return { load: { loaded, refs }, keys }
 }
 
-/** The written workspaces closed under shared refs, old and new, with their stored refs; null past the cap or for a workspace whose legacy rows only a whole load resolves. */
+/** The written workspaces closed under shared refs, old and new, with their stored refs; null past the cap or for a workspace whose place or legacy rows only a whole load resolves. */
 function tiedWorkspaces(
   refs: PartitionRefs,
   session: WorkspaceSessionState,
@@ -181,6 +161,9 @@ function tiedWorkspaces(
   const queued = new Set(written)
   const queue = [...written]
   for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
+    if (!refs.rank.has(key) || workspaceMembership(session, key) !== refs.membership.get(key)) {
+      return null
+    }
     const stored = storedShareRefs(session, key)
     if (!stored) {
       return null
@@ -199,4 +182,69 @@ function tiedWorkspaces(
     }
   }
   return tied
+}
+
+function assignOwn<T>(target: Record<string, T>, source: Record<string, T>): void {
+  for (const [key, value] of Object.entries(source)) {
+    Object.defineProperty(target, key, {
+      value,
+      enumerable: true,
+      configurable: true,
+      writable: true
+    })
+  }
+}
+
+/** Swap the reloaded workspaces' entries into copies; untouched workspaces keep their objects. */
+function mergeReloaded(
+  previous: LoadedWorkspaceLayoutRead,
+  part: LoadedWorkspaceLayout,
+  keys: readonly string[],
+  previousRefs: ReverseIndexedMap<string, ReadonlySet<string>, string>
+): LoadedWorkspaceLayoutRead {
+  const workspaces = { ...previous.layout.workspaces }
+  const view = {
+    ...part.desktopView,
+    groups: { ...previous.desktopView.groups },
+    lastFocusedAt: { ...previous.desktopView.lastFocusedAt },
+    panes: { ...previous.desktopView.panes },
+    editorDrafts: { ...previous.desktopView.editorDrafts }
+  }
+  const facts = {
+    ...part.facts,
+    tabLabels: { ...previous.facts.tabLabels },
+    terminalRows: { ...previous.facts.terminalRows },
+    scrollback: { ...previous.facts.scrollback },
+    browserTabs: { ...previous.facts.browserTabs }
+  }
+  const byWorkspace = [
+    view.groups,
+    view.lastFocusedAt,
+    view.editorDrafts,
+    facts.tabLabels,
+    facts.browserTabs
+  ]
+  for (const key of keys) {
+    workspaces[key] = part.layout.workspaces[key]!
+    byWorkspace.forEach((record) => delete record[key])
+    for (const ref of previousRefs.get(key) ?? []) {
+      const row = sharedRowOf(ref)
+      const leaf = sharedLeafOf(ref)
+      if (row !== null) {
+        delete view.panes[row]
+        delete facts.terminalRows[row]
+      } else if (leaf !== null) {
+        delete facts.scrollback[leaf]
+      }
+    }
+  }
+  assignOwn(view.groups, part.desktopView.groups)
+  assignOwn(view.lastFocusedAt, part.desktopView.lastFocusedAt)
+  assignOwn(view.editorDrafts, part.desktopView.editorDrafts)
+  assignOwn(view.panes, part.desktopView.panes)
+  assignOwn(facts.tabLabels, part.facts.tabLabels)
+  assignOwn(facts.browserTabs, part.facts.browserTabs)
+  assignOwn(facts.terminalRows, part.facts.terminalRows)
+  assignOwn(facts.scrollback, part.facts.scrollback)
+  return { layout: { hostId: previous.layout.hostId, workspaces }, desktopView: view, facts }
 }

@@ -156,10 +156,7 @@ let announcementUntrusted = false
 // Logged with each respawn so a misfiring check shows up as a climbing count in the daemon log.
 let respawnCount = 0
 
-type NodePtyWindowsPane = pty.IPty & {
-  _agent?: { _useConpty?: boolean; _useConptyDll?: boolean }
-  usesSystemConpty?: boolean
-}
+type NodePtyWindowsPane = pty.IPty & { _agent?: { _useConpty?: boolean; _useConptyDll?: boolean } }
 
 // node-pty falls back to WinPTY below Windows build 18309, which never announces an input reader.
 export function runsOnWinpty(proc: pty.IPty): boolean {
@@ -167,13 +164,10 @@ export function runsOnWinpty(proc: pty.IPty): boolean {
   return pane._agent?._useConpty === false
 }
 
-// The announcement is a bundled-build fact; the system ConPTY fallback (#47506) and Rust PTY host need not send it.
+// The announcement is a bundled-build fact; the system ConPTY fallback (#47506) need not send it.
 export function runsOnSystemConpty(proc: pty.IPty): boolean {
   const pane: NodePtyWindowsPane = proc
-  return (
-    pane.usesSystemConpty === true ||
-    (pane._agent?._useConpty === true && pane._agent._useConptyDll === false)
-  )
+  return pane._agent?._useConpty === true && pane._agent._useConptyDll === false
 }
 
 function skipsStartupCheck(proc: pty.IPty): boolean {

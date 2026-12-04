@@ -43,7 +43,7 @@ export type PtySubprocessOptions = {
 }
 
 export async function checkPtySpawnHealth(): Promise<void> {
-  if (!(await preflightPtySpawnHealth())) {
+  if (!preflightPtySpawnHealth()) {
     return
   }
   let lastError: unknown

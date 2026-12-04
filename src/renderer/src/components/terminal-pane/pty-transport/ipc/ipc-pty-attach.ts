@@ -8,7 +8,6 @@ import {
 } from '../output/terminal-output-visibility'
 import type { createPtyOutputProcessor } from '../output/pty-output-processor'
 import type { IpcPtySessionHandlers } from './ipc-pty-session-handlers'
-import { getRememberedLocalPtyEffectiveShell } from './local-pty-effective-shell'
 import type { PtyTransport } from '../pty-transport-types'
 
 type PtyAttachOptions = Parameters<PtyTransport['attach']>[0]
@@ -18,7 +17,6 @@ type IpcPtyAttachContext = {
   outputProcessor: ReturnType<typeof createPtyOutputProcessor>
   isDestroyed: () => boolean
   bind: (id: string) => void
-  noteEffectiveShell?: (shell: string) => void
   isCurrent: (id: string) => boolean
   setCallbacks: (callbacks: PtyAttachOptions['callbacks']) => void
   setSuppressAttentionEvents: (value: boolean) => void
@@ -32,10 +30,6 @@ export function attachIpcPty(options: PtyAttachOptions, context: IpcPtyAttachCon
   }
 
   const id = options.existingPtyId
-  const rememberedShell = getRememberedLocalPtyEffectiveShell(id)
-  if (rememberedShell) {
-    context.noteEffectiveShell?.(rememberedShell)
-  }
   context.bind(id)
   context.handlers.registerData(id)
   const hadBufferedExit = hasPreHandlerPtyExit(id)

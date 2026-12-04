@@ -12,8 +12,7 @@ import type {
 import { useProviderRateLimitScope } from '@/components/provider-accounts/use-provider-host-scope'
 import { ProviderHostScopeControl } from '@/components/provider-accounts/ProviderHostScopeControl'
 import { translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { formatUiNarrowDurationFromSeconds } from '@/i18n/relative-time-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 const REFRESH_INTERVAL_MS = 60_000
 
@@ -55,11 +54,13 @@ const BUCKETS: BucketMeta[] = [
   }
 ]
 
-export function formatGitHubRateLimitReset(resetAt: number, intlLocale?: string): string {
-  return formatUiNarrowDurationFromSeconds(
-    Math.max(0, resetAt - Math.floor(Date.now() / 1000)),
-    intlLocale
-  )
+export function formatGitHubRateLimitReset(resetAt: number): string {
+  const deltaSec = Math.max(0, resetAt - Math.floor(Date.now() / 1000))
+  if (deltaSec < 60) {
+    return `${deltaSec}s`
+  }
+  const mins = Math.round(deltaSec / 60)
+  return `${mins}m`
 }
 
 export function toneForGitHubBucket(remaining: number, limit: number): 'ok' | 'warn' | 'crit' {
@@ -149,7 +150,6 @@ function GitHubRateLimitRows({
   snapshot: GitHubRateLimitSnapshot
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   return (
     <div className="flex flex-col gap-1 text-xs">
       {BUCKETS.map((b) => {
@@ -171,7 +171,7 @@ function GitHubRateLimitRows({
                 {
                   remaining: v.remaining,
                   limit: v.limit,
-                  reset: formatGitHubRateLimitReset(v.resetAt, intlLocale)
+                  reset: formatGitHubRateLimitReset(v.resetAt)
                 }
               )}
             </span>

@@ -1,10 +1,9 @@
 import { useState } from 'react'
-import { BookOpen, ChevronDown, CircleUserRound, Files, Smartphone } from 'lucide-react'
+import { BookOpen, ChevronDown, CircleUserRound, Files, Smartphone, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../ui/button'
 import { Card } from '../ui/card'
-import { NoticeCloseButton } from '../ui/notice-close-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
 
@@ -43,22 +42,28 @@ export function UnexpectedSignoutCardBody({
   return (
     <div>
       <Card
-        size="notice"
-        className="relative"
+        className="py-0 gap-0 shadow-floating"
         role="complementary"
         aria-live="polite"
         aria-labelledby="unexpected-signout-heading"
       >
-        <NoticeCloseButton
-          label={t('auto.components.UnexpectedSignoutCard.3e8f5c2a91', 'Dismiss')}
-          onClick={onDismiss}
-        />
         <div className="flex flex-col gap-2.5 p-3.5">
-          <div className="flex items-center gap-2">
-            <CircleUserRound className="size-4 text-muted-foreground" />
-            <h3 id="unexpected-signout-heading" className="text-sm font-semibold">
-              {t('auto.components.UnexpectedSignoutCard.9f2c1a4b7d', "You've been signed out")}
-            </h3>
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CircleUserRound className="size-4 text-muted-foreground" />
+              <h3 id="unexpected-signout-heading" className="text-sm font-semibold">
+                {t('auto.components.UnexpectedSignoutCard.9f2c1a4b7d', "You've been signed out")}
+              </h3>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7 shrink-0"
+              onClick={onDismiss}
+              aria-label={t('auto.components.UnexpectedSignoutCard.3e8f5c2a91', 'Dismiss')}
+            >
+              <X className="size-3.5" />
+            </Button>
           </div>
 
           <p className="text-sm text-muted-foreground">

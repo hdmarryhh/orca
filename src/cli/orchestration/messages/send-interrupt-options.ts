@@ -15,7 +15,11 @@ export async function resolveSendInterruptFlag(
   flags: Map<string, string | boolean>,
   client: RuntimeClient
 ): Promise<{ interrupt: true | undefined; runtimeId: string | undefined }> {
-  if (flags.get('interrupt') !== true) {
+  const interruptFlag = flags.get('interrupt')
+  if (typeof interruptFlag === 'string') {
+    throw new RuntimeClientError('invalid_argument', '--interrupt does not take a value.')
+  }
+  if (interruptFlag !== true) {
     return { interrupt: undefined, runtimeId: undefined }
   }
   const contract = await client.ensureOrchestrationContractCompatible()

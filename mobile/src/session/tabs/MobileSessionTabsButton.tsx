@@ -8,7 +8,6 @@ import {
   countMobileSessionDesktopTabs,
   type MobileSessionTabSummary
 } from './mobile-session-tab-rows'
-import { mobileTabCountLabel } from './mobile-tab-count-label'
 
 const CountContext = createContext(0)
 
@@ -44,7 +43,10 @@ export function MobileSessionTabsButton({
   const needYou = countMobileSessionDesktopTabs(
     tabs.filter((row) => row.tab.id !== activeTabId && row.group === 'needs-you')
   )
-  const countLabel = mobileTabCountLabel(t, count)
+  const countLabel =
+    count === 1
+      ? t('session.tabBar.oneTab', '1 tab')
+      : t('session.tabBar.tabCount', '{{count}} tabs', { count })
   const needYouLabel =
     needYou === 1
       ? t('session.tabBar.needYou_one', '{{count}} needs you', { count: needYou })

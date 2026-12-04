@@ -2,7 +2,6 @@ import { useSyncExternalStore } from 'react'
 
 // A blank tab made from + opens with its address field focused, once; revisiting it later doesn't.
 // Marked when the create reply lands, which can be after the tab's pane has already mounted.
-const MAX_AWAITING_FOCUS = 16
 const awaitingFocus = new Set<string>()
 const listeners = new Set<() => void>()
 
@@ -13,15 +12,7 @@ function changed(): void {
 }
 
 export function markNewBrowserTabForAddressFocus(browserPageId: string): void {
-  awaitingFocus.delete(browserPageId)
   awaitingFocus.add(browserPageId)
-  while (awaitingFocus.size > MAX_AWAITING_FOCUS) {
-    const oldest = awaitingFocus.values().next().value
-    if (oldest === undefined) {
-      break
-    }
-    awaitingFocus.delete(oldest)
-  }
   changed()
 }
 

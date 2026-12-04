@@ -1,7 +1,6 @@
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 import { getGeneralSubPageTitle, type GeneralSubPage } from './general-sub-pages'
 import type React from 'react'
-import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { OpenInMenuEditor, type useOpenInMenuDraft } from './OpenInMenuSetting'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -25,6 +24,9 @@ type GeneralWorkspaceSettingsSectionProps = {
   page: GeneralSubPage
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettingsOrThrow?: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  defaultsSupported?: boolean
+  sourceDefaultsSupported?: boolean
   /** The host whose workspace creates read Folder per project. */
   hostScope?: SettingsHostScope
 }
@@ -51,6 +53,9 @@ export function GeneralWorkspaceSettingsSection({
   openInDraft,
   settings,
   updateSettings,
+  updateSettingsOrThrow = updateSettings,
+  defaultsSupported = true,
+  sourceDefaultsSupported = true,
   hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: GeneralWorkspaceSettingsSectionProps): React.JSX.Element {
   const t = useTranslate()
@@ -128,8 +133,10 @@ export function GeneralWorkspaceSettingsSection({
             ]}
           >
             <GlobalWorktreeVisibilitySourcesSetting
-              key={getRuntimeTargetHostId(hostScope.target)}
-              hostScope={hostScope}
+              settings={settings}
+              defaultsSupported={defaultsSupported}
+              sourceDefaultsSupported={sourceDefaultsSupported}
+              updateSettings={updateSettingsOrThrow}
             />
           </SearchableSetting>
         </div>

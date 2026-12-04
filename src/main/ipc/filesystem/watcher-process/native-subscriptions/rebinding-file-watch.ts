@@ -49,11 +49,9 @@ function isMissingPathError(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
-export type RebindingFileChangeType = 'create' | 'update' | 'delete'
-
 export function watchFileAcrossReplacement(
   path: string,
-  onChange: (type: RebindingFileChangeType) => void,
+  onChange: () => void,
   onError: (error: Error) => void
 ): RebindingFileWatch {
   let watcher: FSWatcher | null = null
@@ -117,21 +115,20 @@ export function watchFileAcrossReplacement(
     }
   }
 
-  const readSnapshot = async (): Promise<FileSnapshot | null | 'unreadable'> => {
+  const readSnapshot = async (): Promise<FileSnapshot | null> => {
     try {
       return fileSnapshot(await stat(path, { bigint: true }))
-    } catch (error) {
-      return isMissingPathError(error) ? null : 'unreadable'
+    } catch {
+      return null
     }
   }
 
   const refreshOnce = async (): Promise<void> => {
     const current = await readSnapshot()
-    if (closed || current === 'unreadable') {
+    if (closed) {
       return
     }
-    const previous = lastSeen
-    const changed = current?.identity !== previous?.identity || current?.stamp !== previous?.stamp
+    const changed = current?.identity !== lastSeen?.identity || current?.stamp !== lastSeen?.stamp
     lastSeen = current
     if (current?.identity !== boundIdentity) {
       unbind()
@@ -142,9 +139,7 @@ export function watchFileAcrossReplacement(
     }
     if (changed) {
       coalesceMs = EVENT_COALESCE_MS
-      const changeType: RebindingFileChangeType =
-        previous === null ? 'create' : current === null ? 'delete' : 'update'
-      onChange(changeType)
+      onChange()
     }
   }
 

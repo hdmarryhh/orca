@@ -69,21 +69,20 @@ export async function installOrcadBundle(
 ): Promise<'uploaded' | 'reused'> {
   const cleanupConn = options.conn.cleanupTransport
   const operationSignal = combineInstallSignals(options.conn.operationSignal, options.signal)
-  const isStandaloneSlot = await access(
-    join(options.localOrcadDir, orcadStandaloneExecutable(options.target))
-  ).then(
-    () => true,
-    () => false
-  )
   if (
     !cleanupConn &&
-    !isStandaloneSlot &&
     options.recordedNodeRuntimeProbe &&
     !options.requiredArtifacts &&
     (await cachedOrcadSlotInstalled(options, remoteDir))
   ) {
     return 'reused'
   }
+  const isStandaloneSlot = await access(
+    join(options.localOrcadDir, orcadStandaloneExecutable(options.target))
+  ).then(
+    () => true,
+    () => false
+  )
   const localNodeDigest =
     cleanupConn && !isStandaloneSlot
       ? (options.expectedNodeSha256 ?? pinnedNodeRuntimeAsset(options.target).executableSha256)

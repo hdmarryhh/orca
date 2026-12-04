@@ -1,11 +1,5 @@
 import type { AgentJournalToolCallItem } from '../journal/agent-session-journal-types'
 
-type TaskTeardownTool = Pick<
-  AgentJournalToolCallItem,
-  'name' | 'input' | 'exitCode' | 'mcpIdentity'
-> &
-  Partial<Pick<AgentJournalToolCallItem, 'state'>>
-
 type TaskTeardownStep =
   | { family: 'task'; kind: 'kill'; taskId: string }
   | { family: 'task'; kind: 'lookup'; taskId?: string }
@@ -26,8 +20,19 @@ const MANAGE_TASK = /^(?:manage[ _-]?task|list tasks|task status(?:[: ].+)?|kill
 const MANAGE_SUBAGENTS =
   /^(?:manage[ _-]?subagents?|list subagents|kill (?:all )?subagents?(?:[: ].+)?)$/
 
-/** Recognizes background-task teardown calls across raw tool names and ACP titles. */
-function taskTeardownStep(body: TaskTeardownTool): TaskTeardownStep | undefined {
+function completedToolCall(body: AgentJournalToolCallItem): boolean {
+  return (
+    body.state === 'completed' &&
+    (body.exitCode === undefined || body.exitCode === 0) &&
+    body.mcpIdentity === undefined
+  )
+}
+
+/** Recognizes completed background-task teardown calls across raw tool names and ACP titles. */
+function taskTeardownStep(body: AgentJournalToolCallItem): TaskTeardownStep | undefined {
+  if (!completedToolCall(body)) {
+    return undefined
+  }
   const name = body.name
     .trim()
     .toLowerCase()
@@ -81,18 +86,10 @@ function taskTeardownStep(body: TaskTeardownTool): TaskTeardownStep | undefined 
 /** Extends a trailing teardown suffix backward; lookups only count when paired with a kill in their family. */
 export function extendTaskTeardown(
   suffix: TaskTeardownSuffix | undefined,
-  body: TaskTeardownTool,
-  completedResult?: () => boolean
+  body: AgentJournalToolCallItem
 ): TaskTeardownSuffix | undefined {
-  if (
-    (body.state !== 'completed' && (body.state !== undefined || !completedResult)) ||
-    (body.exitCode !== undefined && body.exitCode !== 0) ||
-    body.mcpIdentity !== undefined
-  ) {
-    return undefined
-  }
   const step = taskTeardownStep(body)
-  if (!step || (body.state === undefined && !completedResult?.())) {
+  if (!step) {
     return undefined
   }
   const state: TaskTeardownSuffix = suffix ?? {

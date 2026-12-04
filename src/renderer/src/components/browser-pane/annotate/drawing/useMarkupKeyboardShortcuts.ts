@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { BROWSER_KEYBOARD_PROXY_SELECTOR } from '@/lib/text-input/focus/editable-target'
 import { keyEventBelongsToOtherAnnotatePage } from '../palette/annotate-esc-ownership'
-import { browserGuestToolKeyFromEvent } from '../../../../../../shared/browser/element-grab/browser-grab-types'
 
 export type PendingText = { x: number; y: number; initial: string }
 
@@ -41,7 +40,7 @@ export function useMarkupKeyboardShortcuts(params: MarkupKeyboardParams): void {
         return
       }
       const mod = isMac ? event.metaKey : event.ctrlKey
-      if (mod && !event.altKey && browserGuestToolKeyFromEvent(event) === 'z') {
+      if (mod && event.key.toLowerCase() === 'z') {
         event.preventDefault()
         event.stopPropagation()
         if (event.shiftKey) {

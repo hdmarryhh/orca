@@ -1,11 +1,10 @@
 import {
   isExpiredPairingOffer,
   isPendingTokenRow,
-  mobilePairingConnectionModeOf,
   sameGrants,
-  type DeviceEntry
+  type DeviceEntry,
+  type TokenDeviceEntry
 } from './device-entry'
-import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 
@@ -20,18 +19,20 @@ export function pendingPairingOffers(
   devices: readonly DeviceEntry[],
   scope: DeviceScope,
   seen: ReadonlySet<string>
-): DeviceEntry[] {
-  return devices.filter((d) => isPendingTokenRow(d) && d.scope === scope && !seen.has(d.deviceId))
+): TokenDeviceEntry[] {
+  return devices.filter(
+    (d): d is TokenDeviceEntry => isPendingTokenRow(d) && d.scope === scope && !seen.has(d.deviceId)
+  )
 }
 
 /** Without a TTL only never-expiring offers are reused, so headless output never expires. */
-export function reusablePairingOffer<T extends DeviceEntry>(
-  offers: readonly T[],
+export function reusablePairingOffer(
+  offers: readonly TokenDeviceEntry[],
   grants: readonly RuntimeDeviceGrant[],
   offerTtlMs: number | undefined,
   createdByDeviceId?: string,
   now = Date.now()
-): T | null {
+): TokenDeviceEntry | null {
   return (
     offers.find(
       (d) =>
@@ -63,40 +64,4 @@ export function withoutExpiredUnboundOffers(
 ): DeviceEntry[] {
   const unbound = new Set(expiredPairingOffers(devices, seen).filter((d) => !d.relayBinding))
   return unbound.size === 0 ? devices : devices.filter((d) => !unbound.has(d))
-}
-
-/** Pre-restart hash-only unbound offers matching a re-advertisement that can no longer be re-shown. */
-export function withoutStaleUnreusableUnboundOffers(
-  devices: DeviceEntry[],
-  scope: DeviceScope,
-  seen: ReadonlySet<string>,
-  grants: readonly RuntimeDeviceGrant[],
-  offerTtlMs: number | undefined,
-  createdByDeviceId: string | undefined,
-  hasSessionToken: (device: DeviceEntry) => boolean
-): DeviceEntry[] {
-  const stale = new Set(
-    pendingPairingOffers(devices, scope, seen).filter(
-      (d) =>
-        !d.relayBinding &&
-        !hasSessionToken(d) &&
-        d.createdByDeviceId === createdByDeviceId &&
-        sameGrants(d, grants) &&
-        (offerTtlMs === undefined ? d.offerExpiresAt === undefined : d.offerExpiresAt !== undefined)
-    )
-  )
-  return stale.size === 0 ? devices : devices.filter((d) => !stale.has(d))
-}
-
-/** True when any pending mobile offer uses a different mode or is a pre-restart Relay offer that cannot be re-shown. */
-export function hasPendingMobileOfferRequiringRotation(
-  offers: readonly DeviceEntry[],
-  connectionMode: MobilePairingConnectionMode,
-  hasReusablePending: boolean
-): boolean {
-  return offers.some(
-    (offer) =>
-      mobilePairingConnectionModeOf(offer) !== connectionMode ||
-      (!hasReusablePending && offer.relayBinding !== undefined)
-  )
 }

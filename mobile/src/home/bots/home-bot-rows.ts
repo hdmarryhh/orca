@@ -2,7 +2,6 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { BotGroup } from '../../../../src/shared/bots/bot-group'
 import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
-import type { PhoneBot } from '../../bots/host-bots-operations'
 import { botHomeWorktreeId, hostBotsKey } from '../../bots/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { pairedNewBotComputers, type NewBotComputer } from '../../bots/new-bot-computers'
@@ -119,7 +118,6 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     all.push(entry)
   }
   const groupsOf = new Map<string, readonly BotGroup[]>()
-  const freshGroupsOf = new Map<string, readonly BotGroup[]>()
   for (const host of input.hosts) {
     const offline = input.unreachableHosts.has(host.id)
     const read = input.botsByHost[host.id]
@@ -130,18 +128,11 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       const folded = foldComputerRead(host.id, last, read)
       // Until the device copy is in, a failed answer may yet have a kept one: show only good ones, and wait.
       all.push(...(hydrated ? folded.entries : folded.entries.filter(succeeded)))
-      for (const [key, groups] of Object.entries(folded.groupsByKey)) {
-        groupsOf.set(key, groups)
-      }
-      for (const [key, groups] of Object.entries(read.groupsByKey)) {
-        freshGroupsOf.set(key, groups)
-      }
+      groupsOf.set(host.id, folded.groups)
       awaiting ||= !hydrated
     } else if (last) {
       all.push(...keptComputerEntries(last, offline ? 'offline' : 'pending'))
-      for (const [key, groups] of Object.entries(last.groupsByKey)) {
-        groupsOf.set(key, groups)
-      }
+      groupsOf.set(host.id, last.groups)
     }
     // No answer of its own to show (none yet, a failed first read, an empty kept copy): Runs on still
     // lists the computer, Offline while it is down and Checking… while it may answer.
@@ -168,23 +159,6 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     (entry) =>
       entry.executionHost === LOCAL_EXECUTION_HOST_ID || !switchedOff.has(entry.pairedHostId)
   )
-  const freshGroupsByInstall = new Map<
-    string,
-    { groups: readonly BotGroup[]; bots: readonly PhoneBot[]; readAt: number }
-  >()
-  for (const entry of eligible) {
-    const fresh = entry.mode === 'live' ? freshGroupsOf.get(entry.key) : undefined
-    if (entry.installationId && fresh !== undefined) {
-      const existing = freshGroupsByInstall.get(entry.installationId)
-      if (!existing || entry.readAt > existing.readAt) {
-        freshGroupsByInstall.set(entry.installationId, {
-          groups: fresh,
-          bots: entry.answer.kind === 'bots' ? entry.answer.bots : [],
-          readAt: entry.readAt
-        })
-      }
-    }
-  }
   const entries = bestHomeRoutes(eligible)
   const homesByHost = new Map<string, Map<string, HomeAgentEntry[]>>()
   const homesOf = (pairedHostId: string) => {
@@ -238,18 +212,8 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       executionHost: entry.executionHost,
       hostLabel
     }
-    const ownFreshGroups = freshGroupsOf.get(entry.key)
-    const newestInstallGroups =
-      entry.mode === 'live' && entry.installationId
-        ? freshGroupsByInstall.get(entry.installationId)
-        : undefined
-    const useNewestInstall =
-      newestInstallGroups !== undefined &&
-      (ownFreshGroups === undefined || newestInstallGroups.readAt > entry.readAt)
-    const groups = useNewestInstall
-      ? newestInstallGroups.groups
-      : (ownFreshGroups ?? groupsOf.get(entry.key) ?? [])
-    const groupBots = useNewestInstall ? newestInstallGroups.bots : answer.bots
+    // A room opens through its paired computer only, as on that computer's Bots list.
+    const groups = own ? (groupsOf.get(pairedHostId) ?? []) : []
     const first = rows.length
     if (entry.mode !== 'live') {
       const lastActivity = input.kept[pairedHostId]?.lastActivity ?? {}
@@ -273,22 +237,19 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
         )
       }
       if (groups.length > 0) {
-        const botsById = new Map(groupBots.map((bot) => [bot.id, bot]))
-        const byPane = own
-          ? new Map([...homes.values()].flat().map((home) => [home.agent.paneKey, home.agent]))
-          : null
+        const byPane = new Map(
+          [...homes.values()].flat().map((home) => [home.agent.paneKey, home.agent])
+        )
         // A member's finished reply marks the room's hidden home unread, as on the computer's list.
-        const unread = own
-          ? new Set(input.worktreeInfo[pairedHostId]?.unreadWorktreeIds ?? [])
-          : null
+        const unread = new Set(input.worktreeInfo[pairedHostId]?.unreadWorktreeIds ?? [])
         for (const group of groups) {
           rows.push(
             groupRow(
               place,
               group,
-              botsById,
-              (paneKey) => byPane?.get(paneKey),
-              unread?.has(botHomeWorktreeId(group)) ?? false,
+              answer.bots,
+              (paneKey) => byPane.get(paneKey),
+              unread.has(botHomeWorktreeId(group)),
               input.now,
               input.t
             )

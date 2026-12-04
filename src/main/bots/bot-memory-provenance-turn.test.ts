@@ -126,9 +126,8 @@ function bot(memory: string) {
       },
       /** A turn start the ride-along doesn't go with, such as a message with an attachment. */
       startedUncarried: async () => {
-        const message = said('see attached')
-        context.handedOver?.(sessionId, message)
-        ;(await context.launchUpdate?.(sessionId, message))?.given(TAKEN)
+        context.handedOver?.(sessionId, said('see attached'))
+        ;(await context.launchUpdate?.(sessionId))?.given(TAKEN)
       },
       /** Rows of a turn still running. */
       running: show,

@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto'
 import { isAgentSessionSurfaceTabId } from '../../../../shared/agent-session/view/agent-session-surface-tab-id'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { namesSameLocalWorktreePath } from '../../../../shared/worktree/id'
 
 const REOPENED_TAB_PREFIX = 'agent-chat-tab-v1-'
 
@@ -74,7 +73,7 @@ export function reconcileChatTabIdentities(
     const record = host.deps.store.getConversation(tab.sessionId)
     if (
       record?.location.executionHostId !== 'local' ||
-      !namesSameLocalWorktreePath(record.location.workspaceId, snapshot.worktree, process.platform)
+      record.location.workspaceId !== snapshot.worktree
     ) {
       return true
     }

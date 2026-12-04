@@ -8,7 +8,6 @@ import { ActionSheetModal } from '../../../../components/sheets/ActionSheetModal
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing } from '../../../../theme/mobile-theme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedHeadLight } from './mobile-queued-head-light'
 import {
@@ -18,11 +17,7 @@ import {
 } from './mobile-queued-card-actions'
 import { headSteerableQueuedMessageCard } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
-import {
-  queueBatchBlockText,
-  type AgentSessionQueuePause
-} from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
-import type { QueueBatchControl } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
+import type { AgentSessionQueuePause } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import type { MobileQueuedMessageEdit } from './use-mobile-structured-queued-message-controls'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import { MobileQueuedMessageCardRow } from './MobileQueuedMessageCardRow'
@@ -73,7 +68,6 @@ export type MobileNativeChatQueuedMessagesProps = {
   actions?: MobileQueuedCardActions
   cards?: MobileQueuedMessageCard[]
   onSend?: (messageId: string) => Promise<boolean>
-  sendAll?: QueueBatchControl
   onDelete?: (messageId: string) => Promise<boolean>
   onClearAll?: (messageIds: string[]) => Promise<boolean>
   /** What Delete all deletes and holds, waiting agent mail included; the cards when omitted. */
@@ -99,7 +93,6 @@ export function MobileNativeChatQueuedMessages({
   actions,
   cards,
   onSend,
-  sendAll,
   onDelete,
   onClearAll,
   clearIds: heldIds,
@@ -195,9 +188,6 @@ export function MobileNativeChatQueuedMessages({
   const showAll = open || editor !== undefined
   const foldable = cards.length > 0 && editor === undefined
   const queueBusy = busyIds.has(QUEUE_KEY)
-  const sendingAll = busyIds.get(QUEUE_KEY) === 'sendAll'
-  const actionReason =
-    sendAll?.block && !sendingAll ? queueBatchBlockText(sendAll.block, t) : undefined
   // The card the steer shortcut presses.
   const headId = headSteerableQueuedMessageCard(cards)?.messageId
   const messageIds = cards.map((card) => card.messageId)
@@ -214,26 +204,21 @@ export function MobileNativeChatQueuedMessages({
   if (menuFor !== null && !menuCard) {
     setMenuFor(null)
   }
-  const deleteAllAction = pause && (
+  // A paused queue keeps a header for Resume and Clear all; an unpaused one offers Clear all in each menu.
+  const headerActions = pause ? (
     <>
       {onClearAll ? (
         <MobilePendingButton
           label={t('chat.queuedMessages.deleteAll', 'Delete all')}
           icon={<Trash2 size={12} color={colors.textPrimary} strokeWidth={2} />}
-          iconOnly
-          style={[styles.headerAction, styles.card]}
+          style={styles.headerAction}
+          labelStyle={styles.actionLabel}
           spinnerColor={colors.textPrimary}
           pending={busyIds.get(QUEUE_KEY) === 'deleteAll'}
           disabled={clearBusy}
           onPress={clearAll}
         />
       ) : null}
-    </>
-  )
-  const pausedActionStyle = [styles.headerAction, { gap: spacing.xxs, paddingHorizontal: 0 }]
-  // A paused queue keeps a header for Resume and Clear all; an unpaused one offers Clear all in each menu.
-  const headerActions = pause ? (
-    <>
       <MobilePendingButton
         label={t('chat.queuedMessages.resume', 'Resume')}
         accessibilityLabel={t(
@@ -241,14 +226,13 @@ export function MobileNativeChatQueuedMessages({
           'Resume sending the queued messages'
         )}
         icon={<Play size={12} color={colors.textPrimary} strokeWidth={2} />}
-        style={pausedActionStyle}
-        labelStyle={[styles.actionLabel, { fontWeight: '600' }]}
+        style={styles.headerAction}
+        labelStyle={styles.actionLabel}
         spinnerColor={colors.textPrimary}
         pending={busyIds.get(QUEUE_KEY) === 'resume'}
         disabled={queueBusy}
         onPress={() => void run(QUEUE_KEY, onResume && (() => onResume()), undefined, 'resume')}
       />
-      {deleteAllAction}
     </>
   ) : null
   const toggleFold = () => {
@@ -299,21 +283,12 @@ export function MobileNativeChatQueuedMessages({
     <MobileNativeChatQueueFrame editing={editor !== undefined}>
       <MobileNativeChatQueueFrame box editing={editor !== undefined}>
         <MobileQueuedCardHeader
-          count={cards.length}
+          cards={cards}
           paused={pause != null}
           open={showAll}
           foldable={foldable}
           attention={attention}
           actions={headerActions}
-          sendAll={
-            sendAll && {
-              style: pause ? pausedActionStyle : styles.headerAction,
-              accessibilityHint: actionReason,
-              pending: sendingAll,
-              disabled: Boolean(actionReason) || busyIds.size > 0,
-              onPress: () => void run(QUEUE_KEY, sendAll.send, [MOVE_KEY, ...messageIds], 'sendAll')
-            }
-          }
           onToggle={toggleFold}
         />
         {showAll && cards.length > 0 ? (

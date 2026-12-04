@@ -54,17 +54,7 @@ export function createBrowserHydrationActions(
           validWorktreeIds.add(folderWorkspaceKey(workspace.id))
         }
         addAdditionalValidWorkspaceKeys(validWorktreeIds, options)
-        const restored = projectHydratedBrowserSession(
-          s,
-          session,
-          validWorktreeIds,
-          ORCA_LAYOUT_OWNER_IS_MAIN
-            ? {
-                // Saved by a server for its paired desktops: this window never draws them.
-                skipsHostedTabs: true
-              }
-            : undefined
-        )
+        const restored = projectHydratedBrowserSession(s, session, validWorktreeIds)
         if (restored.remoteBrowserPageHandlesByPageId !== s.remoteBrowserPageHandlesByPageId) {
           markHydratedBrowserPageHandles(restored.remoteBrowserPageHandlesByPageId)
         }

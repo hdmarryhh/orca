@@ -48,8 +48,8 @@ export function initializeNewOrcaProfileState(
       false
     )
     const initialState = createInitialHomeWorkspaceState(
-      cohorts.seedDeleteOrcaChatsWithWorkspace(
-        cohorts.seedWorktreeCardStyle(initial, undefined),
+      cohorts.seedWorktreeCardStyle(
+        cohorts.seedDeleteOrcaChatsWithWorkspace(initial, undefined),
         undefined
       )
     )

@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
+import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import { noteRepositoryRateLimitSpend } from '../../api/rate-limit'
 import type { GhExecOptions } from '../github-exec-scope'
 import type { PullRequestLookupData } from './pull-request-lookup-data'
 import {
@@ -9,28 +13,22 @@ import {
   prCheckRollupCommitsSchema,
   prCheckRollupFields
 } from '../check/pr-check-rollup'
-import {
-  readGitHubGraphQLResponse,
-  readWithWorkflowRunFallback,
-  type GitHubGraphQLResponse
-} from '../check/pr-check-graphql-read'
 
-const sidebarFields = (withWorkflowRun: boolean): string => `{
+const CHECKS_FIELDS = prCheckRollupFields()
+const SIDEBAR_FIELDS = `{
       number title state url updatedAt isDraft mergeable reviewDecision mergeStateStatus
       autoMergeRequest { enabledAt }
       baseRefName headRefName baseRefOid headRefOid isCrossRepository
       headRepositoryOwner { login }
       headRepository { name }
-      ${prCheckRollupFields(undefined, false, withWorkflowRun)}
+      ${CHECKS_FIELDS}
       stack { number size baseRefName }
       stackEntry { position }
 }`
 
-const sidebarQuery = (
-  withWorkflowRun: boolean
-): string => `query($owner: String!, $repo: String!, $number: Int!, $checksCursor: String, $suitesCursor: String) {
+const SIDEBAR_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $checksCursor: String, $suitesCursor: String) {
   repository(owner: $owner, name: $repo) {
-    pullRequest(number: $number) ${sidebarFields(withWorkflowRun)}
+    pullRequest(number: $number) ${SIDEBAR_FIELDS}
   }
 }`
 
@@ -96,7 +94,41 @@ const batchEnvelopeSchema = lazyZodSchema(() =>
   })
 )
 
-export type PullRequestSidebarResponse = GitHubGraphQLResponse
+export type PullRequestSidebarResponse = { payload: unknown; failure?: { error: unknown } }
+
+async function readQuery(
+  repository: GitHubApiRepository,
+  options: GhExecOptions,
+  query: string,
+  numberArgs: string[]
+): Promise<PullRequestSidebarResponse> {
+  noteRepositoryRateLimitSpend(repository, 'graphql', 1, options)
+  const args = [
+    'api',
+    'graphql',
+    '-f',
+    `query=${query}`,
+    '-f',
+    `owner=${repository.owner}`,
+    '-f',
+    `repo=${repository.repo}`,
+    ...numberArgs
+  ]
+  let stdout: string
+  let failure: { error: unknown } | undefined
+  try {
+    stdout = (await ghExecFileAsync(args, { ...options, ...githubHostExecOptions(repository) }))
+      .stdout
+  } catch (error) {
+    failure = { error }
+    stdout = extractExecError(error).stdout
+  }
+  try {
+    return { payload: JSON.parse(stdout), failure }
+  } catch {
+    return { payload: undefined, failure }
+  }
+}
 
 export async function readPullRequestSidebarFirstPages(
   repository: GitHubApiRepository,
@@ -105,21 +137,17 @@ export async function readPullRequestSidebarFirstPages(
 ): Promise<(PullRequestSidebarResponse | undefined)[]> {
   const aliases = numbers.map((_, index) => `pr${index}`)
   const variables = numbers.map((_, index) => `$number${index}: Int!`).join(', ')
-  const numberArgs = numbers.flatMap((number, index) => ['-F', `number${index}=${number}`])
-  const response = await readWithWorkflowRunFallback(repository, options, (withWorkflowRun) => {
-    const selections = aliases.map(
-      (alias, index) =>
-        `${alias}: pullRequest(number: $number${index}) ${sidebarFields(withWorkflowRun)}`
-    )
-    return readGitHubGraphQLResponse(
-      repository,
-      options,
-      `query($owner: String!, $repo: String!, ${variables}, $checksCursor: String, $suitesCursor: String) {
+  const selections = aliases.map(
+    (alias, index) => `${alias}: pullRequest(number: $number${index}) ${SIDEBAR_FIELDS}`
+  )
+  const response = await readQuery(
+    repository,
+    options,
+    `query($owner: String!, $repo: String!, ${variables}, $checksCursor: String, $suitesCursor: String) {
       repository(owner: $owner, name: $repo) { ${selections.join('\n')} }
     }`,
-      numberArgs
-    )
-  })
+    numbers.flatMap((number, index) => ['-F', `number${index}=${number}`])
+  )
   const parsed = batchEnvelopeSchema.safeParse(response.payload)
   const errors = parsed.success ? (parsed.data.errors ?? []) : []
   if (
@@ -156,12 +184,7 @@ export async function readPullRequestSidebarQuery(
   if (repository.host?.toLowerCase() !== 'github.com') {
     return undefined
   }
-  const response = await readWithWorkflowRunFallback(repository, options, (withWorkflowRun) =>
-    readGitHubGraphQLResponse(repository, options, sidebarQuery(withWorkflowRun), [
-      '-F',
-      `number=${number}`
-    ])
-  )
+  const response = await readQuery(repository, options, SIDEBAR_QUERY, ['-F', `number=${number}`])
   return parsePullRequestSidebarResponse(repository, number, options, response, checkPageLimit)
 }
 

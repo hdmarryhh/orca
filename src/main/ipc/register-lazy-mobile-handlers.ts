@@ -1,6 +1,5 @@
 import { ipcMain } from 'electron'
 import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
-import type { DesktopPairingNotification } from '../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { MobileRelayStatusDetail } from '../../shared/remote-runtime/relay/mobile-relay-status'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 
@@ -23,7 +22,6 @@ export function registerLazyMobileHandlers(
   dependencies: {
     getRelayStatus: () => MobileRelayStatusDetail
     consumePendingUnpairedDeviceAuthFailure: (webContentsId: number) => boolean
-    consumePendingPairingNotifications: (webContentsId: number) => DesktopPairingNotification[]
   }
 ): void {
   ipcMain.handle('mobile:consumePendingUnpairedDeviceAuthFailure', (event) => {
@@ -31,12 +29,6 @@ export function registerLazyMobileHandlers(
       return false
     }
     return dependencies.consumePendingUnpairedDeviceAuthFailure(event.sender.id)
-  })
-  ipcMain.handle('mobile:consumePendingPairingNotifications', (event) => {
-    if (event.sender.isDestroyed() || event.sender.getType() !== 'window') {
-      return []
-    }
-    return dependencies.consumePendingPairingNotifications(event.sender.id)
   })
   registerLazyIpcHandleGroup(LAZY_MOBILE_CHANNELS, async (ipc) => {
     const { registerMobileHandlers } = await import('./mobile')

@@ -36,7 +36,6 @@ import { getClaudeAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 import { SavedAccountList } from '../provider-account-list'
-import { orderedAccountList } from '../accounts-pane-order'
 
 export function renderClaudeAccountsSection(
   model: AccountsPaneSectionModel,
@@ -252,13 +251,7 @@ export function renderClaudeAccountsSection(
               </div>
             ) : null}
             <SavedAccountList
-              {...orderedAccountList(
-                model.accountOrder,
-                'claude',
-                claudeAccounts.accounts,
-                visibleClaudeAccounts,
-                claudeAction !== 'idle' || accountRuntimeUnavailable || wslCapabilitiesLoading
-              )}
+              accounts={visibleClaudeAccounts}
               resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
               t={t}
               getSearchText={(account) => {
@@ -293,9 +286,7 @@ export function renderClaudeAccountsSection(
                       )}
                 </AccountCardPlaceholder>
               }
-              renderAccount={(account, handle) =>
-                renderClaudeAccountRow(account, model, t, intlLocale, handle)
-              }
+              renderAccount={(account) => renderClaudeAccountRow(account, model, t, intlLocale)}
             />
           </div>
         </SearchableSetting>

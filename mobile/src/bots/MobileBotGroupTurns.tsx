@@ -1,5 +1,5 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { useMobileNativeChatVisualRenderer } from '../session/native-chat/visual/MobileNativeChatVisual'
@@ -44,31 +44,11 @@ import { useThemedStyles } from '../theme/themed-styles'
 export type MobileBotGroupSession = StructuredMobileSession & {
   groupTurnItems: ReturnType<typeof indexBotGroupJournal>
 }
-
-export function useMobileBotGroupSessions() {
-  const [sessions, setSessions] = useState<ReadonlyMap<string, MobileBotGroupSession>>(new Map())
-  const report = useCallback(
-    (id: string, session: MobileBotGroupSession | null) =>
-      setSessions((previous) => {
-        const next = new Map(previous)
-        if (session) {
-          next.set(id, session)
-        } else {
-          next.delete(id)
-        }
-        return next
-      }),
-    []
-  )
-  return { sessions, report }
-}
 const transcript = createStructuredQuestionProjection(projectStructuredAgentStartItem)
 
 export const MobileBotGroupReader = memo(function Reader({
   turn,
   client,
-  pairedHostClient = client,
-  sourceIdentity,
   support,
   report,
   onError,
@@ -77,8 +57,6 @@ export const MobileBotGroupReader = memo(function Reader({
 }: {
   turn: Pick<BotGroupTurn, 'sessionId' | 'agent'> & { operationIds: readonly string[] }
   client: RpcClient
-  pairedHostClient?: RpcClient
-  sourceIdentity?: string
   support: StructuredAgentSessionHostSupport
   visible: boolean
   connected: boolean
@@ -87,8 +65,7 @@ export const MobileBotGroupReader = memo(function Reader({
 }) {
   const session = useMobileStructuredAgentSession({
     client,
-    pairedHostClient,
-    sourceIdentity,
+    pairedHostClient: client,
     sessionId: turn.sessionId,
     agent: turn.agent,
     enabled: visible,
@@ -215,7 +192,7 @@ export function MobileBotGroupTurn({
     () =>
       nativeChatTurnFold({
         rows: messages.map((message) =>
-          nativeChatTurnFoldRow(message, turn.operationId, undefined, true)
+          nativeChatTurnFoldRow(message, turn.operationId, undefined)
         ),
         settledTurnKeys: new Set(settled ? [turn.operationId] : []),
         expandedTurnKeys: new Set(expanded ? [turn.operationId] : [])

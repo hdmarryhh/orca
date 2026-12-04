@@ -10,9 +10,9 @@ let pending:
       chat?: ThreadChat
       currentHost?: () => boolean
       hoveredPane?: { tabId: string; leafId: string }
+      focusingByHover?: boolean
     }
   | undefined
-let paneHoverFocusDepth = 0
 
 /** A newer navigation in this window takes precedence over a pending external bot thread link. */
 export function cancelPendingBotThreadOpen(): void {
@@ -53,16 +53,21 @@ export function noteBotThreadPaneActivation(
 }
 
 export function withBotThreadPaneHover(focus: () => void): void {
-  paneHoverFocusDepth++
+  const open = pending
+  if (!open || open.focusingByHover) {
+    focus()
+    return
+  }
+  open.focusingByHover = true
   try {
     focus()
   } finally {
-    paneHoverFocusDepth--
+    open.focusingByHover = false
   }
 }
 
 export function botThreadPaneHoverIsFocusing(): boolean {
-  return paneHoverFocusDepth > 0
+  return pending?.focusingByHover === true
 }
 
 export function bindPendingBotThreadChat(signal: AbortSignal, chat: ThreadChat): void {

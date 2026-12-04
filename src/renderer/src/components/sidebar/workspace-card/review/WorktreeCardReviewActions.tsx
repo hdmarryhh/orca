@@ -77,7 +77,7 @@ export function WorktreeCardLinkedReviewActions({
   review: WorktreeCardPrDisplay | null
   onOpenChange: (open: boolean) => void
   onOpenInOrca?: (event: MouseEvent, review?: WorktreeCardPrDisplay) => void
-  onUnlink?: () => void
+  onUnlink?: (item?: WorkspaceAttachment) => void
   closeHover: () => void
 }): React.JSX.Element {
   const url = item.url ?? review?.url
@@ -102,7 +102,7 @@ export function WorktreeCardLinkedReviewActions({
               )
           : undefined
       }
-      onUnlink={onUnlink}
+      onUnlink={onUnlink ? () => onUnlink(item) : undefined}
       closeHover={closeHover}
     />
   )

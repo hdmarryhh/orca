@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import { noteRepositoryRateLimitSpend } from '../../api/rate-limit'
 import type { GhExecOptions } from '../github-exec-scope'
-import { readGitHubGraphQLResponse, readWithWorkflowRunFallback } from './pr-check-graphql-read'
-import { withoutSupersededCheckRuns } from './pr-check-superseded-runs'
 
 type ConnectionKind = 'contexts' | 'suites'
 
@@ -24,11 +25,7 @@ export function isPendingApprovalSuiteWithoutRuns(conclusion: unknown, hasRuns: 
   )
 }
 
-export function prCheckRollupFields(
-  kind?: ConnectionKind,
-  detailed = false,
-  withWorkflowRun = true
-): string {
+export function prCheckRollupFields(kind?: ConnectionKind, detailed = false): string {
   return `commits(last: 1) { nodes { commit {
     oid
     ${
@@ -37,7 +34,7 @@ export function prCheckRollupFields(
       nodes { __typename ... on CheckRun {
         name databaseId status conclusion
         ${detailed ? 'detailsUrl url startedAt completedAt' : ''}
-        checkSuite { databaseId ${withWorkflowRun ? 'workflowRun { databaseId event workflow { databaseId } }' : ''} }
+        checkSuite { databaseId ${detailed ? 'workflowRun { databaseId }' : ''} }
       }
         ... on StatusContext { context state targetUrl createdAt } }
       pageInfo { hasNextPage endCursor }
@@ -82,13 +79,7 @@ const contextSchema = lazyZodSchema(() =>
       completedAt: z.string().nullish(),
       checkSuite: z.object({
         databaseId: z.number(),
-        workflowRun: z
-          .object({
-            databaseId: z.number().nullish(),
-            event: z.string().nullish(),
-            workflow: z.object({ databaseId: z.number().nullish() }).nullish()
-          })
-          .nullish()
+        workflowRun: z.object({ databaseId: z.number().nullish() }).nullish()
       })
     }),
     z.object({
@@ -212,7 +203,7 @@ async function collectPRCheckPages(
   }
   const contexts = await collect('contexts', (commit) => commit.statusCheckRollup?.contexts)
   const suites = await collect('suites', (commit) => commit.checkSuites)
-  return { headSha: initial.oid, ...withoutSupersededCheckRuns(contexts, suites) }
+  return { headSha: initial.oid, contexts, suites }
 }
 
 export function prCheckRollupRows({ contexts, suites }: PRCheckPages): unknown[] {
@@ -250,31 +241,33 @@ export function createPRCheckRollupPageReader(
       ...(kind !== 'suites' ? ['$checksCursor: String'] : []),
       ...(kind !== 'contexts' ? ['$suitesCursor: String'] : [])
     ].join(', ')
-    const variableArgs = [
-      '-F',
-      `number=${number}`,
-      ...(cursor ? ['-f', `${kind === 'suites' ? 'suitesCursor' : 'checksCursor'}=${cursor}`] : [])
-    ]
-    const { payload, failure } = await readWithWorkflowRunFallback(
-      repository,
-      options,
-      (withWorkflowRun) =>
-        readGitHubGraphQLResponse(
-          repository,
-          options,
-          `query($owner: String!, $repo: String!, $number: Int!,
+    const query = `query($owner: String!, $repo: String!, $number: Int!,
       ${cursors}) {
       repository(owner: $owner, name: $repo) { pullRequest(number: $number) {
-        number headRefOid ${prCheckRollupFields(kind, detailed, withWorkflowRun)}
+        number headRefOid ${prCheckRollupFields(kind, detailed)}
       } }
-    }`,
-          variableArgs
-        )
-    )
-    if (failure) {
-      throw failure.error
+    }`
+    const args = [
+      'api',
+      'graphql',
+      '-f',
+      `query=${query}`,
+      '-f',
+      `owner=${repository.owner}`,
+      '-f',
+      `repo=${repository.repo}`,
+      '-F',
+      `number=${number}`
+    ]
+    if (cursor) {
+      args.push('-f', `${kind === 'suites' ? 'suitesCursor' : 'checksCursor'}=${cursor}`)
     }
-    const page = pageSchema.parse(payload)
+    noteRepositoryRateLimitSpend(repository, 'graphql', 1, options)
+    const { stdout } = await ghExecFileAsync(args, {
+      ...options,
+      ...githubHostExecOptions(repository)
+    })
+    const page = pageSchema.parse(JSON.parse(stdout))
     if (page.errors?.length) {
       throw new Error('Incomplete PR checks response')
     }

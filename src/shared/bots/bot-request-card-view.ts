@@ -15,10 +15,6 @@ export const BOT_REQUEST_CARD_COPY = {
 
 export type BotRequestCardSay = BotCardSay<keyof typeof BOT_REQUEST_CARD_COPY>
 
-export function sentRequestHeading(purpose: BotRequestCard['purpose']): 'asked' | 'handedTo' {
-  return purpose === 'question' ? 'asked' : 'handedTo'
-}
-
 export type BotRequestCardDot = 'done' | 'interrupted' | 'permission' | 'working'
 
 export type BotRequestCardView = {
@@ -71,7 +67,11 @@ export function botRequestCardView(
   say: BotRequestCardSay
 ): BotRequestCardView {
   const sent = Boolean(card.messageId)
-  const heading = say(sent ? sentRequestHeading(card.purpose) : 'notSentTo')
+  const heading = !sent
+    ? say('notSentTo')
+    : card.purpose === 'question'
+      ? say('asked')
+      : say('handedTo')
   const refusal =
     card.refusal && Object.hasOwn(REFUSAL_COPY, card.refusal)
       ? REFUSAL_COPY[card.refusal]

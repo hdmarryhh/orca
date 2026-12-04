@@ -16,9 +16,8 @@ import {
 } from './agent-session-context-clear'
 
 export type StructuredAgentContextUsage = {
-  /** Null, with the window, when the provider states only a percentage. */
-  usedTokens: number | null
-  windowTokens: number | null
+  usedTokens: number
+  windowTokens: number
   /** Rounded and unclamped, so an over-limit session reads above 100. */
   percentage: number
   /** True when the count comes from the last response rather than a report. */
@@ -126,15 +125,6 @@ function summarizeStructuredAgentContextFacts({
       percentage: fact.percentage,
       estimated: false,
       categories: fact.categories
-    }
-  }
-  if (fact?.kind === 'percentage') {
-    return {
-      usedTokens: null,
-      windowTokens: null,
-      percentage: Math.round(fact.percentage),
-      estimated: false,
-      categories: []
     }
   }
   // `unknown`, or a kind a newer host writes that this client cannot measure.

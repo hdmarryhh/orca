@@ -21,13 +21,7 @@ export type AutomationOnceEffects = {
 }
 
 export type AutomationTriggerRunContext = {
-  store: Pick<
-    Store,
-    | 'listAutomations'
-    | 'listAutomationRuns'
-    | 'getLatestAutomationOccurrence'
-    | 'getAutomationScheduleSpreadMs'
-  >
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns' | 'getLatestAutomationOccurrence'>
   runs: AutomationRunWriter
   /** The wait the wake gate imposed before this scheduler pass. */
   wakeGateDelayMs: number
@@ -60,15 +54,7 @@ export async function runScheduledOccurrence(
     await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
-  if (
-    missedBeyondGrace({
-      automation,
-      scheduledFor,
-      now,
-      wakeGateDelayMs: ctx.wakeGateDelayMs,
-      spreadMs: ctx.store.getAutomationScheduleSpreadMs(automation, scheduledFor)
-    })
-  ) {
+  if (missedBeyondGrace({ automation, scheduledFor, now, wakeGateDelayMs: ctx.wakeGateDelayMs })) {
     await recordMissedRun({ runs: ctx.runs, automation, scheduledFor })
     await ctx.runs.advanceNextRun(automation.id, now)
     return

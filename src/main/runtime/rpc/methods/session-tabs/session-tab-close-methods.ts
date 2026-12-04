@@ -1,19 +1,17 @@
 import { withSpan } from '../../../../observability/tracer'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
-import { defineLayoutWriteMethod } from '../../layout-write-method'
+import { defineMethod } from '../../core'
 import {
   CloseLifecycleTab,
-  CloseTab,
-  WorktreeTabSelector
+  CloseTab
 } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import { assertProjectedSessionTabVisible } from './session-tab-browser-placement-projection'
 import { assertAgentSessionTabDestructiveMutationSupported } from './session-tab-agent-status-projection'
 import { projectSessionTabsForClient } from './session-tabs-inventory'
 
 export const SESSION_TAB_CLOSE_METHODS = [
-  defineLayoutWriteMethod({
+  defineMethod({
     name: 'session.tabs.close',
     permission: 'workspace',
     params: CloseTab,
@@ -95,7 +93,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
       )
     }
   }),
-  defineLayoutWriteMethod({
+  defineMethod({
     name: 'session.tabs.closeLifecycle',
     permission: 'workspace',
     params: CloseLifecycleTab,
@@ -128,7 +126,6 @@ export const SESSION_TAB_CLOSE_METHODS = [
             params.tabId,
             {
               reason: params.reason,
-              // COMPAT(layout-owner): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
               expectedPublicationEpoch: params.publicationEpoch,
               expectedTerminalHandle: params.terminal,
               ...(context.pairedDeviceId ? { clientNavigationId: context.pairedDeviceId } : {})
@@ -158,17 +155,5 @@ export const SESSION_TAB_CLOSE_METHODS = [
         }
       )
     }
-  }),
-  // Main-owned workspaces only; switch-off builds do not register or expose this method.
-  ...(ORCA_LAYOUT_OWNER_IS_MAIN
-    ? [
-        defineLayoutWriteMethod({
-          name: 'session.tabs.reopenClosed',
-          permission: 'workspace',
-          params: WorktreeTabSelector,
-          handler: async (params, { runtime, pairedDeviceId, clientKind }) =>
-            runtime.reopenClosedSessionTab(params.worktree, { pairedDeviceId, clientKind })
-        })
-      ]
-    : [])
+  })
 ]

@@ -1,9 +1,7 @@
 // `orca bot item …`: a bot's items over `bots.items.*`. Writes run from the bot's own chat, which the
 // host checks.
-import { access } from 'node:fs/promises'
 import { z } from 'zod'
 import type { BotItemStatus } from '../../shared/bots/bot-items'
-import { terminalWorkerTargetOfRef } from '../../shared/bots/bot-item-terminal-ref'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/bot-item-version-capability'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -111,27 +109,11 @@ function files(flags: Flags, cwd: string): { files?: string[] } {
   return paths.length > 0 ? { files: paths } : {}
 }
 
-/** Keep a real bare file whose name matches a terminal handle shape from being refused by the host. */
-async function linkRefArg(ref: string, cwd: string): Promise<string> {
-  const trimmed = ref.trim()
-  if (terminalWorkerTargetOfRef(trimmed) !== null) {
-    try {
-      await access(resolveCallerFilePath(trimmed, cwd))
-      return `file:${trimmed}`
-    } catch {
-      return ref
-    }
-  }
-  return ref
-}
-
 export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
   'bot item add': async (ctx) => {
     const { flags, cwd } = ctx
     const status = getOptionalStringFlag(flags, 'status')
-    const links = await Promise.all(
-      getRepeatedStringFlag(flags, 'link').map((ref) => linkRefArg(ref, cwd))
-    )
+    const links = getRepeatedStringFlag(flags, 'link')
     await write(ctx, 'bots.items.add', {
       title: getRequiredStringFlag(flags, 'title'),
       ...optional('description', await readTextOrFileFlag(flags, cwd, 'description', false)),
@@ -194,9 +176,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
   'bot item link': async (ctx) => {
     await write(ctx, 'bots.items.link', {
       item: itemId(ctx.flags),
-      refs: await Promise.all(
-        getRepeatedStringFlag(ctx.flags, 'ref').map((ref) => linkRefArg(ref, ctx.cwd))
-      )
+      refs: getRepeatedStringFlag(ctx.flags, 'ref')
     })
   },
   'bot item list': async ({ flags, client, json }) => {

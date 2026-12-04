@@ -262,12 +262,6 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     displayName: 'DeepSeek Harness',
     globalSegments: null,
     workspaceSegments: null
-  },
-  {
-    id: 'reasonix',
-    displayName: 'Reasonix',
-    globalSegments: null,
-    workspaceSegments: null
   }
 ] satisfies SkillInstallProviderEntry[])
 

@@ -90,13 +90,12 @@ export function buildCandidateLogicalLinesForBufferPosition(
 export function findTerminalFileLinksAtBufferPosition(
   buffer: TerminalLinkBuffer,
   position: TerminalLinkBufferPosition,
-  terminalColumns: number,
-  windowsHost = false
+  terminalColumns: number
 ): { links: TerminalFileLinkAtBufferPosition[]; guesses: TerminalFileLinkAtBufferPosition[] } {
   const links: TerminalFileLinkAtBufferPosition[] = []
   const guesses: TerminalFileLinkAtBufferPosition[] = []
   for (const logicalLine of buildCandidateLogicalLinesForBufferPosition(buffer, position.y)) {
-    const readings = extractTerminalFileLinkReadings(logicalLine.text, windowsHost)
+    const readings = extractTerminalFileLinkReadings(logicalLine.text)
     const covering = (parsed: ParsedTerminalFileLink): boolean => {
       const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
       return range !== null && rangeContainsBufferPosition(range, position, terminalColumns)

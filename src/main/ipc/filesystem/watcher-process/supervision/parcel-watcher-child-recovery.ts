@@ -14,46 +14,16 @@ import type { WatcherProcessCrashFuse } from './parcel-watcher-crash-fuse'
 import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
 import type { WatcherProcessSubscriptionRecord } from '../parcel-watcher-process-subscription'
 
-export type WatcherRecoveryBindings = {
-  records: Map<number, WatcherProcessSubscriptionRecord>
-  pendingUnsubscribes: Map<number, PendingWatcherUnsubscribe>
-  cancelledSubscribes: WatcherCancellationTracker
-  crashFuse: WatcherProcessCrashFuse
-  ensureWatcherProcess: () => ChildProcess | null
-  sendSubscribe: (child: ChildProcess, record: WatcherProcessSubscriptionRecord) => void
-  removeCanary: () => void
-}
-
-/** Replay live records when a dead-but-draining child is replaced before its onGone runs. */
-export function replayRecordsOntoReplacementChild(
-  replacedChild: ChildProcess,
-  replacement: ChildProcess,
-  existingRecords: readonly WatcherProcessSubscriptionRecord[],
-  bindings: Pick<
-    WatcherRecoveryBindings,
-    'records' | 'pendingUnsubscribes' | 'cancelledSubscribes' | 'sendSubscribe'
-  >
-): void {
-  bindings.cancelledSubscribes.completeForChild(replacedChild)
-  resolvePendingWatcherUnsubscribes(bindings.pendingUnsubscribes)
-  for (const record of existingRecords) {
-    if (bindings.records.get(record.id) === record) {
-      record.interrupted = true
-      bindings.sendSubscribe(replacement, record)
-    }
-  }
-}
-
 export function recoverWatcherRecordsAfterChildGone(
-  bindings: Pick<
-    WatcherRecoveryBindings,
-    'records' | 'crashFuse' | 'ensureWatcherProcess' | 'sendSubscribe' | 'removeCanary'
-  >,
+  records: Map<number, WatcherProcessSubscriptionRecord>,
+  crashFuse: WatcherProcessCrashFuse,
   shutdownRequested: boolean,
+  ensureWatcherProcess: () => ChildProcess | null,
+  sendSubscribe: (child: ChildProcess, record: WatcherProcessSubscriptionRecord) => void,
+  removeCanary: () => void,
   code?: number | null,
   signal?: NodeJS.Signals | null
 ): void {
-  const { records, crashFuse, ensureWatcherProcess, sendSubscribe, removeCanary } = bindings
   if (code !== undefined && (code !== 0 || signal)) {
     console.error(
       `[parcel-watcher-process] watcher process exited (code=${code}, signal=${signal})`
@@ -93,19 +63,32 @@ export function recoverWatcherRecordsAfterChildGone(
 
 export async function terminateDisconnectedWatcherChild(
   child: ChildProcess,
-  bindings: WatcherRecoveryBindings,
-  onTerminationFinished: (exited: boolean) => boolean
+  records: Map<number, WatcherProcessSubscriptionRecord>,
+  pendingUnsubscribes: Map<number, PendingWatcherUnsubscribe>,
+  cancelledSubscribes: WatcherCancellationTracker,
+  crashFuse: WatcherProcessCrashFuse,
+  onTerminationFinished: (exited: boolean) => boolean,
+  ensureWatcherProcess: () => ChildProcess | null,
+  sendSubscribe: (child: ChildProcess, record: WatcherProcessSubscriptionRecord) => void,
+  removeCanary: () => void
 ): Promise<void> {
   const exited = await terminateWatcherChild(child)
   const error = exited ? undefined : createWatcherChildTerminationFailure(child)
-  bindings.cancelledSubscribes.completeForChild(child, error)
+  cancelledSubscribes.completeForChild(child, error)
   const shouldRestore = onTerminationFinished(exited)
-  resolvePendingWatcherUnsubscribes(bindings.pendingUnsubscribes, error)
+  resolvePendingWatcherUnsubscribes(pendingUnsubscribes, error)
   if (error) {
-    failAllWatcherSubscriptions(bindings.records, error)
+    failAllWatcherSubscriptions(records, error)
     throw error
   }
   if (shouldRestore) {
-    recoverWatcherRecordsAfterChildGone(bindings, false)
+    recoverWatcherRecordsAfterChildGone(
+      records,
+      crashFuse,
+      false,
+      ensureWatcherProcess,
+      sendSubscribe,
+      removeCanary
+    )
   }
 }

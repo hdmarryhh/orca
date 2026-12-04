@@ -7,7 +7,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-export function isFileFacts(value: unknown): boolean {
+function isFileFacts(value: unknown): boolean {
   return (
     isRecord(value) &&
     typeof value.path === 'string' &&

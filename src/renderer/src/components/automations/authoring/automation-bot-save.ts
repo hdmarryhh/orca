@@ -110,12 +110,9 @@ export async function saveBotAutomation(
       prompt: draft.prompt,
       // Unchanged, it is left out, so an automation whose bot was deleted can still be renamed.
       ...(isSameBotTarget(current?.bot, bot) ? {} : { bot }),
+      timezone,
       missedRunGraceMinutes,
-      ...botSchedulePatch(draft.eventsOnly === true, current, {
-        rrule,
-        dtstart: time.now,
-        timezone
-      })
+      ...botSchedulePatch(draft.eventsOnly === true, current, { rrule, dtstart: time.now })
     }
     const saved = await saveExistingAutomation(
       context,

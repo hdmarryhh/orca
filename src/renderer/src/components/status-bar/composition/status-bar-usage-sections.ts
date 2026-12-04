@@ -4,7 +4,6 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { isCursorUsageBucket } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
-import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatRateLimitWindowChipLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
@@ -50,10 +49,7 @@ export function getStatusBarUsageSections(
   if (p.buckets?.length) {
     // Antigravity pool names vary by account tier.
     const buckets = p.buckets.filter(
-      (bucket) =>
-        p.provider === 'antigravity' ||
-        isCursorUsageBucket(bucket.name) ||
-        (p.provider === 'copilot' && bucket.name === COPILOT_AIC_BUCKET_NAME)
+      (bucket) => p.provider === 'antigravity' || isCursorUsageBucket(bucket.name)
     )
     if (buckets.length > 0) {
       return buckets.map((bucket) => ({

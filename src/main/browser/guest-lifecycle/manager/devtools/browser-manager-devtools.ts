@@ -1,7 +1,6 @@
 import { webContents } from 'electron'
 import { BrowserManagerRemoteDownloads } from '../downloads/browser-manager-remote-downloads'
 import type { BrowserDevToolsDockBounds } from '../../../../../shared/browser/devtools/browser-devtools-dock'
-import { readBrowserGuestSemanticVisibility } from '../registration/browser-guest-idle-protection'
 
 export abstract class BrowserManagerDevTools extends BrowserManagerRemoteDownloads {
   async openDevTools(
@@ -71,31 +70,15 @@ export abstract class BrowserManagerDevTools extends BrowserManagerRemoteDownloa
     }
   }
 
-  /** Handles a managed page or its DevTools; hidden pages yield to the invoking window. */
-  toggleDevToolsOfFocusedPage(
-    focused: Electron.WebContents,
-    window: Electron.BrowserWindow | null
-  ): boolean {
+  /** Toggles the page DevTools of `focused` (the page or its DevTools); false if it is neither. */
+  toggleDevToolsOfFocusedPage(focused: Electron.WebContents): boolean {
     for (const [browserTabId, guestId] of this.webContentsIdByTabId) {
       const guest = webContents.fromId(guestId)
       if (!guest || guest.isDestroyed()) {
         continue
       }
-      if (guest.devToolsWebContents === focused) {
-        this.closeGuestDevTools(guest)
-        return true
-      }
-      if (guest !== focused) {
+      if (guest !== focused && guest.devToolsWebContents !== focused) {
         continue
-      }
-      if (
-        window &&
-        (this.resolveRendererForBrowserTab(browserTabId) !== window.webContents ||
-          readBrowserGuestSemanticVisibility(guest) !== true)
-      ) {
-        // A retained guest can inherit root-view focus; never pass it back to native routing.
-        window.webContents.toggleDevTools()
-        return true
       }
       if (
         this.devToolsDock.isOpening(guest.id) ||

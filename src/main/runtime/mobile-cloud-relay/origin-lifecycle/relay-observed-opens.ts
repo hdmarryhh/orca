@@ -33,8 +33,7 @@ export class RelayObservedOpens {
       kind,
       relayDeviceId,
       // Attach began before this control; remaining budget cannot exceed the contract deadline.
-      attachDeadlineMs: RELAY_HOST_ATTACH_DEADLINE_MS,
-      ...(observed?.e2eeHello ? { e2eeHello: observed.e2eeHello } : {})
+      attachDeadlineMs: RELAY_HOST_ATTACH_DEADLINE_MS
     }
   }
 

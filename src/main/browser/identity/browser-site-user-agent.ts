@@ -5,7 +5,6 @@ import {
 } from './browser-process-user-agent'
 import {
   isChromeShapedSiteHost,
-  isHeaderRewriteSiteHost,
   isTeamsHost
 } from '../../../shared/browser/identity/browser-site-hosts'
 
@@ -45,11 +44,6 @@ export function googleAuthUserAgent(): string {
 export function isChromeShapedSiteUrl(rawUrl: string): boolean {
   const hostname = hostnameOf(rawUrl)
   return hostname !== null && isChromeShapedSiteHost(hostname)
-}
-
-export function isHeaderRewriteSiteUrl(rawUrl: string): boolean {
-  const hostname = hostnameOf(rawUrl)
-  return hostname !== null && isHeaderRewriteSiteHost(hostname)
 }
 
 // Equals the process UA in Cleaned mode, so the rule only changes anything under Native.
