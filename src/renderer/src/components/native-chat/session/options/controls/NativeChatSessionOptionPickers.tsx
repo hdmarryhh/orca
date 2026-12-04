@@ -18,6 +18,7 @@ import {
   nativeChatOptionsPillTitle,
   nativeChatSessionOptionActionLabel,
   nativeChatSessionChoiceLabel,
+  nativeChatSessionChoiceShortLabel,
   selectedNativeChatChoice,
   nativeChatSessionOptionDisabledReason
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
@@ -31,7 +32,6 @@ import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWrit
 import { NativeChatSessionOptionPickerTrigger } from './NativeChatSessionOptionPickerTrigger'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatHarnessSwitcherPopover } from './NativeChatHarnessSwitcherPopover'
-import { harnessSwitchOptionsLabel } from './native-chat-harness-switcher-options'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { useNativeChatViewGuard } from '../../../pane/ownership/native-chat-view-memory'
@@ -146,18 +146,21 @@ function SessionOptionPopover(props: {
   const targetSelection = harnessSwitch?.pickedTargetSelection
   const shownAgent = harnessSwitch ? harnessSwitch.selectedAgent : null
   const shownAgentLabel = shownAgent ? structuredAgentLabel(shownAgent) : null
-  const modelLabel =
-    harnessSwitch?.targetModelLabel ??
-    targetSelection?.options?.model ??
-    (pendingSwitch ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel) : liveModelLabel)
-  const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
-  const optionsLabel = harnessSwitchOptionsLabel(
-    targetSelection,
-    pendingSwitch,
-    liveOptionsLabel,
-    say
-  )
-  const baseTooltipLabel = pendingSwitch
+  // A pick for another agent shows its own model and effort, never the live agent's.
+  const picked = Boolean(targetSelection || pendingSwitch)
+  const pickedEffort = targetSelection ? targetSelection.options?.effort : pendingSwitch?.effort
+  const modelLabel = targetSelection
+    ? (harnessSwitch?.targetModelLabel ?? targetSelection.options?.model ?? shownAgentLabel ?? '')
+    : pendingSwitch
+      ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel)
+      : liveModelLabel
+  const pickedEffortChoice = pickedEffort ? { value: pickedEffort, label: pickedEffort } : null
+  const optionsLabel = picked
+    ? pickedEffortChoice
+      ? nativeChatSessionChoiceShortLabel(pickedEffortChoice, say, 'effort')
+      : ''
+    : nativeChatOptionValuesLabel(options, say)
+  const baseTooltipLabel = picked
     ? [modelLabel, shownAgentLabel !== modelLabel ? shownAgentLabel : null, optionsLabel || null]
         .filter(Boolean)
         .join(' · ')
@@ -178,9 +181,7 @@ function SessionOptionPopover(props: {
       )
     : null
   const modelName =
-    knownModel || pendingSwitch
-      ? pillAccessibleName(modelTitle, baseTooltipLabel, t)
-      : baseTooltipLabel
+    knownModel || picked ? pillAccessibleName(modelTitle, baseTooltipLabel, t) : baseTooltipLabel
   const optionsTitle = nativeChatOptionsPillTitle(options, say)
   const modelReason = nativeChatSessionOptionDisabledReason(model.disabledReason, say)
   const optionsReason =
@@ -229,14 +230,14 @@ function SessionOptionPopover(props: {
         tooltipLabel={baseTooltipLabel}
         pendingSwitchHint={pendingSwitchHint}
         accessibleName={
-          optionsLabel && !pendingSwitch
+          optionsLabel && !picked
             ? `${modelName}, ${pillAccessibleName(optionsTitle, optionsLabel, t)}`
             : modelName
         }
         disabled={!canOpen}
         disabledReason={harnessSwitch ? null : (modelReason ?? optionsReason)}
         dispatched={
-          !pendingSwitch &&
+          !picked &&
           (sessionOptionDispatchUnconfirmed(model) ||
             options.some(sessionOptionDispatchUnconfirmed))
         }
