@@ -98,7 +98,7 @@ export function useFeishuConfiguration() {
         if (cmd.action === 'profile') {
           setProfiles((p) => [...new Set([...p, cmd.profile])])
         }
-        setNotice(success)
+        setNotice(cmd.action === 'check' && !r.verified ? undefined : success)
       })
       .catch(() => setProblem('storage'))
       .finally(() => {

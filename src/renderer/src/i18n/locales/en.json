@@ -26,7 +26,7 @@
     "chat": "Conversation ID",
     "chatHelp": "Use the chat_id from a message event received by this app.",
     "session": "Orca chat",
-    "sessionHelp": "Create a dedicated native chat first. Choose it here or paste its session ID.",
+    "sessionHelp": "Choose a dedicated native chat, or use Copy Orca Session ID in its context menu and paste the ID here.",
     "operators": "Allowed operators",
     "operatorsHelp": "Enter sender open IDs from this app, separated by commas. These users can use the tools available to the selected Orca chat.",
     "import": "Import a CLI configuration copy",

@@ -26,7 +26,7 @@
     "chat": "飞书会话 ID",
     "chatHelp": "填写此应用收到的消息事件中的 chat_id。",
     "session": "Orca 会话",
-    "sessionHelp": "先创建专用 Orca 原生会话，再在此选择或粘贴会话 ID。",
+    "sessionHelp": "选择专用 Orca 原生会话，或在会话的右键菜单中选择「复制 Orca 会话 ID」，再将 ID 粘贴到此处。",
     "operators": "允许的操作者",
     "operatorsHelp": "填写此应用消息事件中的发送者 Open ID，以逗号分隔。这些用户可调用所选 Orca 会话的工具。",
     "import": "导入 CLI 配置副本",

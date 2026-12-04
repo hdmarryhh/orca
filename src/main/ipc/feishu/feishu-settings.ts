@@ -171,8 +171,10 @@ export function registerFeishuHandlers(ipc: IpcHandleRegistrar) {
           if (writing) {
             throw new FeishuFailure('busy')
           }
-          await listener.start(file, cmd.action === 'check')
-          break
+          return {
+            verified: await listener.start(file, cmd.action === 'check'),
+            status: listener.status
+          }
         case 'profile':
         case 'save':
         case 'import': {
@@ -222,6 +224,7 @@ export function registerFeishuHandlers(ipc: IpcHandleRegistrar) {
           } finally {
             await unlink(candidate)
           }
+          listener.configurationSaved()
           return { status: listener.status, saved }
         }
       }

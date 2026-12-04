@@ -34,7 +34,7 @@ export class FeishuListener {
       await runOrca(['feishu', 'check', '--config', config], 'check', env, controller.signal)
       if (controller.signal.aborted || checkOnly) {
         this.status = { phase: 'stopped' }
-        return
+        return !controller.signal.aborted
       }
       const { entry, ...spec } = orcaProcess({ ...env, ORCA_FEISHU_DESKTOP: '1' })
       const child = spawnProcess({
@@ -66,8 +66,10 @@ export class FeishuListener {
           }
         }
       })
-      child.on('error', () => this.stop('listener'))
-      child.once('close', () => {
+      const settled = () => {
+        if (this.child !== child) {
+          return
+        }
         clearTimeout(this.deadline)
         this.child = undefined
         const { phase, problem } = this.status
@@ -75,29 +77,55 @@ export class FeishuListener {
           phase === 'stopping' && !problem
             ? { phase: 'stopped' }
             : { phase: 'error', problem: problem ?? 'listener' }
+      }
+      // Electron can omit close after the parent explicitly disconnects the IPC channel.
+      child.once('exit', settled)
+      child.once('close', settled)
+      child.on('error', () => {
+        if (!child.pid) {
+          settled()
+        } else if (this.child === child) {
+          this.stop('listener')
+        }
       })
+      return true
     } catch (error) {
       if (controller.signal.aborted) {
         this.status = { phase: 'stopped' }
-      } else {
-        const problem = error instanceof FeishuFailure ? error.problem : 'listener'
-        this.status = { phase: 'error', problem }
-        throw new FeishuFailure(problem)
+        return false
       }
+      const problem = error instanceof FeishuFailure ? error.problem : 'listener'
+      this.status = { phase: 'error', problem }
+      throw new FeishuFailure(problem)
     } finally {
       this.pending = undefined
     }
   }
 
+  configurationSaved() {
+    if (!this.active && this.status.phase === 'error') {
+      this.status = { phase: 'stopped' }
+    }
+  }
+
   stop(problem?: FeishuProblem) {
-    if (!this.active) {
+    if (!this.active || this.status.phase === 'stopping') {
       return
     }
     this.status = { phase: 'stopping', problem }
     clearTimeout(this.deadline)
     this.pending?.abort()
-    if (this.child?.connected) {
-      this.child.disconnect()
+    const child = this.child
+    if (child?.connected) {
+      child.disconnect()
+    }
+    if (child) {
+      this.deadline = setTimeout(() => {
+        if (this.child === child) {
+          this.status = { phase: 'stopping', problem: 'timeout' }
+          child.kill('SIGKILL')
+        }
+      }, 45_000)
     }
   }
 }

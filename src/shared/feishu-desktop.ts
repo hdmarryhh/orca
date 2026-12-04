@@ -38,6 +38,7 @@ export type FeishuRequest =
 
 export type FeishuResponse = {
   status: FeishuStatus
+  verified?: boolean
   saved?: FeishuSaved | null
   profiles?: string[]
   sessions?: { id: string; label: string }[]
