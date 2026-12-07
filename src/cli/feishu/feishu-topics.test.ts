@@ -36,7 +36,7 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
       targets: string[] = [],
       threads: boolean[] = []
     let fail = true,
-      classification = 'NEW',
+      classification = 'HAL NEW',
       classifierTurn = false
     const client = new RuntimeClient(dir)
     vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
@@ -141,7 +141,7 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
     await deliver()
     ingest('native', false, { thread_id: 'omt_first' })
     await deliver()
-    classification = inbox.state.threadBindings![1]!.id
+    classification = `HAL ${inbox.state.threadBindings![1]!.id}`
     ingest('implicit', false)
     await deliver()
     classification = 'unrecognized'

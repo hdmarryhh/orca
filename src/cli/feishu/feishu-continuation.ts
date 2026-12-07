@@ -44,23 +44,35 @@ export async function acceptsContinuation(
     if (result.status === 'timed_out') {
       return false
     }
-    if (
-      result.status !== 'done' ||
-      result.turn !== 'own' ||
-      result.outcome !== 'success' ||
-      (job.candidates
-        ? !(
-            job.candidates.includes(result.reply?.trim() ?? '') ||
-            (job.newTopicAllowed && result.reply?.trim() === 'NEW')
-          )
-        : result.reply?.trim() !== 'CONTINUE')
-    ) {
+    if (result.status !== 'done' || result.turn !== 'own' || result.outcome !== 'success') {
       inbox.finish(job, false)
       return false
     }
-    if (job.candidates && result.reply?.trim() !== 'NEW') {
-      job.topic = result.reply?.trim()
+    const answer = result.reply?.trim()
+    if (job.groupDecision) {
+      const decision = answer?.startsWith('HAL ') ? answer.slice(4) : undefined
+      if (decision === 'CLARIFY' && job.groupDecision === 'topics') {
+        delete job.topic
+        job.clarifying = true
+        job.groupReply = true
+        job.phase = 'replying'
+        job.replies = ['你是指哪件事？请带上事项名称，或引用那件事里我的回复。']
+      } else if (decision && job.candidates?.includes(decision)) {
+        if (job.groupDecision === 'topics') {
+          job.topic ??= decision
+        }
+      } else if (!(decision === 'NEW' && job.groupDecision === 'topics') && !job.newTopicAllowed) {
+        inbox.finish(job, false)
+        return false
+      }
+    } else if (job.candidates && answer && job.candidates.includes(answer)) {
+      job.topic = answer
       job.groupReply = !job.newTopicAllowed
+    } else if (
+      !(job.candidates ? job.newTopicAllowed && answer === 'NEW' : answer === 'CONTINUE')
+    ) {
+      inbox.finish(job, false)
+      return false
     }
     classification.phase = 'accepted'
     inbox.save()

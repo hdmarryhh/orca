@@ -230,12 +230,13 @@ export async function deliverFeishuJob(
     return
   }
   await endProcessing(config.profile, inbox, job)
-  await publishFeishuReply(config, inbox, job, reply)
+  await publishFeishuReply(config, authorized.destination, inbox, job, reply)
   if (incident) {
     incident.stage++
   }
   if (
     authorized.destination.continuationSession &&
+    !authorized.destination.autoTopics &&
     !job.meetingId &&
     job.replies?.length &&
     message.sender_type === 'user' &&
@@ -245,8 +246,13 @@ export async function deliverFeishuJob(
     const current = topics[job.session] ?? []
     topics[job.session] = [
       ...current.slice(-7),
-      { id: message.message_id, text: message.content.slice(0, 500), at: Date.now() }
+      {
+        id: message.message_id,
+        text: message.content.slice(0, 500),
+        at: Date.now(),
+        operator: message.sender_id
+      }
     ]
   }
-  inbox.finish(job)
+  inbox.finish(job, !job.clarifying)
 }

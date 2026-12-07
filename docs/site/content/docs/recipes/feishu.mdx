@@ -54,7 +54,20 @@ orca feishu listen --config feishu.json
 | `tracking: {"timezone":"Asia/Singapore"}` | Admit messages from listed operators even without a mention. Ask the agent to identify action items and status changes, and accept changes supported by an exact quote. Follow-ups return to the originating message during the configured working calendar. |
 | `meetingName: "Orca"`                     | Enable meeting commands and allow operators to address the assistant by this name in a meeting. Grant meeting bot join, event-read, leave and message-send access.                                                                                           |
 
-Set `autoTopics` to `{"workspace":"<existing workspace ID>","agent":"codex"}` on a group-wide route to create a background native Orca chat for each new topic. The launch uses the chosen agent's workspace permissions. Supported agents are Codex and Claude. Native thread IDs, quoted messages and confirmed bot replies reconnect to the same chat after restart. A host must support replayable background chat launches. With `continuationSession`, an addressed message can start a new topic, and an unaddressed message continues only when the classifier picks a known topic. A recognized unthreaded continuation receives a room reply. Activating `tracking` also admits ambient operator messages for project work.
+Set `autoTopics` to `{"workspace":"<existing workspace ID>","agent":"codex"}` on a group-wide route to create a background native Orca chat for each new topic. The launch uses the chosen agent's workspace permissions. Supported agents are Codex and Claude. Native thread IDs, quoted messages and confirmed bot replies reconnect to the same chat after restart. A host must support replayable background chat launches. An unthreaded follow-up recognized by the classifier receives a room reply. Activating `tracking` separately admits ambient operator messages for project work.
+
+To recognize ordinary messages addressed to HAL and give each matter its own Orca chat, add both fields below to the existing group-wide route. Keep its `chat`, `operators` and `session`. Choose an existing workspace with `orca worktree current --json` on the target host. Use a separate classifier chat reserved for this route, with tools disabled.
+
+```json
+{
+  "autoTopics": { "workspace": "id:<worktree ID>", "agent": "codex" },
+  "continuationSession": "orca_session_id:<classifier chat ID>"
+}
+```
+
+Use a Feishu app version subscribed to `im.message.receive_v1` and approved for the tenant scope `im:message.group_msg`. The group-mention scope alone delivers only mentions. Run `orca feishu check --config feishu.json`, then restart the listener with the checked file. For a desktop-managed listener, stop it, import the edited configuration copy and start it again.
+
+For a group-wide route with tracking off, the classifier first identifies whom the operator is addressing. A direct request to HAL can open the first matter. An answer to HAL’s question can continue an existing one. When HAL is clearly addressed but the intended matter is unclear, it asks the operator to name it or quote a previous answer. The classifier uses up to 16 locally observed messages and confirmed replies from the last 30 minutes, with up to 500 characters per excerpt, and up to eight answered matters from the previous day. Its input includes speakers, mentions and reply anchors. Human conversation and uncertain addressees stay quiet. Native quotes and bound threads still route directly when appropriate. Older topic bindings without a recorded operator remain reachable through their native anchors.
 
 Enable `processingStatus` to add a Typing reaction while a user request runs. After three minutes the bot can post one temporary working notice. On settlement it removes the notice and reaction. A failed turn can leave a CrossMark. Grant the bot permission to create and remove its reactions and recall its own notice. Expired or unconfirmed cleanup receipts are available in the journal. For voice notes, set `voiceModel` to an absolute path to an installed whisper.cpp model and install FFmpeg and `whisper-cli` on the listener host.
 
@@ -86,7 +99,7 @@ Alert rules can group cards from `alertSenders`, recognize recovery, flag bursts
 ]
 ```
 
-For an unthreaded group, set `continuationSession` to a second dedicated, tool-free Orca chat to recognize unmentioned follow-ups from approved operators. It compares a message with up to eight recent answered prompts from that route in the previous day. The main chat receives it only after an affirmative classification.
+For an unthreaded group with only `continuationSession` configured, a positively identified follow-up to a recent answered prompt goes to the route’s dedicated chat. Add `autoTopics` to admit new unmentioned requests into independent chats.
 
 Use `/task list` to see open tasks. `/task at 2030-06-03T09:00:00Z Prepare the report` creates a task. Use `/task done <id>` or `/task defer <id> <timestamp>` to update it. `/remind at 2030-06-03T09:00:00Z every=1440 Review the report` schedules a recurring reminder. Use `/remind list` and `/remind cancel <id>` to manage reminders.
 
