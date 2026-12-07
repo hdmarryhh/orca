@@ -72,7 +72,7 @@ export async function recoverFeishuHistory(
     }
     const senderType = row.sender.sender_type ?? row.sender.type
     const bot = senderType === 'app' || senderType === 'bot' || !!row.sender.open_bot_id
-    inbox.receive(config, {
+    const event = {
       type: 'im.message.receive_v1',
       chat_type: 'group',
       chat_id: route.chat,
@@ -86,7 +86,8 @@ export async function recoverFeishuHistory(
       thread_id: row.thread_id,
       reply_to: row.reply_to,
       mentions: row.mentions
-    })
+    }
+    inbox.receive(config, event, 'history')
   }
   if (result.has_more) {
     if (!result.page_token || result.page_token === scan.cursor) {

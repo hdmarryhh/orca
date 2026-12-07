@@ -1,3 +1,4 @@
+import { deliverQueuedMention } from './feishu-queued-mention'
 import { retryStatusCleanup, endProcessing } from './feishu-processing'
 import { queueAlertReminders } from './feishu-alert-rules'
 import { feishuOperations } from './feishu-actions'
@@ -12,7 +13,7 @@ import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { feishuConfig, type FeishuConfig } from './feishu-routing'
 import { checkFeishuBot, listenFeishu } from './feishu-transport'
-import { FeishuInbox } from './feishu-inbox'
+import { FeishuInbox, type FeishuJob } from './feishu-inbox'
 import { registerTrackedTasks } from './feishu-tracking'
 import { recoverFeishuHistory } from './feishu-history'
 import { pollFeishuMeeting } from './feishu-meetings'
@@ -29,7 +30,8 @@ async function drain(
   config: FeishuConfig,
   client: RuntimeClient,
   inbox: FeishuInbox,
-  signal: AbortSignal
+  signal: AbortSignal,
+  notices: Map<FeishuJob, Promise<void>>
 ): Promise<void> {
   const retries = new Map<string, { at: number; backoff: number }>()
   let nextScan = 0
@@ -75,6 +77,7 @@ async function drain(
     await Promise.all(
       next.map(async (job) => {
         try {
+          await notices.get(job)
           await deliverFeishuJob(config, inbox, job, client)
           retries.delete(job.requestId)
         } catch (error) {
@@ -132,12 +135,26 @@ async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void>
       throw new Error('Use a saved Orca environment to keep Feishu retries pinned to one host.')
     }
     inbox.bind(config, client.environmentSelector ?? 'local')
+    const notices = new Map<FeishuJob, Promise<void>>()
+    const notify = (job?: FeishuJob) => {
+      if (job?.queuedBehind) {
+        const task = deliverQueuedMention(config, inbox, job, controller.signal)
+          .catch((error) => console.error('Feishu queue notice:', error.message))
+          .finally(() => notices.delete(job))
+        notices.set(job, task)
+      }
+    }
+    for (const job of inbox.state.jobs) {
+      notify(job)
+    }
+    const receive = (event: unknown) => notify(inbox.receive(config, event))
     const listen = async () => {
       if (config.transport === 'sdk') {
         return (await import('./feishu-socket.js')).listenFeishuSocket(
           config,
           inbox,
           controller.signal,
+          receive,
           managed ? report : undefined
         )
       }
@@ -146,7 +163,7 @@ async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void>
         try {
           await listenFeishu(
             config.profile,
-            (event) => inbox.receive(config, event),
+            receive,
             controller.signal,
             managed
               ? () => {
@@ -171,12 +188,13 @@ async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void>
         }
       }
     }
-    const tasks = [listen(), drain(config, client, inbox, controller.signal)]
+    const tasks = [listen(), drain(config, client, inbox, controller.signal, notices)]
     try {
       await Promise.all(tasks)
     } finally {
       stop()
       await Promise.allSettled(tasks)
+      await Promise.allSettled(notices.values())
     }
   } finally {
     process.off('SIGTERM', stop)
