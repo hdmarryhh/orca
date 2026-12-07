@@ -29,6 +29,8 @@
     "sessionHelp": "选择专用 Orca 原生会话，或在会话的右键菜单中选择「复制 Orca 会话 ID」，再将 ID 粘贴到此处。",
     "operators": "允许的操作者",
     "operatorsHelp": "填写此应用消息事件中的发送者 Open ID，以逗号分隔。这些用户可调用所选 Orca 会话的工具。",
+    "queuedMentionText": "排队提醒文案",
+    "queuedMentionHelp": "有人 @ 机器人且对应的 Orca 会话正忙时发送。留空使用默认文案。",
     "import": "导入 CLI 配置副本",
     "importHelp": "导入会替换桌面配置。表单编辑第一条路由，其他路由及高级选项会保留。",
     "routes": "已保存路由数",

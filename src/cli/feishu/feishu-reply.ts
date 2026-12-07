@@ -5,7 +5,7 @@ import { larkRequest, sendFeishuReply, sendFeishuTopicReply } from './feishu-tra
 import type { FeishuConfig } from './feishu-routing'
 import type { FeishuJob, FeishuInbox } from './feishu-inbox'
 
-function confirmedMessage(job: FeishuJob, result: unknown) {
+export function confirmedMessage(job: FeishuJob, result: unknown) {
   const message = z.object({
     message_id: z.string().regex(/^om_[\w-]+$/),
     chat_id: z.literal(job.message.chat_id).optional(),

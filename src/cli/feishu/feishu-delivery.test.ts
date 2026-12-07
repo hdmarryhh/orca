@@ -96,7 +96,7 @@ it('recovers a lost Feishu reply receipt without waking Orca twice or changing t
 })
 
 it('restores only confirmed group reply anchors for the bound route and deduplicates native thread events', async () => {
-  const { ingestSocketMessage } = await import('./feishu-socket.js')
+  const { socketMessage } = await import('./feishu-socket.js')
   let inbox = new FeishuInbox(dir)
   const route = config.routes[0]!
   const receipt = { at: Date.now(), chat: route.chat, session: route.session }
@@ -146,34 +146,40 @@ it('restores only confirmed group reply anchors for the bound route and deduplic
   expect(inbox.state.jobs).toEqual([])
   inbox.receive(config, { ...plain, thread_id: 'omt_known' })
   inbox = new FeishuInbox(dir)
-  ingestSocketMessage(config, inbox, {
-    sender: { sender_type: 'user', sender_id: { open_id: event.sender_id } },
-    message: {
-      chat_id: event.chat_id,
-      chat_type: 'group',
-      message_id: 'om_continuation',
-      message_type: 'text',
-      thread_id: 'omt_known',
-      parent_id: 'om_peer',
-      content: '{"text":"Continue"}'
-    }
-  })
+  inbox.receive(
+    config,
+    socketMessage(config, {
+      sender: { sender_type: 'user', sender_id: { open_id: event.sender_id } },
+      message: {
+        chat_id: event.chat_id,
+        chat_type: 'group',
+        message_id: 'om_continuation',
+        message_type: 'text',
+        thread_id: 'omt_known',
+        parent_id: 'om_peer',
+        content: '{"text":"Continue"}'
+      }
+    })
+  )
   expect(inbox.state.jobs.map((job) => job.message.message_id)).toEqual(['om_continuation'])
   inbox.finish(inbox.state.jobs[0]!)
   inbox = new FeishuInbox(dir)
   inbox.receive(config, { ...plain, thread_id: 'omt_known' })
   inbox.receive(config, { ...plain, message_id: 'om_by_root', root_id: 'om_legacy_root' })
-  ingestSocketMessage(config, inbox, {
-    sender: { sender_type: 'user', sender_id: { open_id: event.sender_id } },
-    message: {
-      chat_id: event.chat_id,
-      chat_type: 'group',
-      message_id: 'om_by_parent',
-      message_type: 'text',
-      parent_id: 'om_answer',
-      content: '{"text":"Continue"}'
-    }
-  })
+  inbox.receive(
+    config,
+    socketMessage(config, {
+      sender: { sender_type: 'user', sender_id: { open_id: event.sender_id } },
+      message: {
+        chat_id: event.chat_id,
+        chat_type: 'group',
+        message_id: 'om_by_parent',
+        message_type: 'text',
+        parent_id: 'om_answer',
+        content: '{"text":"Continue"}'
+      }
+    })
+  )
   expect(inbox.state.jobs.map((job) => job.message.message_id)).toEqual([
     'om_by_root',
     'om_by_parent'

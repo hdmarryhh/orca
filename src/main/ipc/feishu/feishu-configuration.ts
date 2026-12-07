@@ -19,7 +19,13 @@ const fields = lazyZodSchema(() =>
   })
 )
 export const editable = lazyZodSchema(() =>
-  fields.extend({ profile: profileName, botOpenId: z.string().regex(/^ou_[\w-]+$/) }).strict()
+  fields
+    .extend({
+      profile: profileName,
+      botOpenId: z.string().regex(/^ou_[\w-]+$/),
+      queuedMentionText: z.string().trim().default('')
+    })
+    .strict()
 )
 const document = lazyZodSchema(() =>
   z
@@ -28,16 +34,16 @@ const document = lazyZodSchema(() =>
 )
 
 export function projectConfiguration(contents: string) {
-  const { profile, botOpenId, routes } = document.parse(JSON.parse(contents))
+  const { profile, botOpenId, queuedMentionText, routes } = document.parse(JSON.parse(contents))
   return {
     revision: createHash('sha256').update(contents).digest('hex'),
     routes: routes.length,
-    fields: editable.parse({ ...fields.parse(routes[0]), profile, botOpenId })
+    fields: editable.parse({ ...fields.parse(routes[0]), profile, botOpenId, queuedMentionText })
   }
 }
 
 export function editConfiguration(contents: string | null, input: FeishuRouteFields) {
-  const { profile, botOpenId, ...route } = editable.parse(input)
+  const { profile, botOpenId, queuedMentionText, ...route } = editable.parse(input)
   const original = contents ? document.parse(JSON.parse(contents)) : { routes: [] }
   // Merge into the original JSON so schema defaults and untouched routes retain their representation.
   const raw = contents ? JSON.parse(contents) : {}
@@ -46,7 +52,13 @@ export function editConfiguration(contents: string | null, input: FeishuRouteFie
     delete first.kind
   }
   return `${JSON.stringify(
-    { ...raw, profile, botOpenId, routes: [first, ...(raw.routes?.slice(1) ?? [])] },
+    {
+      ...raw,
+      profile,
+      botOpenId,
+      queuedMentionText: queuedMentionText || undefined,
+      routes: [first, ...(raw.routes?.slice(1) ?? [])]
+    },
     null,
     2
   )}\n`

@@ -11,6 +11,7 @@ import type { feishuCopy } from './feishu-copy'
 const blank: FeishuRouteFields = {
   profile: '',
   botOpenId: '',
+  queuedMentionText: '',
   kind: 'group',
   chat: '',
   session: '',

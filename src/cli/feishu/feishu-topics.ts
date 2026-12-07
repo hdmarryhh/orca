@@ -16,13 +16,17 @@ export type TopicBinding = {
   title: string
   updated: number
 }
-export function findTopic(inbox: FeishuInbox, route: string, message: FeishuMessage) {
+export function matchingTopics(inbox: FeishuInbox, route: string, message: FeishuMessage) {
   const aliases = [message.thread_id, message.root_id, message.reply_to, message.message_id].filter(
     Boolean
   )
-  return (inbox.state.threadBindings ?? []).find(
+  return (inbox.state.threadBindings ?? []).filter(
     (t) => t.route === route && t.aliases.some((id) => aliases.includes(id))
   )
+}
+
+export function findTopic(inbox: FeishuInbox, route: string, message: FeishuMessage) {
+  return matchingTopics(inbox, route, message)[0]
 }
 
 export async function resolveTopicSession(

@@ -35,7 +35,7 @@ const invitation = z.object({
   })
 })
 
-export function ingestSocketMessage(config: FeishuConfig, inbox: FeishuInbox, raw: unknown) {
+export function socketMessage(config: FeishuConfig, raw: unknown) {
   const { sender, message } = rawMessage.parse(raw)
   let content = message.content
   if (message.message_type === 'text') {
@@ -61,7 +61,7 @@ export function ingestSocketMessage(config: FeishuConfig, inbox: FeishuInbox, ra
       content = content.replace(mention.key, '@Orca')
     }
   }
-  inbox.receive(config, {
+  return {
     ...message,
     content,
     type: 'im.message.receive_v1',
@@ -69,7 +69,7 @@ export function ingestSocketMessage(config: FeishuConfig, inbox: FeishuInbox, ra
     sender_type: sender.sender_type,
     reply_to: message.parent_id,
     mentions: message.mentions?.flatMap((m) => (m.id.open_id ? [{ id: m.id.open_id }] : []))
-  })
+  }
 }
 
 export function ingestMeetingInvite(config: FeishuConfig, inbox: FeishuInbox, raw: unknown) {
@@ -113,6 +113,7 @@ export async function listenFeishuSocket(
   config: FeishuConfig,
   inbox: FeishuInbox,
   signal: AbortSignal,
+  receive: (event: unknown) => void,
   report?: (state: 'ready' | 'reconnecting' | 'error') => void
 ) {
   const lark = await import('@larksuiteoapi/node-sdk')
@@ -147,7 +148,7 @@ export async function listenFeishuSocket(
     onError: () => report?.('error')
   })
   const dispatch = new lark.EventDispatcher({ loggerLevel: lark.LoggerLevel.error }).register({
-    'im.message.receive_v1': async (data) => ingestSocketMessage(config, inbox, data),
+    'im.message.receive_v1': async (data) => receive(socketMessage(config, data)),
     'im.message.reaction.created_v1': (event) => receiveFeishuReaction(config, inbox, event, false),
     'im.message.reaction.deleted_v1': (event) => receiveFeishuReaction(config, inbox, event, true),
     'vc.bot.meeting_invited_v1': async (data) => ingestMeetingInvite(config, inbox, data)
