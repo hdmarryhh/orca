@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
-import { findTopic } from './feishu-topics'
+import type { TopicBinding } from './feishu-topics'
 import type { FeishuMessage, FeishuRoute } from './feishu-routing'
 
 type GroupLine = {
@@ -77,7 +77,8 @@ export function planGroupTurn(
   bot: string,
   ambient: boolean,
   live: boolean,
-  policy: string
+  policy: string,
+  bound: TopicBinding | undefined
 ):
   | Pick<
       FeishuJob,
@@ -115,7 +116,6 @@ export function planGroupTurn(
   }
   const quoted = message.reply_to ? inbox.state.receipts[message.reply_to] : undefined
   const humanQuote = !mentioned && !route.tracking && !!message.reply_to && !quoted?.sentTo
-  const bound = route.autoTopics && findTopic(inbox, route.session, message)
   const anchored = !!(message.thread_id || message.root_id || message.reply_to)
   const command = /^(@\S+\s+)*\//u.test(message.content.trim())
   if (!ambient && !humanQuote && !(mentioned && route.autoTopics && !anchored && !command)) {

@@ -3,7 +3,7 @@ import { blockingFeishuTurn } from './feishu-queued-mention'
 import { observeAlert, type AlertIncident } from './feishu-alert-rules'
 import type { MinutesPass } from './feishu-meeting-minutes'
 import type { Processing, StatusCleanup } from './feishu-processing'
-import type { TopicBinding } from './feishu-topics'
+import { findTopic, type TopicBinding } from './feishu-topics'
 import type { IssueReview } from './feishu-issue-review'
 import type { HistoryScan } from './feishu-history'
 import type { FeishuMeeting } from './feishu-meetings'
@@ -198,7 +198,10 @@ export class FeishuInbox {
       config.botOpenId,
       admitted.ambient,
       source === 'live',
-      policy
+      policy,
+      destination.autoTopics && destination.continuationSession
+        ? findTopic(this, destination.session, message)
+        : undefined
     )
     if (!plan) {
       this.state.receipts[message.message_id] = {
