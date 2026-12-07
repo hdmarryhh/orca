@@ -8,6 +8,7 @@ import type { FeishuMessage, FeishuRoute } from './feishu-routing'
 export type TopicBinding = {
   id: string
   route: string
+  operator?: string
   meeting?: string
   aliases: string[]
   operationId: string
@@ -54,6 +55,7 @@ export async function resolveTopicSession(
       id: randomUUID(),
       route: route.session,
       meeting: job.meetingId,
+      operator: job.message.sender_id,
       aliases: [],
       operationId: createStructuredAgentSessionOperationId(randomUUID),
       title: job.message.content.slice(0, 400),
@@ -62,12 +64,14 @@ export async function resolveTopicSession(
   }
   const ids = job.meetingId
     ? []
-    : [
-        job.message.message_id,
-        job.message.root_id,
-        job.message.thread_id,
-        job.message.reply_to
-      ].filter((id): id is string => Boolean(id))
+    : job.groupDecision && job.groupReply
+      ? [job.message.message_id]
+      : [
+          job.message.message_id,
+          job.message.root_id,
+          job.message.thread_id,
+          job.message.reply_to
+        ].filter((id): id is string => Boolean(id))
   if (
     bindings.some(
       (t) => t !== topic && t.route === route.session && ids.some((id) => t.aliases.includes(id))

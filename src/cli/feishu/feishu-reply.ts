@@ -1,8 +1,9 @@
+import { rememberGroupLine, usesGroupContext } from './feishu-group-context'
 import { feishuMembers } from './feishu-members'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { larkRequest, sendFeishuReply, sendFeishuTopicReply } from './feishu-transport'
-import type { FeishuConfig } from './feishu-routing'
+import type { FeishuConfig, FeishuRoute } from './feishu-routing'
 import type { FeishuJob, FeishuInbox } from './feishu-inbox'
 
 export function confirmedMessage(job: FeishuJob, result: unknown) {
@@ -47,6 +48,7 @@ async function sendMeetingPost(config: FeishuConfig, job: FeishuJob, text: strin
 
 export async function publishFeishuReply(
   config: FeishuConfig,
+  route: FeishuRoute,
   inbox: FeishuInbox,
   job: FeishuJob,
   reply?: typeof sendFeishuReply
@@ -122,6 +124,30 @@ export async function publishFeishuReply(
               key
             )
       const receipt = confirmedMessage(job, response)
+      if (
+        message.chat_type === 'group' &&
+        usesGroupContext(route) &&
+        !job.meetingId &&
+        !job.eventKey &&
+        message.sender_type === 'user' &&
+        job.policy
+      ) {
+        rememberGroupLine(inbox, job.session, job.policy, {
+          id: receipt.message_id,
+          sender: config.botOpenId,
+          replyTo: message.message_id,
+          at: Date.now(),
+          thread: job.groupReply
+            ? undefined
+            : receipt.thread_id || message.thread_id || message.root_id || message.message_id,
+          text: chunks[index]!,
+          topic: job.topic
+        })
+      }
+      if (job.clarifying) {
+        // A quote of a clarification still needs a matter decision.
+        return
+      }
       const topic = inbox.state.threadBindings?.find(
         (t) => t.id === job.topic && t.route === job.session
       )
