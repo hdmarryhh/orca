@@ -25,6 +25,7 @@ export type FeishuJob = {
   processing?: Processing
   topic?: string
   candidates?: string[]
+  topicOptions?: string[] // Snapshot order defines T1, T2, … for this job.
   groupDecision?: 'topics' | 'continuation'
   clarifying?: boolean
   newTopicAllowed?: boolean

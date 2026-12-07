@@ -83,7 +83,7 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
       return { id: 'fixture', ok: true, _meta: { runtimeId: 'fixture' }, result }
     })
     function ingest(id: string, mentioned: boolean, props: Record<string, unknown> = {}) {
-      inbox.receive(config, {
+      return inbox.receive(config, {
         type: 'im.message.receive_v1',
         chat_type: 'group',
         chat_id: 'oc_room',
@@ -141,11 +141,39 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
     await deliver()
     ingest('native', false, { thread_id: 'omt_first' })
     await deliver()
-    classification = `HAL ${inbox.state.threadBindings![1]!.id}`
-    ingest('implicit', false)
+    const [poster, menu] = inbox.state.threadBindings!
+    poster!.id = '11111111-2222-4333-8444-555555555555'
+    menu!.id = '11111111-2222-4333-8444-666666666666'
+    menu!.updated = poster!.updated - 1
+    const implicit = ingest('implicit', false)!
+    const snapshot = JSON.parse(implicit.classification!.prompt.split('\n').at(-1)!)
+    expect(snapshot.topics).toEqual([
+      { option: 'T1', text: 'first' },
+      { option: 'T2', text: 'second' }
+    ])
+    menu!.updated = poster!.updated + 1
+    inbox.save()
+    inbox = new FeishuInbox(dir)
+    expect(ingest('implicit', false)).toBeUndefined()
+    classification = 'HAL T2'
     await deliver()
-    classification = 'unrecognized'
-    ingest('ambiguous', false)
+    expect(inbox.state.jobs).toEqual([])
+    for (const answer of ['IGNORE', 'HAL T9', 'HAL T02', 'HAL 11111111', `HAL ${menu!.id}`]) {
+      classification = answer
+      const id = `unknown_${answer.replace(' ', '_')}`
+      ingest(id, false)
+      await deliver()
+      expect(inbox.state.receipts[`om_${id}`]?.linked).toBe(false)
+    }
+    // A queued pre-upgrade prompt still expects the complete candidate ID.
+    const legacy = ingest('legacy', false)!
+    delete legacy.topicOptions
+    legacy.candidates = [poster!.id, menu!.id]
+    legacy.classification!.phase = 'waiting'
+    inbox.save()
+    inbox = new FeishuInbox(dir)
+    classifierTurn = true
+    classification = `HAL ${poster!.id}`
     await deliver()
     ingest('peer', false, { mentions: [{ id: 'ou_peer' }] })
     expect(inbox.state.jobs).toEqual([])
@@ -155,9 +183,10 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
       'orca_session_id:topic1',
       'orca_session_id:topic0',
       'orca_session_id:topic0',
-      'orca_session_id:topic1'
+      'orca_session_id:topic1',
+      'orca_session_id:topic0'
     ])
-    expect(threads).toEqual([false, true, true, true, false])
+    expect(threads).toEqual([false, true, true, true, false, false])
 
     classification = 'HAL CLARIFY'
     ingest('which', false)
@@ -166,6 +195,11 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
     ingest('which', false)
     expect(inbox.state.jobs).toEqual([])
     expect(inbox.state.receipts.om_which?.linked).toBe(false)
+    expect(inbox.state.threadBindings).toHaveLength(2)
+    classification = 'HAL T9'
+    ingest('unknown-mention', true)
+    await deliver()
+    expect(inbox.state.receipts['om_unknown-mention']?.linked).toBe(false)
     expect(inbox.state.threadBindings).toHaveLength(2)
     ingest('name', false, { reply_to: 'om_which_reply' })
     expect(inbox.state.jobs[0]?.classification?.phase).toBe('new')

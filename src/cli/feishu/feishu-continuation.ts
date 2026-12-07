@@ -2,6 +2,7 @@ import type {
   AgentSendResult,
   AgentWaitResult
 } from '../../shared/agent-conversations/agent-conversation-contracts'
+import { groupTopicOption } from './feishu-group-context'
 import type { RuntimeClient } from '../runtime/client'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
 
@@ -51,15 +52,19 @@ export async function acceptsContinuation(
     const answer = result.reply?.trim()
     if (job.groupDecision) {
       const decision = answer?.startsWith('HAL ') ? answer.slice(4) : undefined
-      if (decision === 'CLARIFY' && job.groupDecision === 'topics') {
+      const topic = job.topicOptions
+        ? job.topicOptions.find((_, index) => groupTopicOption(index) === decision)
+        : job.candidates?.find((id) => id === decision)
+      const unknownMention = job.topicOptions && job.newTopicAllowed && !topic && decision !== 'NEW'
+      if (job.groupDecision === 'topics' && (decision === 'CLARIFY' || unknownMention)) {
         delete job.topic
         job.clarifying = true
         job.groupReply = true
         job.phase = 'replying'
         job.replies = ['你是指哪件事？请带上事项名称，或引用那件事里我的回复。']
-      } else if (decision && job.candidates?.includes(decision)) {
+      } else if (topic) {
         if (job.groupDecision === 'topics') {
-          job.topic ??= decision
+          job.topic ??= topic
         }
       } else if (!(decision === 'NEW' && job.groupDecision === 'topics') && !job.newTopicAllowed) {
         inbox.finish(job, false)
