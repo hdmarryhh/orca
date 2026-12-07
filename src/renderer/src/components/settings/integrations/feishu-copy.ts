@@ -1,0 +1,101 @@
+import type { Translate } from '@/i18n/use-translate'
+
+export function feishuCopy(t: Translate) {
+  return {
+    lark: t('feishu.lark', 'Lark'),
+    title: t('feishu.title', 'Feishu connector'),
+    description: t(
+      'feishu.description',
+      'Route messages from a Feishu or Lark bot to a dedicated Orca chat on this computer.'
+    ),
+    configure: t('feishu.configure', 'Configure'),
+    profile: t('feishu.profile', 'CLI profile'),
+    profileHelp: t('feishu.profileHelp', 'Choose a saved profile or enter its name.'),
+    setup: t('feishu.setup', 'Set up a bot profile'),
+    guide: t(
+      'feishu.guide',
+      'In the developer console, enable the bot and long connection, subscribe to im.message.receive_v1, grant message receive and send permissions, publish the app, and add the bot to your group. Install the official Lark CLI on this computer.'
+    ),
+    console: t('feishu.console', 'Developer console'),
+    install: t('feishu.install', 'Lark CLI installation'),
+    brand: t('feishu.brand', 'Platform'),
+    brandFeishu: t('feishu.brandFeishu', 'Feishu'),
+    appId: t('feishu.appId', 'App ID'),
+    secret: t('feishu.secret', 'App secret'),
+    secretHelp: t(
+      'feishu.secretHelp',
+      'The Lark CLI stores this credential under the new profile name entered above.'
+    ),
+    add: t('feishu.add', 'Create profile'),
+    identity: t('feishu.identity', 'Bot open ID'),
+    detect: t('feishu.detect', 'Read bot ID'),
+    kind: t('feishu.kind', 'Conversation type'),
+    group: t('feishu.group', 'Group'),
+    p2p: t('feishu.p2p', 'Direct message'),
+    any: t('feishu.any', 'Either'),
+    chat: t('feishu.chat', 'Conversation ID'),
+    chatHelp: t('feishu.chatHelp', 'Use the chat_id from a message event received by this app.'),
+    session: t('feishu.session', 'Orca chat'),
+    sessionHelp: t(
+      'feishu.sessionHelp',
+      'Choose a dedicated native chat, or use Copy Orca Session ID in its context menu and paste the ID here.'
+    ),
+    operators: t('feishu.operators', 'Allowed operators'),
+    operatorsHelp: t(
+      'feishu.operatorsHelp',
+      'Enter sender open IDs from this app, separated by commas. These users can use the tools available to the selected Orca chat.'
+    ),
+    import: t('feishu.import', 'Import a CLI configuration copy'),
+    importHelp: t(
+      'feishu.importHelp',
+      'Import replaces the desktop configuration. The form edits the first route and retains all other routes and advanced options.'
+    ),
+    routes: t('feishu.routes', 'Saved routes'),
+    save: t('feishu.save', 'Save configuration'),
+    check: t('feishu.check', 'Check connection'),
+    start: t('feishu.start', 'Start listener'),
+    stop: t('feishu.stop', 'Stop listener'),
+    saved: t('feishu.saved', 'Configuration saved.'),
+    checked: t('feishu.checked', 'Bot identity and Orca routes verified.'),
+    added: t('feishu.added', 'Profile created in the Lark CLI credential store.'),
+    stopped: t('feishu.stopped', 'Stopped'),
+    checking: t('feishu.checking', 'Checking bot and routes…'),
+    starting: t('feishu.starting', 'Waiting for subscription…'),
+    ready: t('feishu.ready', 'Ready'),
+    reconnecting: t('feishu.reconnecting', 'Disconnected · reconnecting'),
+    stopping: t('feishu.stopping', 'Stopping…'),
+    error: t('feishu.error', 'Error'),
+    config: t(
+      'feishu.config',
+      'Check the profile, ID prefixes, operators, and route configuration.'
+    ),
+    conflict: t('feishu.conflict', 'Configuration changed on disk. Reopen this panel to load it.'),
+    busy: t('feishu.busy', 'Another connector operation is in progress.'),
+    cli: t('feishu.cli', 'Install the official Lark CLI, then reopen this panel.'),
+    profileError: t(
+      'feishu.profileError',
+      'Check the Lark CLI credentials and use a new name when creating a profile.'
+    ),
+    identityError: t(
+      'feishu.identityError',
+      'Could not read this bot. Check the app credentials and bot permissions.'
+    ),
+    checkError: t(
+      'feishu.checkError',
+      'Check failed. Verify the profile, bot ID, and each dedicated Orca chat.'
+    ),
+    listener: t(
+      'feishu.listener',
+      'Listener failed. Check for another listener for this bot, the event subscription, and SDK credentials if applicable.'
+    ),
+    timeout: t(
+      'feishu.timeout',
+      'Subscription timed out. Check the connection and event permissions.'
+    ),
+    storage: t('feishu.storage', 'Could not read or write the local configuration.'),
+    status: t('feishu.status', 'Desktop listener'),
+    loading: t('feishu.loading', 'Loading…'),
+    imported: t('feishu.imported', 'Configuration copy imported.'),
+    choose: t('feishu.choose', 'Choose…')
+  }
+}

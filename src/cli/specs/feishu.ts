@@ -10,8 +10,9 @@ export const FEISHU_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['feishu', 'check'],
-    usage: 'orca feishu check --config <file> [--environment <host>] [--json]',
-    allowedFlags: [...CLI_GLOBAL_FLAGS, 'config'],
+    usage: 'orca feishu check --config <file> [--environment <host>] [--dry-run] [--json]',
+    allowedFlags: [...CLI_GLOBAL_FLAGS, 'config', 'dry-run'],
+    notes: ['Use --dry-run for local configuration validation without connecting.'],
     summary: 'Verify a local Feishu bot profile and its dedicated Orca chat routes'
   },
   {

@@ -112,7 +112,8 @@ export function ingestMeetingInvite(config: FeishuConfig, inbox: FeishuInbox, ra
 export async function listenFeishuSocket(
   config: FeishuConfig,
   inbox: FeishuInbox,
-  signal: AbortSignal
+  signal: AbortSignal,
+  report?: (state: 'ready' | 'reconnecting' | 'error') => void
 ) {
   const lark = await import('@larksuiteoapi/node-sdk')
   const appId = process.env.ORCA_FEISHU_APP_ID,
@@ -138,7 +139,13 @@ export async function listenFeishuSocket(
     throw new Error('Could not verify the Feishu SDK bot identity.')
   })
   z.object({ bot: z.object({ open_id: z.literal(config.botOpenId) }) }).parse(bot)
-  const socket = new lark.WSClient(options)
+  const socket = new lark.WSClient({
+    ...options,
+    onReady: () => report?.('ready'),
+    onReconnected: () => report?.('ready'),
+    onReconnecting: () => report?.('reconnecting'),
+    onError: () => report?.('error')
+  })
   const dispatch = new lark.EventDispatcher({ loggerLevel: lark.LoggerLevel.error }).register({
     'im.message.receive_v1': async (data) => ingestSocketMessage(config, inbox, data),
     'im.message.reaction.created_v1': (event) => receiveFeishuReaction(config, inbox, event, false),

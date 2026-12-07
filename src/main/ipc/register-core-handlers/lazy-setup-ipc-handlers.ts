@@ -63,6 +63,10 @@ export function registerLazySetupIpcHandlers(
   codexAccounts: CodexAccountService,
   keybindings?: KeybindingService
 ): void {
+  registerLazyIpcHandleGroup(['feishu:request'], async (ipc) => {
+    const { registerFeishuHandlers } = await import('../feishu/feishu-settings')
+    registerFeishuHandlers(ipc)
+  })
   registerLazyIpcHandleGroup(CLI_IPC_CHANNELS, async (ipc) => {
     const { registerCliHandlers } = await import('../cli')
     registerCliHandlers(ipc)
