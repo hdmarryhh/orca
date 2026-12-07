@@ -11,6 +11,7 @@ it('recovers a queued mention after a lost reply receipt using the original key 
   try {
     const config = feishuConfig.parse({
       profile: 'fixture',
+      queuedMentionText: 'You are in the queue.',
       botOpenId: 'ou_bot',
       routes: [
         {
@@ -68,6 +69,7 @@ it('recovers a queued mention after a lost reply receipt using the original key 
         throw new Error('Receipt lost on shutdown')
       }
     )
+    config.queuedMentionText = 'Updated after restart.'
     inbox = new FeishuInbox(directory)
     expect(inbox.receive(config, mention)).toBeUndefined()
     const pending = inbox.state.jobs.find((job) => job.message.message_id === 'om_second')!
@@ -84,7 +86,7 @@ it('recovers a queued mention after a lost reply receipt using the original key 
     expect(sent[0]).toEqual([
       'om_second',
       'true',
-      '正在处理别的消息，请稍等。',
+      'You are in the queue.',
       expect.stringMatching(/^[a-f0-9]{40}$/)
     ])
     expect(sent[1]).toEqual(sent[0])

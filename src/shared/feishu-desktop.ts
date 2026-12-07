@@ -1,6 +1,7 @@
 export type FeishuRouteFields = {
   profile: string
   botOpenId: string
+  queuedMentionText: string
   kind: 'group' | 'p2p' | ''
   chat: string
   operators: string[]

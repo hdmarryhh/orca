@@ -19,6 +19,7 @@ import {
 
 export type FeishuJob = {
   queuedBehind?: string
+  queuedMentionText?: string
   alertStage?: { anchor: string; rule: string; stage: number }
   processing?: Processing
   topic?: string
@@ -242,6 +243,9 @@ export class FeishuInbox {
       requestId: randomUUID(),
       received: Date.now(),
       phase: 'received'
+    }
+    if (job.queuedBehind) {
+      job.queuedMentionText = config.queuedMentionText || undefined
     }
     this.state.jobs.push(job)
     this.save()

@@ -1,3 +1,4 @@
+import { FEISHU_REPLY_CHUNK_BYTES } from '../../shared/feishu-message-text'
 import { isAbsolute } from 'node:path'
 import { alertRule } from './feishu-alert-policy'
 import { createHash } from 'node:crypto'
@@ -83,6 +84,14 @@ export const feishuConfig = z
     brand: z.enum(['feishu', 'lark']).default('feishu'),
     profile: z.string().regex(/^[\w.-]+$/),
     botOpenId: openId,
+    queuedMentionText: z
+      .string()
+      .trim()
+      .refine(
+        (text) => Buffer.byteLength(text) <= FEISHU_REPLY_CHUNK_BYTES,
+        'The queued mention reply must fit in one Feishu message.'
+      )
+      .optional(),
     routes: z.array(route).min(1)
   })
   .strict()

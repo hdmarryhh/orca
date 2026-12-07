@@ -1,3 +1,4 @@
+import { FEISHU_REPLY_CHUNK_BYTES } from '../../shared/feishu-message-text'
 import { currentAlertStage } from './feishu-alert-rules'
 import { advanceMinutes } from './feishu-meeting-minutes'
 import { startProcessing, endProcessing, processingNotice } from './feishu-processing'
@@ -27,7 +28,7 @@ export function splitFeishuReply(text: string): string[] {
   let bytes = 0
   for (const character of text) {
     const size = Buffer.byteLength(character)
-    if (bytes + size > 8000) {
+    if (bytes + size > FEISHU_REPLY_CHUNK_BYTES) {
       parts.push(chunk)
       chunk = ''
       bytes = 0

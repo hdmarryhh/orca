@@ -1,3 +1,4 @@
+import { DEFAULT_FEISHU_QUEUED_MENTION_TEXT } from '../../shared/feishu-message-text'
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
@@ -66,7 +67,7 @@ export async function deliverQueuedMention(
         config.profile,
         message.message_id,
         message.chat_type === 'group',
-        '正在处理别的消息，请稍等。',
+        job.queuedMentionText ?? DEFAULT_FEISHU_QUEUED_MENTION_TEXT,
         key
       )
       confirmedMessage(job, result)
