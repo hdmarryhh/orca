@@ -131,7 +131,7 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
     async function deliver() {
       await deliverFeishuJob(config, inbox, inbox.state.jobs[0]!, client)
     }
-    ingest('first', true)
+    ingest('first', false)
     await expect(deliver()).rejects.toThrow()
     inbox = new FeishuInbox(dir)
     await deliver()
@@ -157,7 +157,18 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
       'orca_session_id:topic0',
       'orca_session_id:topic1'
     ])
-    expect(threads).toEqual([true, true, true, true, false])
+    expect(threads).toEqual([false, true, true, true, false])
+
+    classification = 'HAL CLARIFY'
+    ingest('which', false)
+    await deliver()
+    inbox = new FeishuInbox(dir)
+    ingest('which', false)
+    expect(inbox.state.jobs).toEqual([])
+    expect(inbox.state.receipts.om_which?.linked).toBe(false)
+    expect(inbox.state.threadBindings).toHaveLength(2)
+    ingest('name', false, { reply_to: 'om_which_reply' })
+    expect(inbox.state.jobs[0]?.classification?.phase).toBe('new')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
