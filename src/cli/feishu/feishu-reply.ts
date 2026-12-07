@@ -9,6 +9,7 @@ function confirmedMessage(job: FeishuJob, result: unknown) {
   const message = z.object({
     message_id: z.string().regex(/^om_[\w-]+$/),
     chat_id: z.literal(job.message.chat_id).optional(),
+    root_id: z.string().optional(),
     thread_id: z.string().optional()
   })
   const parsed = z.object({ data: message }).safeParse(result)
@@ -109,7 +110,10 @@ export async function publishFeishuReply(
         index === 0 && job.mentions?.length
           ? await sendMeetingPost(config, job, chunks[index]!, key)
           : await (
-              reply ?? (job.topic && !job.groupReply ? sendFeishuTopicReply : sendFeishuReply)
+              reply ??
+              (message.chat_type === 'group' && !job.groupReply
+                ? sendFeishuTopicReply
+                : sendFeishuReply)
             )(
               config.profile,
               message.message_id,
@@ -131,13 +135,14 @@ export async function publishFeishuReply(
           ])
         ]
       }
-      inbox.state.receipts[receipt.message_id] = {
+      inbox.recordReply(receipt.message_id, {
         sentTo: message.chat_type,
-        thread: message.thread_id || message.root_id || message.message_id,
+        thread: receipt.thread_id || message.thread_id || message.root_id || message.message_id,
+        root: receipt.root_id || message.root_id,
         chat: message.chat_id,
         session: job.session,
         at: Date.now()
-      }
+      })
     }
     job.part = index + 1
     delete job.firstAttempt
