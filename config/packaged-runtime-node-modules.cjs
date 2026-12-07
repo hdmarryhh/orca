@@ -225,6 +225,9 @@ function collectPackagedRuntimePackages(electronPlatformName = process.platform)
     visit(packageName)
   }
 
+  // The Feishu SDK's debug package loads this optional peer from its pnpm peer context.
+  visit('supports-color', packages.get('debug'))
+
   // @parcel/watcher loads native optional subpackages absent from dependency traversal; include installed target variants, then afterPack prunes foreign binaries.
   const parcelWatcherDir = packages.get('@parcel/watcher')
   if (parcelWatcherDir) {
