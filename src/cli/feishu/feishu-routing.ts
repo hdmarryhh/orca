@@ -143,7 +143,7 @@ export type FeishuMessage = z.infer<typeof event>
 export function routeFeishuMessage(
   config: FeishuConfig,
   input: unknown,
-  followed: (chat: string, anchor: string, session: string) => boolean
+  followed: (message: FeishuMessage, route: FeishuRoute) => boolean
 ) {
   const parsed = event.safeParse(input)
   if (!parsed.success) {
@@ -180,11 +180,7 @@ export function routeFeishuMessage(
       !destination.thread &&
       !destination.tracking &&
       !message.mentions?.some((mention) => mention.id === config.botOpenId) &&
-      ![
-        message.root_id,
-        message.reply_to,
-        ...(destination.autoTopics ? [message.thread_id] : [])
-      ].some((id) => id && followed(message.chat_id, id, destination.session))
+      !followed(message, destination)
     ) {
       return destination.continuationSession ? { message, destination, ambient: true } : null
     }

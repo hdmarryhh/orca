@@ -35,7 +35,7 @@ const invitation = z.object({
   })
 })
 
-function socketMessage(config: FeishuConfig, raw: unknown) {
+export function socketMessage(config: FeishuConfig, raw: unknown) {
   const { sender, message } = rawMessage.parse(raw)
   let content = message.content
   if (message.message_type === 'text') {

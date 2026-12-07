@@ -14,7 +14,8 @@ import {
   routeFingerprint,
   routeFeishuMessage,
   type FeishuConfig,
-  type FeishuMessage
+  type FeishuMessage,
+  type FeishuRoute
 } from './feishu-routing'
 
 export type FeishuJob = {
@@ -50,6 +51,7 @@ export type FeishuJob = {
 type Receipt = {
   sentTo?: 'group' | 'p2p'
   thread?: string
+  root?: string
   linked?: boolean
   chat: string
   session: string
@@ -58,6 +60,7 @@ type Receipt = {
 type Inbox = {
   version: 1
   host?: string
+  profile?: string
   destinations?: Record<string, string>
   statusCleanup?: StatusCleanup[]
   incidents?: AlertIncident[]
@@ -75,6 +78,7 @@ type Inbox = {
 
 export class FeishuInbox {
   readonly file: string
+  private readonly replyAnchors = new Set<string>()
   readonly state: Inbox
   constructor(directory: string) {
     mkdirSync(directory, { recursive: true, mode: 0o700 })
@@ -89,6 +93,8 @@ export class FeishuInbox {
     for (const [id, receipt] of Object.entries(this.state.receipts)) {
       if (receipt.at < cutoff) {
         delete this.state.receipts[id]
+      } else {
+        this.indexReply(receipt)
       }
     }
   }
@@ -96,6 +102,10 @@ export class FeishuInbox {
     if (this.state.host && this.state.host !== host) {
       throw new Error('This Feishu inbox belongs to a different Orca host.')
     }
+    if (this.state.profile && this.state.profile !== config.profile) {
+      throw new Error('This Feishu inbox belongs to a different CLI profile.')
+    }
+    this.state.profile = config.profile
     this.state.host = host
     const saved = (this.state.destinations ??= {})
     for (const route of config.routes) {
@@ -120,7 +130,33 @@ export class FeishuInbox {
     writeFileSync(temporary, JSON.stringify(this.state), { mode: 0o600, flush: true })
     renameSync(temporary, this.file)
   }
-  followed = (chat: string, id: string, session: string): boolean => {
+  private indexReply(receipt: Receipt) {
+    if (receipt.sentTo === 'group' && receipt.linked !== false) {
+      for (const anchor of [receipt.thread, receipt.root]) {
+        if (anchor) {
+          this.replyAnchors.add(JSON.stringify([receipt.chat, receipt.session, anchor]))
+        }
+      }
+    }
+  }
+  recordReply(id: string, receipt: Receipt) {
+    this.state.receipts[id] = receipt
+    this.indexReply(receipt)
+  }
+  followed = (message: FeishuMessage, route: FeishuRoute): boolean => {
+    if (!route.autoTopics && findTopic(this, route.session, message)?.session) {
+      return false
+    }
+    const { chat_id, root_id, reply_to, thread_id } = message
+    const anchors = [root_id, reply_to, thread_id].filter((id): id is string => !!id)
+    return anchors.some(
+      (id) =>
+        this.replyAnchors.has(JSON.stringify([chat_id, route.session, id])) ||
+        ((id === root_id || id === reply_to || !!route.autoTopics) &&
+          this.followedMessage(chat_id, id, route.session))
+    )
+  }
+  private followedMessage(chat: string, id: string, session: string): boolean {
     const done = this.state.receipts[id]
     return (
       this.state.threadBindings?.some((t) => t.route === session && t.aliases.includes(id)) ===

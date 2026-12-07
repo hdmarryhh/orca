@@ -68,7 +68,7 @@ it('recovers a lost Feishu reply receipt without waking Orca twice or changing t
     if (attempts.length === 1) {
       throw new Error('lost response')
     }
-    return { data: { message_id: 'om_delivered' } }
+    return { data: { code: 0, data: { message_id: 'om_delivered', thread_id: 'omt_created' } } }
   }
   await expect(
     deliverFeishuJob(config, inbox, inbox.state.jobs[0]!, client, transport)
@@ -89,10 +89,101 @@ it('recovers a lost Feishu reply receipt without waking Orca twice or changing t
   inbox.receive(config, {
     ...event,
     message_id: 'om_follow_up',
-    root_id: event.message_id,
+    thread_id: 'omt_created',
     mentions: []
   })
   expect(inbox.state.jobs.map((job) => job.message.message_id)).toEqual(['om_follow_up'])
+})
+
+it('restores only confirmed group reply anchors for the bound route and deduplicates native thread events', async () => {
+  const { socketMessage } = await import('./feishu-socket.js')
+  let inbox = new FeishuInbox(dir)
+  const route = config.routes[0]!
+  const receipt = { at: Date.now(), chat: route.chat, session: route.session }
+  Object.assign(inbox.state.receipts, {
+    om_answer: { ...receipt, sentTo: 'group', thread: 'omt_known' },
+    om_oldRootAnswer: { ...receipt, sentTo: 'group', thread: 'om_legacy_root' },
+    om_unlinked: { ...receipt, thread: 'omt_ignored', linked: false },
+    om_foreign: {
+      ...receipt,
+      sentTo: 'group',
+      thread: 'omt_foreign',
+      session: 'orca_session_id:old'
+    },
+    om_elsewhere: { ...receipt, sentTo: 'group', thread: 'omt_elsewhere', chat: 'oc_other' }
+  })
+  inbox.state.threadBindings = [
+    {
+      id: 'isolated',
+      route: route.session,
+      aliases: ['omt_child', 'om_child_answer'],
+      operationId: 'launch',
+      session: 'orca_session_id:child',
+      answered: true,
+      title: 'Separate conversation',
+      updated: Date.now()
+    }
+  ]
+  inbox.state.receipts.om_child_answer = { ...receipt, sentTo: 'group', thread: 'omt_child' }
+  inbox.save()
+  inbox = new FeishuInbox(dir)
+  inbox.bind(config, 'local')
+  expect(() => new FeishuInbox(dir).bind({ ...config, profile: 'other' }, 'local')).toThrow(
+    'profile'
+  )
+  const plain = { ...event, mentions: [], message_id: 'om_continuation', content: 'Continue' }
+  for (const thread_id of [
+    undefined,
+    'omt_unknown',
+    'omt_foreign',
+    'omt_elsewhere',
+    'omt_child',
+    'omt_ignored'
+  ]) {
+    inbox.receive(config, { ...plain, thread_id })
+  }
+  inbox.receive(config, { ...plain, thread_id: 'omt_known', sender_id: 'ou_stranger' })
+  expect(inbox.state.jobs).toEqual([])
+  inbox.receive(config, { ...plain, thread_id: 'omt_known' })
+  inbox = new FeishuInbox(dir)
+  inbox.receive(
+    config,
+    socketMessage(config, {
+      sender: { sender_type: 'user', sender_id: { open_id: event.sender_id } },
+      message: {
+        chat_id: event.chat_id,
+        chat_type: 'group',
+        message_id: 'om_continuation',
+        message_type: 'text',
+        thread_id: 'omt_known',
+        parent_id: 'om_peer',
+        content: '{"text":"Continue"}'
+      }
+    })
+  )
+  expect(inbox.state.jobs.map((job) => job.message.message_id)).toEqual(['om_continuation'])
+  inbox.finish(inbox.state.jobs[0]!)
+  inbox = new FeishuInbox(dir)
+  inbox.receive(config, { ...plain, thread_id: 'omt_known' })
+  inbox.receive(config, { ...plain, message_id: 'om_by_root', root_id: 'om_legacy_root' })
+  inbox.receive(
+    config,
+    socketMessage(config, {
+      sender: { sender_type: 'user', sender_id: { open_id: event.sender_id } },
+      message: {
+        chat_id: event.chat_id,
+        chat_type: 'group',
+        message_id: 'om_by_parent',
+        message_type: 'text',
+        parent_id: 'om_answer',
+        content: '{"text":"Continue"}'
+      }
+    })
+  )
+  expect(inbox.state.jobs.map((job) => job.message.message_id)).toEqual([
+    'om_by_root',
+    'om_by_parent'
+  ])
 })
 
 it('fences resource overrides, local file arguments and replay into a different audience', () => {
