@@ -1,3 +1,4 @@
+import { blockingFeishuTurn } from './feishu-queued-mention'
 import { observeAlert, type AlertIncident } from './feishu-alert-rules'
 import type { MinutesPass } from './feishu-meeting-minutes'
 import type { Processing, StatusCleanup } from './feishu-processing'
@@ -17,6 +18,8 @@ import {
 } from './feishu-routing'
 
 export type FeishuJob = {
+  queuedBehind?: string
+  queuedMentionText?: string
   alertStage?: { anchor: string; rule: string; stage: number }
   processing?: Processing
   topic?: string
@@ -132,7 +135,11 @@ export class FeishuInbox {
       )
     )
   }
-  receive(config: FeishuConfig, raw: unknown): void {
+  receive(
+    config: FeishuConfig,
+    raw: unknown,
+    source: 'live' | 'history' = 'live'
+  ): FeishuJob | undefined {
     const admitted = routeFeishuMessage(config, raw, this.followed)
     if (!admitted) {
       return
@@ -213,7 +220,14 @@ export class FeishuInbox {
       !/^(@\S+\s+)*\//u.test(message.content)
     )
     const classify = admitted.ambient || addressed
-    this.state.jobs.push({
+    const job: FeishuJob = {
+      queuedBehind:
+        source === 'live' &&
+        !classify &&
+        message.sender_type === 'user' &&
+        message.mentions?.some((m) => m.id === config.botOpenId)
+          ? blockingFeishuTurn(this, destination, message)?.requestId
+          : undefined,
       candidates: classify ? candidates?.map((t) => t.id) : undefined,
       newTopicAllowed: addressed || undefined,
       classification: classify
@@ -229,8 +243,13 @@ export class FeishuInbox {
       requestId: randomUUID(),
       received: Date.now(),
       phase: 'received'
-    })
+    }
+    if (job.queuedBehind) {
+      job.queuedMentionText = config.queuedMentionText || undefined
+    }
+    this.state.jobs.push(job)
     this.save()
+    return job
   }
   finish(job: FeishuJob, linked = true): void {
     this.state.receipts[job.eventKey ?? job.message.message_id] = {

@@ -43,6 +43,8 @@
     "sessionHelp": "Choose a dedicated native chat, or use Copy Orca Session ID in its context menu and paste the ID here.",
     "operators": "Allowed operators",
     "operatorsHelp": "Enter sender open IDs from this app, separated by commas. These users can use the tools available to the selected Orca chat.",
+    "queuedMentionText": "Queued mention reply",
+    "queuedMentionHelp": "Sent when someone mentions the bot while their Orca chat is busy. Leave blank to use the default.",
     "import": "Import a CLI configuration copy",
     "importHelp": "Import replaces the desktop configuration. The form edits the first route and retains all other routes and advanced options.",
     "routes": "Saved routes",

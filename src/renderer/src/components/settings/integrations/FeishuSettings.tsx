@@ -3,6 +3,8 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { FeishuProblem } from '../../../../../shared/feishu-desktop'
 import { requestFeishu, useFeishuConfiguration } from './use-feishu-configuration'
 import { Button } from '../../ui/button'
+import { DEFAULT_FEISHU_QUEUED_MENTION_TEXT } from '../../../../../shared/feishu-message-text'
+import { Textarea } from '../../ui/textarea'
 import { Input } from '../../ui/input'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import {
@@ -257,6 +259,21 @@ function FeishuForm({ copy }: { copy: Copy }) {
             },
             'ou_…'
           )}
+        />
+        <SettingsRow
+          label={copy.queuedMentionText}
+          htmlFor="feishu-queued-mention-text"
+          description={copy.queuedMentionHelp}
+          control={
+            <Textarea
+              id="feishu-queued-mention-text"
+              className="w-56 max-w-full"
+              rows={2}
+              value={fields.queuedMentionText}
+              onChange={(e) => set('queuedMentionText', e.target.value)}
+              placeholder={DEFAULT_FEISHU_QUEUED_MENTION_TEXT}
+            />
+          }
         />
         <SettingsRow
           label={copy.import}

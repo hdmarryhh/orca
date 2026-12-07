@@ -45,6 +45,11 @@ export function feishuCopy(t: Translate) {
       'feishu.operatorsHelp',
       'Enter sender open IDs from this app, separated by commas. These users can use the tools available to the selected Orca chat.'
     ),
+    queuedMentionText: t('feishu.queuedMentionText', 'Queued mention reply'),
+    queuedMentionHelp: t(
+      'feishu.queuedMentionHelp',
+      'Sent when someone mentions the bot while their Orca chat is busy. Leave blank to use the default.'
+    ),
     import: t('feishu.import', 'Import a CLI configuration copy'),
     importHelp: t(
       'feishu.importHelp',
