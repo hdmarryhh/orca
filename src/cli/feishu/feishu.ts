@@ -1,4 +1,4 @@
-import { deliverQueuedMention } from './feishu-queued-mention'
+import { deliverQueuedMention, hasActiveFeishuTurn } from './feishu-queued-mention'
 import { retryStatusCleanup, endProcessing } from './feishu-processing'
 import { queueAlertReminders } from './feishu-alert-rules'
 import { feishuOperations } from './feishu-actions'
@@ -31,7 +31,8 @@ async function drain(
   client: RuntimeClient,
   inbox: FeishuInbox,
   signal: AbortSignal,
-  notices: Map<FeishuJob, Promise<void>>
+  notices: Map<FeishuJob, Promise<void>>,
+  resumeNotices: (job: FeishuJob) => void
 ): Promise<void> {
   const retries = new Map<string, { at: number; backoff: number }>()
   let nextScan = 0
@@ -79,6 +80,7 @@ async function drain(
         try {
           await notices.get(job)
           await deliverFeishuJob(config, inbox, job, client)
+          resumeNotices(job)
           retries.delete(job.requestId)
         } catch (error) {
           if (error instanceof RuntimeClientError && error.code === 'retry_not_replayable') {
@@ -136,16 +138,26 @@ async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void>
     }
     inbox.bind(config, client.environmentSelector ?? 'local')
     const notices = new Map<FeishuJob, Promise<void>>()
+    // A restored turn may already have finished while the listener was offline.
+    const unverified = new Set(
+      inbox.state.jobs.filter(hasActiveFeishuTurn).map((job) => job.requestId)
+    )
     const notify = (job?: FeishuJob) => {
-      if (job?.queuedBehind) {
+      if (job?.queuedBehind && !unverified.has(job.queuedBehind)) {
         const task = deliverQueuedMention(config, inbox, job, controller.signal)
           .catch((error) => console.error('Feishu queue notice:', error.message))
           .finally(() => notices.delete(job))
         notices.set(job, task)
       }
     }
-    for (const job of inbox.state.jobs) {
-      notify(job)
+    const resumeNotices = (previous: FeishuJob) => {
+      if (unverified.delete(previous.requestId) && hasActiveFeishuTurn(previous)) {
+        for (const job of inbox.state.jobs) {
+          if (job.queuedBehind === previous.requestId) {
+            notify(job)
+          }
+        }
+      }
     }
     const receive = (event: unknown) => notify(inbox.receive(config, event))
     const listen = async () => {
@@ -188,7 +200,10 @@ async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void>
         }
       }
     }
-    const tasks = [listen(), drain(config, client, inbox, controller.signal, notices)]
+    const tasks = [
+      listen(),
+      drain(config, client, inbox, controller.signal, notices, resumeNotices)
+    ]
     try {
       await Promise.all(tasks)
     } finally {

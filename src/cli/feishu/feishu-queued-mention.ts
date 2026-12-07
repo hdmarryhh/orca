@@ -15,6 +15,15 @@ import { sendFeishuReply } from './feishu-transport'
 
 const noticeSlots = new PrioritySemaphore(4)
 
+export function hasActiveFeishuTurn(job: FeishuJob) {
+  return (
+    job.phase === 'sending' ||
+    job.phase === 'waiting' ||
+    (job.phase === 'received' &&
+      (job.minutes?.phase === 'sending' || job.minutes?.phase === 'waiting'))
+  )
+}
+
 export function blockingFeishuTurn(inbox: FeishuInbox, route: FeishuRoute, message: FeishuMessage) {
   const topics = route.autoTopics ? matchingTopics(inbox, route.session, message) : []
   if (route.autoTopics && (topics.length !== 1 || !topics[0]?.session)) {
@@ -26,10 +35,7 @@ export function blockingFeishuTurn(inbox: FeishuInbox, route: FeishuRoute, messa
       job.session === route.session &&
       (!job.policy || job.policy === policy) &&
       job.topic === topics[0]?.id &&
-      (job.phase === 'sending' ||
-        job.phase === 'waiting' ||
-        (job.phase === 'received' &&
-          (job.minutes?.phase === 'sending' || job.minutes?.phase === 'waiting')))
+      hasActiveFeishuTurn(job)
   )
 }
 
