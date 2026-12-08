@@ -29187,6 +29187,7 @@
       "all": "Alle",
       "activeMatters": "Aktive Vorgänge",
       "coldMatters": "Archivierte Vorgänge",
+      "activeBadge": "Aktiv",
       "coldBadge": "Archiviert",
       "matterFilter": "Chats nach Vorgangsstatus filtern",
       "noMatters": "Keine passenden Vorgänge.",

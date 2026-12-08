@@ -29684,6 +29684,7 @@
       "all": "Tout",
       "activeMatters": "Dossiers actifs",
       "coldMatters": "Dossiers archivés",
+      "activeBadge": "Actif",
       "coldBadge": "Archivé",
       "matterFilter": "Filtrer les discussions par état du dossier",
       "noMatters": "Aucun dossier ne correspond à ce filtre.",

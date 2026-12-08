@@ -29143,6 +29143,7 @@
       "all": "Tümü",
       "activeMatters": "Etkin konular",
       "coldMatters": "Arşivlenen konular",
+      "activeBadge": "Etkin",
       "coldBadge": "Arşivlendi",
       "matterFilter": "Sohbetleri konu durumuna göre filtrele",
       "noMatters": "Bu filtreyle eşleşen konu yok.",

@@ -30023,6 +30023,7 @@
       "all": "Todos",
       "activeMatters": "Assuntos ativos",
       "coldMatters": "Assuntos arquivados",
+      "activeBadge": "Ativo",
       "coldBadge": "Arquivado",
       "matterFilter": "Filtrar conversas por estado do assunto",
       "noMatters": "Nenhum assunto corresponde a este filtro.",

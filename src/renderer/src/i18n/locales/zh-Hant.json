@@ -28824,6 +28824,7 @@
       "all": "全部",
       "activeMatters": "活躍事項",
       "coldMatters": "已冷存事項",
+      "activeBadge": "活躍",
       "coldBadge": "已冷存",
       "matterFilter": "依事項狀態篩選聊天",
       "noMatters": "沒有符合此篩選條件的事項。",

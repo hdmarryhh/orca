@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { useFeishuMatterActivity } from './use-feishu-matter-activity'
+import { feishuMatterLabel, useFeishuMatterActivity } from './use-feishu-matter-activity'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostDown, useBotHostOffline } from '@/lib/bot-host-views'
@@ -270,7 +270,7 @@ export function BotChatsTab({
               bot={bot}
               workspaceId={workspaceId}
               chat={chat}
-              cold={activity.get(chat.chatId) === 'cold'}
+              matterLabel={feishuMatterLabel(t, activity.get(chat.chatId))}
               hidePerson={!entries || pick.kind !== 'everyone'}
               unfolded={searching ? null : unfolded.has(chat.chatId)}
               onFold={(open) => fold(chat.chatId, open)}
