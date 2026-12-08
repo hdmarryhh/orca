@@ -109,6 +109,26 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
     }
     vi.mocked(runProcess).mockImplementation(async (spec) => {
       const args = spec.args ?? []
+      if (args.includes('+messages-mget')) {
+        return {
+          code: 0,
+          signal: null,
+          timedOut: false,
+          stderr: '',
+          stdout: JSON.stringify({
+            ok: true,
+            data: {
+              messages: [
+                {
+                  message_id: 'om_first_reply',
+                  chat_id: 'oc_room',
+                  sender: { open_bot_id: 'ou_bot' }
+                }
+              ]
+            }
+          })
+        }
+      }
       const raw = args.includes('api')
       const id = raw
         ? args
@@ -219,9 +239,14 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
     await deliver()
     expect(inbox.state.receipts.om_name?.linked).toBe(false)
     const count = targets.length
+    const old = inbox.state.threadBindings!.find((t) => t.session === 'orca_session_id:topic0')!
+    delete old.botReplies
+    delete inbox.state.receipts.om_first_reply
+    inbox.save()
     ingest('still-quoted', false, { reply_to: 'om_first_reply' })
     await deliver()
     expect(targets.slice(count)).toEqual(['orca_session_id:topic0'])
+    expect(old.botReplies).toContain('om_first_reply')
     config.routes[0]!.classifier = {
       agent: 'codex',
       model: 'fixture',

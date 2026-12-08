@@ -1,3 +1,4 @@
+import { recoverQuotedBot } from './feishu-quoted-reply'
 import { upgradePendingGroupTurn } from './feishu-group-context'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { answerMatterQuestion, askMatter } from './feishu-matter-recall'
@@ -75,9 +76,12 @@ export async function deliverFeishuJob(
       authorized.destination,
       config.botOpenId,
       authorized.ambient
-    ) ||
-    answerMatterQuestion(inbox, authorized.destination, job, config.botOpenId) === 'finished'
+    )
   ) {
+    return
+  }
+  await recoverQuotedBot(config, inbox, job, authorized.destination)
+  if (answerMatterQuestion(inbox, authorized.destination, job, config.botOpenId) === 'finished') {
     return
   }
   if (
