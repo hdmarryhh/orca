@@ -39,25 +39,36 @@ async function codexAccounts(runtime: OrcaRuntimeService) {
 
 export async function routingProviders(runtime: OrcaRuntimeService) {
   const settings = runtime.requireStore().getSettings()
-  const [codex, agy, gemini] = await Promise.all([
+  const [codex, agy, gemini] = await Promise.allSettled([
     codexAccounts(runtime),
     getAntigravityAccountService({ runtime: 'host' }).then((service) => service.listAccounts()),
     routingGeminiKey(runtime)
   ])
-  const providers: FeishuProvider[] = codex.map((a) => ({
-    id: a.id,
-    agent: 'codex',
-    label: a.label,
-    reason: !a.host || !a.workspace || !a.email ? 'unsupported' : undefined
-  }))
-  if (gemini) {
-    providers.push({ id: gemini.id, agent: 'gemini', label: 'Gemini API · Antigravity' })
-  }
+  const providers: FeishuProvider[] = []
   const unavailable = (
     id: string,
     label: string,
     reason: FeishuProvider['reason'] = 'unsupported'
   ) => providers.push({ id, agent: id.split(':')[0], label, reason })
+  if (codex.status === 'fulfilled') {
+    for (const a of codex.value) {
+      providers.push({
+        id: a.id,
+        agent: 'codex',
+        label: a.label,
+        reason: !a.host || !a.workspace || !a.email ? 'unsupported' : undefined
+      })
+    }
+  } else {
+    unavailable('codex:unavailable', 'Codex', 'disconnected')
+  }
+  if (gemini.status === 'fulfilled' && gemini.value) {
+    providers.push({ id: gemini.value.id, agent: 'gemini', label: 'Gemini API · Antigravity' })
+  } else if (settings.antigravityChatAuth?.method === 'gemini-api-key') {
+    unavailable('gemini:unavailable', 'Gemini API · Antigravity', 'disconnected')
+  } else if (settings.antigravityChatAuth?.method === 'agent-platform') {
+    unavailable('antigravity:agent-platform', 'Google Agent Platform · Antigravity')
+  }
   const claude = runtime.getClaudeAccountsSnapshot()
   for (const a of claude.accounts) {
     unavailable(
@@ -69,14 +80,17 @@ export async function routingProviders(runtime: OrcaRuntimeService) {
   if (claude.systemDefaultEmail) {
     unavailable('claude:system', `Claude · ${claude.systemDefaultEmail}`)
   }
-  for (const a of agy.accounts) {
+  if (agy.status === 'rejected') {
+    unavailable('antigravity:unavailable', 'Antigravity', 'disconnected')
+  }
+  for (const a of agy.status === 'fulfilled' ? agy.value.accounts : []) {
     unavailable(
       `antigravity:${a.id}`,
       `Antigravity · ${a.displayName || a.email || a.id}`,
       'globalLogin'
     )
   }
-  if (agy.currentAccount && !agy.activeAccountId) {
+  if (agy.status === 'fulfilled' && agy.value.currentAccount && !agy.value.activeAccountId) {
     unavailable('antigravity:system', 'Antigravity · System default', 'globalLogin')
   }
   const data = runtime.getDataAccountsSnapshot()
@@ -85,7 +99,10 @@ export async function routingProviders(runtime: OrcaRuntimeService) {
       unavailable(`${p}:${a.id}`, `${p} · ${a.label}`)
     }
   }
-  const usage = await runtime.getUsageRateLimits()?.getState()
+  const usage = await runtime
+    .getUsageRateLimits()
+    ?.getState()
+    .catch(() => undefined)
   if (usage) {
     const configured: [string, boolean | undefined][] = [
       ['DeepSeek', usage.deepseekApiKeyConfigured],
