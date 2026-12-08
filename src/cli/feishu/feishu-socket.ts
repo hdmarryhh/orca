@@ -10,6 +10,7 @@ const rawMessage = z.object({
   sender: z.object({ sender_id: z.object({ open_id: z.string() }), sender_type: z.string() }),
   message: z.object({
     chat_id: z.string(),
+    create_time: z.coerce.string().optional(),
     chat_type: z.string(),
     message_id: z.string(),
     message_type: z.string(),

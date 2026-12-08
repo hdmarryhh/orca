@@ -1,3 +1,4 @@
+import type { MentionLine } from './feishu-mention-history'
 import type { MatterQuestion, MatterJob } from './feishu-matter-recall'
 import type { GroupContext } from './feishu-group-context'
 import type { AlertIncident } from './feishu-alert-rules'
@@ -11,6 +12,8 @@ import type { FollowUp } from './feishu-follow-up'
 import type { FeishuMessage } from './feishu-routing'
 
 export type FeishuJob = MatterJob & {
+  mentionHistory?: MentionLine[]
+  imagePaths?: string[]
   sharingDomain?: string
   queuedBehind?: string
   queuedMentionText?: string

@@ -1,6 +1,7 @@
 import { sharingDomain } from './feishu-default-groups'
 import { sharedGroupHistory } from './feishu-shared-history'
 import { recoverQuotedBot } from './feishu-quoted-reply'
+import { prepareMentionHistory } from './feishu-group-prompt'
 import { upgradePendingGroupTurn } from './feishu-group-context'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { answerMatterQuestion, askMatter } from './feishu-matter-recall'
@@ -23,7 +24,7 @@ import type {
   AgentWaitResult
 } from '../../shared/agent-conversations/agent-conversation-contracts'
 import type { RuntimeClient } from '../runtime/client'
-import { feishuContext } from './feishu-context'
+import { feishuJobContext } from './feishu-context'
 import {
   classifierSession,
   routeFingerprint,
@@ -84,6 +85,7 @@ export async function deliverFeishuJob(
   ) {
     return
   }
+  await prepareMentionHistory(config, inbox, job)
   if (
     !(await acceptsContinuation(
       inbox,
@@ -173,7 +175,7 @@ export async function deliverFeishuJob(
     }
     const replay = job.phase === 'sending'
     if (!job.prompt) {
-      job.prompt = await feishuContext(config, authorized.destination, message)
+      job.prompt = await feishuJobContext(config, authorized.destination, job, target, client)
       job.prompt += await sharedGroupHistory(config, inbox, authorized.destination, job)
       if (job.questionRequest) {
         job.prompt += `\n澄清前的请求及相关事项资料：${JSON.stringify(job.questionRequest)}`
@@ -197,7 +199,7 @@ export async function deliverFeishuJob(
     const response = await client
       .call<AgentSendResult>(
         'agent.send',
-        { id: target, text: job.prompt },
+        { id: target, text: job.prompt, imagePaths: job.imagePaths },
         { orchestrationRequestId: requestId, ...(replay ? { orchestrationReplayOnly: true } : {}) }
       )
       .catch((error) => {

@@ -33,6 +33,7 @@ export const AgentSendParams = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing agent ID'),
     text: requiredString('Missing message text'),
+    imagePaths: z.array(z.string().min(1).max(4096)).max(2).optional(),
     /** Steer the running turn instead of queueing behind it. */
     now: z.boolean().optional()
   })

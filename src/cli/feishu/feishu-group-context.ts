@@ -1,4 +1,4 @@
-import { FEISHU_ROUTING_BYTES } from '../../shared/feishu-message-text'
+import { excerpt, fitGroupPrompt } from './feishu-group-prompt'
 import {
   busyMatters,
   coldMatter,
@@ -40,12 +40,6 @@ export function rememberGroupLine(
       { ...line, text: excerpt(line.text, 500) }
     ]
   }
-}
-
-function excerpt(text: string, limit: number) {
-  return text.length <= limit
-    ? text
-    : `${text.slice(0, limit / 2 - 2)} … ${text.slice(-limit / 2 + 1)}`
 }
 
 function groupDecisionPrompt(
@@ -102,24 +96,9 @@ function groupDecisionPrompt(
       text: excerpt(message.content, 480)
     }
   }
-  const render = () => `${protocol}\n${JSON.stringify(snapshot)}`
-  while (Buffer.byteLength(render()) > FEISHU_ROUTING_BYTES && snapshot.recent.length) {
-    snapshot.recent.shift()
-  }
-  while (Buffer.byteLength(render()) > FEISHU_ROUTING_BYTES && snapshot.topics.length) {
-    snapshot.topics.pop()
-  }
-  while (Buffer.byteLength(render()) > FEISHU_ROUTING_BYTES && snapshot.message.text.length > 20) {
-    snapshot.message.text = excerpt(
-      snapshot.message.text,
-      Math.floor(snapshot.message.text.length / 2)
-    )
-  }
-  if (Buffer.byteLength(render()) > FEISHU_ROUTING_BYTES) {
-    throw new Error('Feishu routing metadata exceeds the input budget.')
-  }
+  const prompt = fitGroupPrompt(protocol, snapshot)
   return {
-    prompt: render(),
+    prompt,
     topicOptions: topics.slice(0, snapshot.topics.length).map((t) => t.id)
   }
 }
