@@ -1,0 +1,3 @@
+Connected to the isolated fixture renderer.
+PASS on merged PR #9: bound journal verified by the cold Chats row; HAL sidebar had neither badge and the active Chats row had no badge.
+PASS: HAL avatar row, expanded Home, two workers and seven more. Both desktop views showed the bound active, expired and recalled matter; busy two-day-old task stayed active. Ordinary chat, Home and workers had no matter badge. Fixed sidebar row order and position, both action menus and persistent Chats filter verified.
