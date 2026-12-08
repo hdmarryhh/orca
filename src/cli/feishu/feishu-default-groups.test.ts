@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { z } from 'zod'
 import { expect, it, vi } from 'vitest'
 import { RuntimeClient } from '../runtime/client'
 import { groupConfig, receiveGroupEvent } from './feishu-default-groups'
@@ -77,7 +78,7 @@ it('admits an owner mention once and recalls source history into a separate dest
     } else if (method === 'agent.launchReplay') {
       result = { outcome: { kind: 'structured', sessionId: `matter${++launches}` } }
     } else if (method === 'agent.send') {
-      sent.push(params as { id: string; text: string })
+      sent.push(z.object({ id: z.string(), text: z.string() }).parse(params))
       result = { status: 'accepted' }
     } else if (method === 'agent.wait') {
       result = {
@@ -112,7 +113,7 @@ it('admits an owner mention once and recalls source history into a separate dest
     )
   }
   try {
-    for (const props of [
+    const denied: Partial<FeishuMessage>[] = [
       { mentions: [], content: '@HAL' },
       { sender_id: 'ou_designer' },
       { sender_type: 'bot' },
@@ -120,10 +121,9 @@ it('admits an owner mention once and recalls source history into a separate dest
       { mentions: [{ id: 'ou_someone' }] },
       { tenant_key: 'other' },
       { thread_id: 'omt_pinned' }
-    ] as const) {
-      expect(
-        await receive(event('oc_b', 'om_rejected', props as Partial<FeishuMessage>))
-      ).toBeUndefined()
+    ]
+    for (const props of denied) {
+      expect(await receive(event('oc_b', 'om_rejected', props))).toBeUndefined()
     }
     expect(await receive(event('oc_external', 'om_rejected'))).toBeUndefined()
     expect(inbox.state.defaultGroups).toBeUndefined()
