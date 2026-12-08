@@ -5,10 +5,24 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
+import type { Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 
 type Activity = 'cold' | 'active'
 const empty: ReadonlyMap<string, Activity> = new Map()
+
+export function feishuMatterLabel(
+  t: Translate,
+  activity: Activity | undefined
+): string | undefined {
+  if (activity === 'active') {
+    return t('bots.chats.activeBadge', 'Active')
+  }
+  if (activity === 'cold') {
+    return t('bots.chats.coldBadge', 'Cold')
+  }
+  return undefined
+}
 
 export function useFeishuMatterActivity(hostId: ExecutionHostId, sessionIds: string[]) {
   const host = parseExecutionHostId(hostId)

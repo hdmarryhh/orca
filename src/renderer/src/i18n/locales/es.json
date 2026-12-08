@@ -29927,6 +29927,7 @@
       "all": "Todos",
       "activeMatters": "Asuntos activos",
       "coldMatters": "Asuntos archivados",
+      "activeBadge": "Activo",
       "coldBadge": "Archivado",
       "matterFilter": "Filtrar chats por estado del asunto",
       "noMatters": "Ningún asunto coincide con este filtro.",

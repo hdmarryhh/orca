@@ -32034,6 +32034,7 @@
       "all": "All",
       "activeMatters": "Active matters",
       "coldMatters": "Cold matters",
+      "activeBadge": "Active",
       "coldBadge": "Cold",
       "matterFilter": "Filter chats by matter status",
       "noMatters": "No matters match this filter.",

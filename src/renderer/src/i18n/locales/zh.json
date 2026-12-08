@@ -28959,6 +28959,7 @@
       "all": "全部",
       "activeMatters": "活跃事项",
       "coldMatters": "已冷存事项",
+      "activeBadge": "活跃",
       "coldBadge": "已冷存",
       "matterFilter": "按事项状态筛选聊天",
       "noMatters": "没有符合此筛选条件的事项。",

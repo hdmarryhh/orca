@@ -29079,6 +29079,7 @@
       "all": "すべて",
       "activeMatters": "進行中の案件",
       "coldMatters": "保管済みの案件",
+      "activeBadge": "アクティブ",
       "coldBadge": "保管済み",
       "matterFilter": "案件の状態でチャットを絞り込む",
       "noMatters": "条件に一致する案件はありません。",
