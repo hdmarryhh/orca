@@ -1,3 +1,4 @@
+import { classifierProviderScope } from './feishu-classifier-connection'
 import { createHash, randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { FeishuModel } from '../../../shared/feishu-desktop'
@@ -8,7 +9,7 @@ import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-confi
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
-export async function classifierConnection(runtime: OrcaRuntimeService, agent: string) {
+async function classifierConnection(runtime: OrcaRuntimeService, agent: string, workspace: string) {
   const settings = runtime.requireStore().getSettings()
   const home = await runtime.resolveStructuredAgentAccountHome(agent, 'catalog')
   const selected =
@@ -18,13 +19,15 @@ export async function classifierConnection(runtime: OrcaRuntimeService, agent: s
         ? normalizeClaudeRuntimeSelection(settings).host
         : null
   const env = runtime.structuredAgentLaunchEnv(agent, settings)
-  return hash([
+  const configured = await classifierProviderScope(agent, home, workspace)
+  const base = hash([
     agent,
     home,
     selected,
     Object.entries(env).sort(),
     isTuiAgent(agent) ? settings.agentCmdOverrides?.[agent] : null
   ])
+  return (model: string) => hash([base, configured(model)])
 }
 
 const prefix = ({ agent, model, connection }: FeishuModel) =>
@@ -36,34 +39,33 @@ export const newClassifierSessionId = (selection: FeishuModel) =>
 export async function classifierModels(
   runtime: OrcaRuntimeService,
   agent: string,
-  workspace: string,
-  refresh: boolean
+  workspace: string
 ) {
   const catalog = await runtime.structuredAgentModelCatalog()
   const workspacePath = await runtime.resolveStructuredAgentCatalogWorkspacePath(workspace)
   if (!workspacePath || !catalog) {
     return []
   }
-  const connection = await classifierConnection(runtime, agent)
+  const connection = await classifierConnection(runtime, agent, workspacePath)
   const listing = await catalog.read({
     agent,
     workspacePath,
     waitForListing: true,
     progress: false,
-    ...(refresh ? { relist: true } : {})
+    relist: true
   })
   if (
     listing.origin === 'unknown' ||
     listing.unavailable ||
     listing.listingInProgress ||
-    listing.waitExpired ||
-    connection !== (await classifierConnection(runtime, agent))
+    listing.waitExpired
   ) {
     return []
   }
+  const current = await classifierConnection(runtime, agent, workspacePath)
   return listing.models
-    .filter((row) => row.id)
-    .map(({ id, label }) => ({ agent, model: id, label, connection }))
+    .filter(({ id }) => id && connection(id) === current(id))
+    .map(({ id, label }) => ({ agent, model: id, label, connection: current(id) }))
 }
 
 export async function classifierReady(runtime: OrcaRuntimeService, sessionId: string) {
@@ -73,6 +75,6 @@ export async function classifierReady(runtime: OrcaRuntimeService, sessionId: st
     return false
   }
   const agent = record.provider
-  const rows = await classifierModels(runtime, agent, `id:${record.location.workspaceId}`, true)
+  const rows = await classifierModels(runtime, agent, `id:${record.location.workspaceId}`)
   return rows.some((row) => row.model === model && sessionId.startsWith(prefix(row)))
 }

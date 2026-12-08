@@ -1,4 +1,3 @@
-import { classifierSession } from './feishu-routing'
 import { FEISHU_REPLY_CHUNK_BYTES } from '../../shared/feishu-message-text'
 import { currentAlertStage } from './feishu-alert-rules'
 import { advanceMinutes } from './feishu-meeting-minutes'
@@ -20,7 +19,12 @@ import type {
 } from '../../shared/agent-conversations/agent-conversation-contracts'
 import type { RuntimeClient } from '../runtime/client'
 import { feishuContext } from './feishu-context'
-import { routeFingerprint, routeFeishuMessage, type FeishuConfig } from './feishu-routing'
+import {
+  classifierSession,
+  routeFingerprint,
+  routeFeishuMessage,
+  type FeishuConfig
+} from './feishu-routing'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
 
 export function splitFeishuReply(text: string): string[] {

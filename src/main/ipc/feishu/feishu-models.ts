@@ -39,6 +39,12 @@ export async function describeRoute(runtime: OrcaRuntimeService, route: FeishuCl
       route.current = [record.provider, model].filter(Boolean).join(' · ')
     }
   }
+  if (!route.workspace) {
+    const business = await classifierRecord(runtime, route.businessSession)
+    if (business) {
+      route.workspace = `id:${business.location.workspaceId}`
+    }
+  }
   return route
 }
 
@@ -65,7 +71,7 @@ export async function availableModels(
   return (
     await Promise.all(
       agents.map(({ definition }) =>
-        classifierModels(runtime, definition.agent, workspace, true).catch(() => [])
+        classifierModels(runtime, definition.agent, workspace).catch(() => [])
       )
     )
   ).flat()

@@ -77,7 +77,9 @@ export function FeishuRouteModel({
             compact
             ariaLabel={`${copy.routingModel} · ${route.chat}`}
             disabled={disabled}
-            value={picked || current}
+            value={
+              selected ? picked : models.some((m) => key(m) === current) ? current : copy.choose
+            }
             groups={[
               {
                 key: 'models',

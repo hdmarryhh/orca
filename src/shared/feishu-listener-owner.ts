@@ -1,23 +1,10 @@
-import { realpath, readFile, stat, rm } from 'node:fs/promises'
-import { writeFileSync, renameSync } from 'node:fs'
+import { realpath, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { check } from 'proper-lockfile'
 import type { FeishuListenerOwner } from './feishu-desktop'
 import { isDefinitiveAbsence } from './errors/definitive-filesystem-absence'
 
-const marker = (dir: string) => join(dir, 'listener-owner.json')
-
-export async function registerFeishuListener(dir: string, file: string, sessions: string[]) {
-  const lock = await stat(`${dir}.lock`)
-  const identity = { version: 1, lock: lock.birthtimeMs, file: await realpath(file) }
-  const acknowledge = (sessions: string[]) => {
-    const path = marker(dir)
-    writeFileSync(`${path}.new`, JSON.stringify({ ...identity, sessions }), { mode: 0o600 })
-    renameSync(`${path}.new`, path)
-  }
-  acknowledge(sessions)
-  return { acknowledge, unregister: () => rm(marker(dir), { force: true }) }
-}
+export const listenerOwnerFile = (dir: string) => join(dir, 'listener-owner.json')
 
 export async function externalFeishuListener(
   dir: string,
@@ -34,7 +21,7 @@ export async function externalFeishuListener(
     throw error
   }
   try {
-    const owner = JSON.parse(await readFile(marker(dir), 'utf8'))
+    const owner = JSON.parse(await readFile(listenerOwnerFile(dir), 'utf8'))
     const lock = await stat(`${dir}.lock`)
     if (
       owner.version === 1 &&
@@ -59,7 +46,7 @@ export async function waitForClassifier(dir: string, file: string, session: stri
     if (owner === 'incompatible') {
       return false
     }
-    const admitted = await readFile(marker(dir), 'utf8')
+    const admitted = await readFile(listenerOwnerFile(dir), 'utf8')
       .then((data) => JSON.parse(data).sessions)
       .catch(() => [])
     if (Array.isArray(admitted) && admitted.includes(session)) {

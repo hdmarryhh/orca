@@ -1,4 +1,6 @@
-import { readFileSync, statSync } from 'node:fs'
+import { realpath, rm, stat } from 'node:fs/promises'
+import { listenerOwnerFile } from '../../shared/feishu-listener-owner'
+import { readFileSync, statSync, writeFileSync, renameSync } from 'node:fs'
 import { feishuConfig, routeFingerprint, type FeishuConfig } from './feishu-routing'
 import type { FeishuInbox } from './feishu-inbox'
 
@@ -39,4 +41,16 @@ export function classifierReload(
       // Keep the last admitted bindings while the file is missing, invalid or being replaced.
     }
   }
+}
+
+export async function registerFeishuListener(dir: string, file: string, sessions: string[]) {
+  const lock = await stat(`${dir}.lock`)
+  const identity = { version: 1, lock: lock.birthtimeMs, file: await realpath(file) }
+  const acknowledge = (sessions: string[]) => {
+    const path = listenerOwnerFile(dir)
+    writeFileSync(`${path}.new`, JSON.stringify({ ...identity, sessions }), { mode: 0o600 })
+    renameSync(`${path}.new`, path)
+  }
+  acknowledge(sessions)
+  return { acknowledge, unregister: () => rm(listenerOwnerFile(dir), { force: true }) }
 }

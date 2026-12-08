@@ -3,6 +3,7 @@ export type FeishuClassifier = FeishuModel & { session: string }
 export type FeishuClassifierRoute = {
   index: number
   chat: string
+  businessSession: string
   workspace?: string
   current?: string
   session?: string

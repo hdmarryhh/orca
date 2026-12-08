@@ -1,9 +1,8 @@
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { feishuClassifier } from '../../../shared/feishu-classifier'
-import type { FeishuClassifierRoute } from '../../../shared/feishu-desktop'
+import type { FeishuClassifierRoute, FeishuRouteFields } from '../../../shared/feishu-desktop'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import type { FeishuRouteFields } from '../../../shared/feishu-desktop'
 
 export const profileName = lazyZodSchema(() =>
   z
@@ -49,6 +48,7 @@ export function projectConfiguration(contents: string) {
       return [
         {
           index,
+          businessSession: r.session,
           chat: r.chat,
           workspace: workspace.data?.workspace,
           session:
