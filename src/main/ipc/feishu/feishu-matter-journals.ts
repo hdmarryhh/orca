@@ -3,32 +3,36 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { busyMatterIds, matterColdAt } from '../../../shared/feishu-matter-activity'
 
-const job = z.object({ session: z.string(), topic: z.string().optional() })
-const journal = z.object({
-  version: z.literal(1),
-  host: z.string().default('local'),
-  jobs: z.array(job),
-  followUps: z.array(
-    job.extend({
-      chat: z.string(),
-      kind: z.string(),
-      closed: z.boolean().optional(),
-      sentAt: z.number().optional()
-    })
-  ),
-  threadBindings: z
-    .array(
-      z.object({
-        id: z.string(),
-        route: z.string(),
-        chat: z.string().optional(),
-        session: z.string().optional(),
-        meeting: z.string().optional(),
-        updated: z.number(),
-        answered: z.boolean().optional()
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+
+const journal = lazyZodSchema(() => {
+  const job = z.object({ session: z.string(), topic: z.string().optional() })
+  return z.object({
+    version: z.literal(1),
+    host: z.string().default('local'),
+    jobs: z.array(job),
+    followUps: z.array(
+      job.extend({
+        chat: z.string(),
+        kind: z.string(),
+        closed: z.boolean().optional(),
+        sentAt: z.number().optional()
       })
-    )
-    .default([])
+    ),
+    threadBindings: z
+      .array(
+        z.object({
+          id: z.string(),
+          route: z.string(),
+          chat: z.string().optional(),
+          session: z.string().optional(),
+          meeting: z.string().optional(),
+          updated: z.number(),
+          answered: z.boolean().optional()
+        })
+      )
+      .default([])
+  })
 })
 
 async function readJournal(file: string) {

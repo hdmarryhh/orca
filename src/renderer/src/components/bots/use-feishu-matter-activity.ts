@@ -4,6 +4,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
 import { useAppStore } from '@/store'
 
 type Activity = 'cold' | 'active'
@@ -40,43 +41,33 @@ export function useFeishuMatterActivity(hostId: ExecutionHostId, sessionIds: str
     }
     const hosts = name && name !== 'local' && name !== selector ? [selector, name] : [selector]
     let active = true
-    let pending = false
-    let timer: ReturnType<typeof setTimeout>
-    async function refresh() {
-      clearTimeout(timer)
-      if (!active || pending || document.hidden) {
-        return
-      }
-      pending = true
-      const rows = await window.api.feishu.listMatterActivity(hosts, ids).catch(() => [])
-      pending = false
-      if (!active || document.hidden) {
-        return
-      }
-      const now = Date.now()
-      const next = new Map<string, Activity>()
-      let delay = 5_000
-      for (const { sessionId, coldAt } of rows) {
-        next.set(sessionId, coldAt !== null && coldAt <= now ? 'cold' : 'active')
-        if (coldAt !== null && coldAt > now) {
-          delay = Math.min(delay, coldAt - now)
+    let delay = 5_000
+    const stop = installWindowVisibilityTimeoutPoller({
+      getDelayMs: () => delay,
+      run: async () => {
+        const rows = await window.api.feishu.listMatterActivity(hosts, ids).catch(() => [])
+        if (!active) {
+          return
         }
+        const now = Date.now()
+        const next = new Map<string, Activity>()
+        delay = 5_000
+        for (const { sessionId, coldAt } of rows) {
+          next.set(sessionId, coldAt !== null && coldAt <= now ? 'cold' : 'active')
+          if (coldAt !== null && coldAt > now) {
+            delay = Math.min(delay, coldAt - now)
+          }
+        }
+        setActivity((old) =>
+          old.size === next.size && [...next].every(([id, state]) => old.get(id) === state)
+            ? old
+            : next
+        )
       }
-      setActivity((old) =>
-        old.size === next.size && [...next].every(([id, state]) => old.get(id) === state)
-          ? old
-          : next
-      )
-      timer = setTimeout(refresh, delay)
-    }
-    void refresh()
-    window.addEventListener('focus', refresh)
-    document.addEventListener('visibilitychange', refresh)
+    })
     return () => {
       active = false
-      clearTimeout(timer)
-      window.removeEventListener('focus', refresh)
-      document.removeEventListener('visibilitychange', refresh)
+      stop()
     }
   }, [scope, selector, name])
   return activity

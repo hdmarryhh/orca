@@ -325,11 +325,7 @@ export function BotChatTreeGroup({
               >
                 {title}
               </span>
-              {coldLabel ? (
-                <Badge variant="compactMuted" className="px-1.5 py-0">
-                  {coldLabel}
-                </Badge>
-              ) : null}
+              {coldLabel ? <Badge variant="compactMuted">{coldLabel}</Badge> : null}
               {chat.unseen ? (
                 <span className="shrink-0 rounded border border-input px-1 text-[10px] leading-[14px] font-semibold text-foreground">
                   {t('bots.chats.newTag', 'New')}
