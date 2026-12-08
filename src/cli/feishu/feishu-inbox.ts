@@ -1,14 +1,9 @@
-import { logMatterDecision, type MatterQuestion, type MatterJob } from './feishu-matter-recall'
-import { planGroupTurn, type GroupContext } from './feishu-group-context'
+import { sharingDomain } from './feishu-default-groups'
+import { logMatterDecision } from './feishu-matter-recall'
+import { planGroupTurn } from './feishu-group-context'
 import { blockingFeishuTurn } from './feishu-queued-mention'
-import { observeAlert, type AlertIncident } from './feishu-alert-rules'
-import type { MinutesPass } from './feishu-meeting-minutes'
-import type { Processing, StatusCleanup } from './feishu-processing'
-import { findTopic, type TopicBinding } from './feishu-topics'
-import type { IssueReview } from './feishu-issue-review'
-import type { HistoryScan } from './feishu-history'
-import type { FeishuMeeting } from './feishu-meetings'
-import type { FollowUp } from './feishu-follow-up'
+import { observeAlert } from './feishu-alert-rules'
+import { findTopic } from './feishu-topics'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -21,74 +16,8 @@ import {
   type FeishuRoute
 } from './feishu-routing'
 
-export type FeishuJob = MatterJob & {
-  queuedBehind?: string
-  queuedMentionText?: string
-  alertStage?: { anchor: string; rule: string; stage: number }
-  processing?: Processing
-  topic?: string
-  candidates?: string[]
-  topicOptions?: string[] // Snapshot order defines T1, T2, … for this job.
-  groupDecision?: 'topics' | 'continuation'
-  clarifying?: boolean
-  newTopicAllowed?: boolean
-  groupReply?: boolean
-  mentions?: string[]
-  published?: string
-  classification?: {
-    stateless?: boolean
-    session?: string
-    id: string
-    prompt: string
-    phase: 'new' | 'sending' | 'waiting' | 'accepted'
-  }
-  policy?: string
-  inviter?: string
-  callId?: string
-  eventKey?: string
-  prompt?: string
-  meetingId?: string
-  minutes?: MinutesPass
-  liveSpeaker?: string
-  liveUntil?: number
-  message: FeishuMessage
-  session: string
-  requestId: string
-  received: number
-  phase: 'received' | 'sending' | 'waiting' | 'replying' | 'held'
-  replies?: string[]
-  part?: number
-  firstAttempt?: number
-}
-type Receipt = {
-  sentTo?: 'group' | 'p2p'
-  thread?: string
-  root?: string
-  linked?: boolean
-  chat: string
-  session: string
-  at: number
-}
-type Inbox = {
-  version: 1
-  questions?: Record<string, MatterQuestion>
-  host?: string
-  profile?: string
-  destinations?: Record<string, string>
-  statusCleanup?: StatusCleanup[]
-  incidents?: AlertIncident[]
-  issueReviews?: Record<string, IssueReview>
-  scans: Record<string, HistoryScan>
-  groupContext?: Record<string, GroupContext>
-  threadBindings?: TopicBinding[]
-  topics?: Record<string, { id: string; text: string; at: number; operator?: string }[]>
-  alertMutes?: { session: string; phrase: string; until: number }[]
-  alerts?: { session: string; id: string; text: string; at: number; ack: boolean }[]
-  followUps: FollowUp[]
-  meetings: FeishuMeeting[]
-  jobs: FeishuJob[]
-  receipts: Record<string, Receipt>
-}
+import type { FeishuJob, Inbox, Receipt } from './feishu-inbox-state'
+export type { FeishuJob } from './feishu-inbox-state'
 
 export class FeishuInbox {
   readonly file: string
@@ -154,8 +83,23 @@ export class FeishuInbox {
       }
     }
   }
+  private received(id: string, chat: string) {
+    const scoped = this.state.receipts[JSON.stringify([chat, id])]
+    const legacy = this.state.receipts[id]
+    return scoped ?? (legacy?.chat === chat ? legacy : undefined)
+  }
+  receipt(id: string, chat: string, session: string) {
+    const row = this.received(id, chat)
+    return row?.session === session ? row : undefined
+  }
+  private receiptKey(id: string, chat: string, session: string) {
+    const legacy = this.state.receipts[id]
+    return session.startsWith('feishu-group-') || (legacy && legacy.chat !== chat)
+      ? JSON.stringify([chat, id])
+      : id
+  }
   recordReply(id: string, receipt: Receipt) {
-    this.state.receipts[id] = receipt
+    this.state.receipts[this.receiptKey(id, receipt.chat, receipt.session)] = receipt
     this.indexReply(receipt)
   }
   followed = (message: FeishuMessage, route: FeishuRoute): boolean => {
@@ -172,7 +116,7 @@ export class FeishuInbox {
     )
   }
   private followedMessage(chat: string, id: string, session: string): boolean {
-    const done = this.state.receipts[id]
+    const done = this.receipt(id, chat, session)
     return (
       this.state.threadBindings?.some((t) => t.route === session && t.aliases.includes(id)) ===
         true ||
@@ -198,11 +142,14 @@ export class FeishuInbox {
     }
     const { message, destination } = admitted
     if (
-      this.state.receipts[message.message_id] ||
+      this.received(message.message_id, message.chat_id) ||
       this.state.threadBindings?.some(
         (t) => t.route === destination.session && t.aliases.includes(message.message_id)
       ) ||
-      this.state.jobs.some((job) => job.message.message_id === message.message_id)
+      this.state.jobs.some(
+        (job) =>
+          job.message.chat_id === message.chat_id && job.message.message_id === message.message_id
+      )
     ) {
       return
     }
@@ -220,7 +167,9 @@ export class FeishuInbox {
             message.content.includes(rule.phrase)
         )
       ) {
-        this.state.receipts[message.message_id] = {
+        this.state.receipts[
+          this.receiptKey(message.message_id, message.chat_id, destination.session)
+        ] = {
           chat: message.chat_id,
           session: destination.session,
           at: Date.now()
@@ -252,7 +201,9 @@ export class FeishuInbox {
       destination.autoTopics ? findTopic(this, destination.session, message) : undefined
     )
     if (!plan) {
-      this.state.receipts[message.message_id] = {
+      this.state.receipts[
+        this.receiptKey(message.message_id, message.chat_id, destination.session)
+      ] = {
         chat: message.chat_id,
         session: destination.session,
         at: Date.now(),
@@ -262,6 +213,7 @@ export class FeishuInbox {
       return
     }
     const job: FeishuJob = {
+      sharingDomain: sharingDomain(config, this, destination, message),
       queuedBehind:
         source === 'live' &&
         !plan.classification &&
@@ -288,7 +240,9 @@ export class FeishuInbox {
     return job
   }
   finish(job: FeishuJob, linked = true): void {
-    this.state.receipts[job.eventKey ?? job.message.message_id] = {
+    this.state.receipts[
+      job.eventKey ?? this.receiptKey(job.message.message_id, job.message.chat_id, job.session)
+    ] = {
       linked,
       chat: job.message.chat_id,
       session: job.session,

@@ -218,7 +218,9 @@ export function planGroupTurn(
   if (!mentioned && !route.tracking && message.mentions?.length) {
     return
   }
-  const quoted = message.reply_to ? inbox.state.receipts[message.reply_to] : undefined
+  const quoted = message.reply_to
+    ? inbox.receipt(message.reply_to, route.chat, route.session)
+    : undefined
   const quotedBot =
     quoted?.sentTo === 'group' &&
     quoted.chat === message.chat_id &&

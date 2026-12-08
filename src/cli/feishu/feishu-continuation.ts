@@ -6,8 +6,9 @@ import {
   matterAvailable,
   questionKey
 } from './feishu-matter-recall'
+import { recentGroupHistory } from './feishu-shared-history'
 import { recallMatters } from './feishu-matter-index'
-import type { FeishuRoute } from './feishu-routing'
+import type { FeishuConfig, FeishuRoute } from './feishu-routing'
 import { isProviderBinding } from '../../shared/feishu-classifier'
 import type { FeishuClassifier } from '../../shared/feishu-desktop'
 import type {
@@ -65,7 +66,8 @@ export async function acceptsContinuation(
   session: string | undefined,
   client: Pick<RuntimeClient, 'call'>,
   binding?: FeishuClassifier,
-  route?: FeishuRoute
+  route?: FeishuRoute,
+  config?: FeishuConfig
 ): Promise<boolean> {
   const classification = job.classification
   if (classification && classification.phase !== 'accepted') {
@@ -160,14 +162,26 @@ export async function acceptsContinuation(
         } else {
           const searchOptions = pending?.options.length
             ? pending.options
-            : decision === 'CLARIFY'
+            : decision === 'CLARIFY' && job.topicOptions?.length
               ? job.topicOptions
               : undefined
-          const recall = await recallMatters(inbox, route, job.message, searchOptions)
+          const recall = await recallMatters(inbox, route, job.message, searchOptions, config)
           coldCount = searchOptions ? 0 : recall.topics.length
           if (recall.unique && decision === 'RECALL' && !pending?.missingSession) {
-            job.topic = recall.unique.id
+            if (recall.unique.route === route.session) {
+              job.topic = recall.unique.id
+            } else {
+              job.sharedMatter = recall.unique.id
+            }
             basis = 'recall'
+          } else if (
+            decision === 'RECALL' &&
+            config &&
+            !pending &&
+            !recall.topics.length &&
+            recentGroupHistory(config, inbox, route, job).length
+          ) {
+            basis = 'group-history'
           } else {
             const options = pending?.missingSession
               ? (inbox.state.threadBindings ?? [])

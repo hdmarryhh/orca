@@ -6,6 +6,7 @@ import { routeFingerprint } from './feishu-routing'
 import type { FeishuInbox } from './feishu-inbox'
 
 const rawMessage = z.object({
+  tenant_key: z.string().optional(),
   sender: z.object({ sender_id: z.object({ open_id: z.string() }), sender_type: z.string() }),
   message: z.object({
     chat_id: z.string(),
@@ -36,7 +37,7 @@ const invitation = z.object({
 })
 
 export function socketMessage(config: FeishuConfig, raw: unknown) {
-  const { sender, message } = rawMessage.parse(raw)
+  const { sender, message, tenant_key } = rawMessage.parse(raw)
   let content = message.content
   if (message.message_type === 'text') {
     content = z.object({ text: z.string() }).parse(JSON.parse(content)).text
@@ -63,6 +64,7 @@ export function socketMessage(config: FeishuConfig, raw: unknown) {
   }
   return {
     ...message,
+    tenant_key,
     content,
     type: 'im.message.receive_v1',
     sender_id: sender.sender_id.open_id,
