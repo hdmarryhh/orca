@@ -28,7 +28,11 @@ export type MentionLine = {
 }
 
 async function messages(profile: string, suffix: string, params?: Record<string, unknown>) {
-  const data = z.object({ items: z.array(z.unknown()) })
+  const data = z.object({
+    items: z.array(z.unknown()),
+    has_more: z.boolean().optional(),
+    page_token: z.string().optional()
+  })
   const raw = await larkRequest(profile, [
     'api',
     'GET',
@@ -39,13 +43,39 @@ async function messages(profile: string, suffix: string, params?: Record<string,
     .union([z.object({ data }), z.object({ data: z.object({ data }) })])
     .safeParse(raw)
   if (!result.success) {
-    return []
+    return { rows: [] }
   }
   const envelope = result.data.data
-  return ('items' in envelope ? envelope : envelope.data).items.flatMap((item) => {
+  const page = 'items' in envelope ? envelope : envelope.data
+  const rows = page.items.flatMap((item) => {
     const row = rowSchema.safeParse(item)
     return row.success ? [row.data] : []
   })
+  return { rows, next: page.has_more ? page.page_token : undefined }
+}
+
+async function precedingPage(profile: string, container: Record<string, unknown>, cutoff: number) {
+  const rows: Row[] = []
+  let cursor: string | undefined
+  // Thread lists have no time range. Skip bounded pages of newer replies after a queued mention.
+  for (let page = 0; page < 3; page++) {
+    const result = await messages(profile, '', {
+      ...container,
+      sort_type: 'ByCreateTimeDesc',
+      page_size: 30,
+      ...(cursor ? { page_token: cursor } : {})
+    })
+    rows.push(...result.rows)
+    if (
+      !result.next ||
+      result.next === cursor ||
+      rows.filter((row) => row.create_time < cutoff && !row.deleted).length >= 8
+    ) {
+      break
+    }
+    cursor = result.next
+  }
+  return rows
 }
 
 const post = z.object({
@@ -128,7 +158,7 @@ export async function readMentionHistory(
     if (!id || !messageId.test(id)) {
       return
     }
-    return (await messages(profile, `/${id}`)).find(
+    return (await messages(profile, `/${id}`)).rows.find(
       (row) => row.message_id === id && row.chat_id === message.chat_id && !row.deleted
     )
   }
@@ -149,18 +179,20 @@ export async function readMentionHistory(
     Promise.all(anchors.map(one)),
     route.thread && !thread
       ? []
-      : messages(profile, '', {
-          container_id_type: thread ? 'thread' : 'chat',
-          container_id: thread || message.chat_id,
-          ...(thread
-            ? {}
-            : {
-                start_time: String(Math.floor((cutoff - 30 * 60_000) / 1000)),
-                end_time: String(Math.ceil(cutoff / 1000))
-              }),
-          sort_type: 'ByCreateTimeDesc',
-          page_size: 30
-        })
+      : precedingPage(
+          profile,
+          {
+            container_id_type: thread ? 'thread' : 'chat',
+            container_id: thread || message.chat_id,
+            ...(thread
+              ? {}
+              : {
+                  start_time: String(Math.floor((cutoff - 30 * 60_000) / 1000)),
+                  end_time: String(Math.ceil(cutoff / 1000))
+                })
+          },
+          cutoff
+        )
   ])
   const speakers = new Map([[message.sender_id, 'trigger']])
   const lines: MentionLine[] = []
@@ -189,13 +221,13 @@ export async function readMentionHistory(
     if (destination?.thread && destination !== route) {
       continue
     }
-    if (thread && row.thread_id !== thread && !(anchor && !row.thread_id)) {
+    if (thread && !anchor && row.thread_id !== thread) {
       continue
     }
     if (
       !thread &&
       !anchor &&
-      (row.thread_id || (root && row.root_id !== root) || (!root && row.root_id))
+      (row.thread_id || (row.root_id || undefined) !== (root || undefined))
     ) {
       continue
     }

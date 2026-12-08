@@ -148,7 +148,10 @@ export function questionKey(route: string, message: FeishuMessage) {
   return JSON.stringify([route, message.chat_id, message.sender_id])
 }
 
-export function currentQuestion(inbox: FeishuInbox, job: FeishuJob) {
+export function currentQuestion(
+  inbox: FeishuInbox,
+  job: Pick<FeishuJob, 'session' | 'message' | 'policy' | 'received' | 'topic'>
+) {
   const question = inbox.state.questions?.[questionKey(job.session, job.message)]
   if (
     question &&

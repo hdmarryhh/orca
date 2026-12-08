@@ -95,6 +95,15 @@ it('keeps root and quote through truncation and isolates interleaved threads at 
       throw new Error('unreadable')
     }
     const endpoint = args[2]?.split('/').at(-1)
+    if (endpoint === 'messages' && !args.some((arg) => arg.includes('page_token'))) {
+      return {
+        data: {
+          items: [{ ...prior, create_time: String(before + 1000) }],
+          has_more: true,
+          page_token: 'earlier'
+        }
+      }
+    }
     const items =
       endpoint === 'om_ask'
         ? [

@@ -4,7 +4,7 @@ import {
   coldMatter,
   matterAvailable,
   cardText,
-  questionKey
+  currentQuestion
 } from './feishu-matter-recall'
 import { classifierSession } from './feishu-routing'
 import { randomUUID } from 'node:crypto'
@@ -204,8 +204,13 @@ export function planGroupTurn(
     quoted?.sentTo === 'group' &&
     quoted.chat === message.chat_id &&
     quoted.session === route.session
-  const pending = inbox.state.questions?.[questionKey(route.session, message)]
-  const awaiting = !!pending && pending.policy === policy && pending.expires >= now
+  const awaiting = !!currentQuestion(inbox, {
+    session: route.session,
+    message,
+    policy,
+    received: now,
+    topic: bound?.id
+  })
   const botAnchor =
     quotedBot || !!(message.reply_to && bound?.botReplies?.includes(message.reply_to))
   const quotedSender = botAnchor ? bot : recent.find((row) => row.id === message.reply_to)?.sender

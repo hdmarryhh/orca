@@ -69,7 +69,7 @@ export async function prepareMentionHistory(
     job.phase === 'received' &&
     !job.prompt &&
     !job.mentionHistory &&
-    (!job.classification || job.classification.phase === 'new') &&
+    (!job.classification || ['new', 'accepted'].includes(job.classification.phase)) &&
     message.chat_type === 'group' &&
     message.sender_type === 'user' &&
     !job.eventKey &&
