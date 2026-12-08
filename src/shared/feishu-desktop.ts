@@ -1,4 +1,10 @@
 export type FeishuModel = { agent: string; model: string; connection: string }
+export type FeishuProvider = {
+  id: string
+  agent: string
+  label: string
+  reason?: 'usage' | 'unsupported' | 'disconnected' | 'globalLogin'
+}
 export type FeishuClassifier = FeishuModel & { session: string }
 export type FeishuClassifierRoute = {
   index: number
@@ -53,7 +59,8 @@ export type FeishuSaved = {
 
 export type FeishuRequest =
   | { action: 'read' | 'status' | 'choices' | 'check' | 'start' | 'stop' }
-  | { action: 'models'; route: number; revision: string }
+  | { action: 'providers'; route: number; revision: string }
+  | { action: 'models'; route: number; revision: string; agent: string; connection: string }
   | { action: 'applyModel'; route: number; revision: string; selection: FeishuModel }
   | { action: 'identity'; profile: string }
   | { action: 'profile'; profile: string; appId: string; secret: string; brand: 'feishu' | 'lark' }
@@ -63,6 +70,7 @@ export type FeishuRequest =
 export type FeishuResponse = {
   status: FeishuStatus
   owner?: FeishuListenerOwner
+  providers?: FeishuProvider[]
   models?: (FeishuModel & { label: string })[]
   verified?: boolean
   saved?: FeishuSaved | null

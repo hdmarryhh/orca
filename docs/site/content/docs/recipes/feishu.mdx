@@ -58,7 +58,7 @@ An allowed operator can continue in a native thread after the bot has replied th
 
 Set `autoTopics` to `{"workspace":"<existing workspace ID>","agent":"codex"}` on a group-wide route to create a background native Orca chat for each new topic. The launch uses the chosen agent's workspace permissions. Supported agents are Codex and Claude. Native thread IDs, quoted messages and confirmed bot replies reconnect to the same chat after restart. A host must support replayable background chat launches. An unthreaded follow-up recognized by the classifier receives a room reply. Activating `tracking` separately admits ambient operator messages for project work.
 
-To recognize ordinary messages addressed to HAL and give each matter its own Orca chat, add both fields below to the existing group-wide route. Keep its `chat`, `operators` and `session`. Choose an existing workspace with `orca worktree current --json` on the target host. The desktop can create the restricted classifier for the route. Existing configurations may keep their dedicated classifier chat.
+To recognize ordinary messages addressed to HAL and give each matter its own Orca chat, add both fields below to the existing group-wide route. Keep its `chat`, `operators` and `session`. Choose an existing workspace with `orca worktree current --json` on the target host. The desktop can bind a provider account and model to the route. Existing configurations may keep their dedicated classifier chat.
 
 ```json
 {
@@ -70,9 +70,11 @@ Use a Feishu app version subscribed to `im.message.receive_v1` and approved for 
 
 ### Change the routing model
 
-Open **Settings → Integrations → Feishu connector → Configure**. Under the group you want to change, open **Matter routing model**, choose a model from the connected agent’s model directory and click **Apply model**. The current selection also resolves older routes that specify only a classifier chat. Reopening the picker refreshes the directory. Custom models are selectable when their Orca native chat adapter can list the model, select it and run a tool-restricted turn with your current connection. A terminal-only agent cannot run this classifier.
+Open **Settings → Integrations → Feishu connector → Configure**. Under the group you want to change, choose a **Provider account** from **Settings → AI Provider Accounts**. Then choose its model and click **Apply model**. The account menu also opens the same settings page for managing connections.
 
-Applying sends a short verification turn to a fresh classifier using your existing agent login. A failed verification keeps the working selection. New judgments use the applied model. A judgment already sent finishes in its original chat, and existing matters and their business agents retain their bindings. If the selected connection becomes unavailable, restore it or select another model explicitly.
+Codex ChatGPT accounts use their own host sign-in and the official app-server model list. The client must support reading the active account and workspace. Antigravity’s Gemini API key sign-in uses Google’s model list and GenerateContent API directly. Accounts that require a shared login switch and connections configured only for usage tracking show their limitations in the account menu.
+
+Applying sends a short verification prompt through the selected connection. A failed check preserves the previous binding. Each new routing decision uses the verified account and model. Existing classifier chats continue to work, and matters keep their original business sessions. If the account disconnects, restore it or explicitly apply a new selection.
 
 A desktop listener adopts the change during operation. An independently supervised listener must also run a version with classifier reload support and use the desktop connector configuration. Upgrade it through its original updater before applying the first change. Keep the existing supervisor in control of that listener.
 

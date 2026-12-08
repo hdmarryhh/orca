@@ -45,7 +45,7 @@ export function classifierReload(
 
 export async function registerFeishuListener(dir: string, file: string, sessions: string[]) {
   const lock = await stat(`${dir}.lock`)
-  const identity = { version: 1, lock: lock.birthtimeMs, file: await realpath(file) }
+  const identity = { version: 2, lock: lock.birthtimeMs, file: await realpath(file) }
   const acknowledge = (sessions: string[]) => {
     const path = listenerOwnerFile(dir)
     writeFileSync(`${path}.new`, JSON.stringify({ ...identity, sessions }), { mode: 0o600 })

@@ -1,3 +1,4 @@
+import { isProviderBinding } from '../../shared/feishu-classifier'
 import { classifierReload, registerFeishuListener } from './feishu-classifier-reload'
 import { deliverQueuedMention, hasActiveFeishuTurn } from './feishu-queued-mention'
 import { retryStatusCleanup, endProcessing } from './feishu-processing'
@@ -272,9 +273,17 @@ export const FEISHU_HANDLERS: Record<string, CommandHandler> = {
       return
     }
     await checkFeishuBot(config)
+    for (const route of config.routes) {
+      if (route.classifier && isProviderBinding(route.classifier.session)) {
+        const { agent, model, connection } = route.classifier
+        await client.call('feishu.classify', { selection: { agent, model, connection } })
+      }
+    }
     for (const id of config.routes.flatMap((r) => [
       r.session,
-      ...(classifierSession(r) ? [classifierSession(r)!] : [])
+      ...(classifierSession(r) && !isProviderBinding(classifierSession(r))
+        ? [classifierSession(r)!]
+        : [])
     ])) {
       const { result } = await client.call<{ kind: string }>('agent.show', { id })
       if (result.kind !== 'chat') {

@@ -14,6 +14,15 @@
     "incomplete": "The full queue must be loaded to send all messages."
   },
   "feishu": {
+    "accounts": "AI Provider Accounts",
+    "provider": "Provider account",
+    "noProviders": "No connected provider accounts",
+    "accountError": "Could not load provider accounts",
+    "modelErrorText": "This account could not list its models",
+    "usage": "Usage tracking only",
+    "globalLogin": "Requires switching the shared host login",
+    "unsupported": "Account-bound routing unavailable",
+    "disconnected": "Disconnected",
     "routingModel": "Routing model",
     "currentModel": "Current",
     "legacyModel": "Existing classifier · model unreported",

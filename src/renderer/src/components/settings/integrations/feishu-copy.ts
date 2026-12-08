@@ -3,6 +3,15 @@ import type { Translate } from '@/i18n/use-translate'
 
 export function feishuCopy(t: Translate) {
   return {
+    accounts: t('feishu.accounts', 'AI Provider Accounts'),
+    provider: t('feishu.provider', 'Provider account'),
+    noProviders: t('feishu.noProviders', 'No connected provider accounts'),
+    accountError: t('feishu.accountError', 'Could not load provider accounts'),
+    modelErrorText: t('feishu.modelErrorText', 'This account could not list its models'),
+    usage: t('feishu.usage', 'Usage tracking only'),
+    globalLogin: t('feishu.globalLogin', 'Requires switching the shared host login'),
+    unsupported: t('feishu.unsupported', 'Account-bound routing unavailable'),
+    disconnected: t('feishu.disconnected', 'Disconnected'),
     routingModel: t('feishu.routingModel', 'Routing model'),
     currentModel: t('feishu.currentModel', 'Current'),
     legacyModel: t('feishu.legacyModel', 'Existing classifier \u00b7 model unreported'),

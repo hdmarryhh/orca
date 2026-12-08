@@ -24,7 +24,7 @@ export async function externalFeishuListener(
     const owner = JSON.parse(await readFile(listenerOwnerFile(dir), 'utf8'))
     const lock = await stat(`${dir}.lock`)
     if (
-      owner.version === 1 &&
+      owner.version === 2 &&
       owner.lock === lock.birthtimeMs &&
       owner.file === (await realpath(file))
     ) {
