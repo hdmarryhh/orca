@@ -1,4 +1,7 @@
-import { FEISHU_REPLY_CHUNK_BYTES } from '../../shared/feishu-message-text'
+import { recoverQuotedBot } from './feishu-quoted-reply'
+import { upgradePendingGroupTurn } from './feishu-group-context'
+import { RuntimeClientError } from '../runtime/connection/types'
+import { answerMatterQuestion, askMatter } from './feishu-matter-recall'
 import { currentAlertStage } from './feishu-alert-rules'
 import { advanceMinutes } from './feishu-meeting-minutes'
 import { startProcessing, endProcessing, processingNotice } from './feishu-processing'
@@ -11,7 +14,7 @@ import { meetingCommand } from './feishu-meetings'
 import type { sendFeishuReply } from './feishu-transport'
 import { feishuActionPlan, executeFeishuAction } from './feishu-actions'
 import { followUpCommand } from './feishu-follow-up'
-import { publishFeishuReply } from './feishu-reply'
+import { publishFeishuReply, splitFeishuReply } from './feishu-reply'
 import { quietBotResultText } from '../../shared/bot-quiet-result'
 import type {
   AgentSendResult,
@@ -27,25 +30,7 @@ import {
 } from './feishu-routing'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
 
-export function splitFeishuReply(text: string): string[] {
-  const parts: string[] = []
-  let chunk = ''
-  let bytes = 0
-  for (const character of text) {
-    const size = Buffer.byteLength(character)
-    if (bytes + size > FEISHU_REPLY_CHUNK_BYTES) {
-      parts.push(chunk)
-      chunk = ''
-      bytes = 0
-    }
-    chunk += character
-    bytes += size
-  }
-  if (chunk) {
-    parts.push(chunk)
-  }
-  return parts
-}
+export { splitFeishuReply } from './feishu-reply'
 
 function queueReply(inbox: FeishuInbox, job: FeishuJob, text: string): void {
   job.phase = 'replying'
@@ -85,6 +70,21 @@ export async function deliverFeishuJob(
     return
   }
   if (
+    !upgradePendingGroupTurn(
+      inbox,
+      job,
+      authorized.destination,
+      config.botOpenId,
+      authorized.ambient
+    )
+  ) {
+    return
+  }
+  await recoverQuotedBot(config, inbox, job, authorized.destination)
+  if (answerMatterQuestion(inbox, authorized.destination, job, config.botOpenId) === 'finished') {
+    return
+  }
+  if (
     !(await acceptsContinuation(
       inbox,
       job,
@@ -92,7 +92,8 @@ export async function deliverFeishuJob(
         ? authorized.destination.continuationSession
         : classifierSession(authorized.destination),
       client,
-      authorized.destination.classifier
+      authorized.destination.classifier,
+      authorized.destination
     ))
   ) {
     return
@@ -170,7 +171,12 @@ export async function deliverFeishuJob(
       await startProcessing(config.profile, inbox, job)
     }
     const replay = job.phase === 'sending'
-    job.prompt ??= await feishuContext(config, authorized.destination, message)
+    if (!job.prompt) {
+      job.prompt = await feishuContext(config, authorized.destination, message)
+      if (job.questionRequest) {
+        job.prompt += `\n澄清前的请求及相关事项资料：${JSON.stringify(job.questionRequest)}`
+      }
+    }
     if (!replay && job.meetingId) {
       const documents = inbox.state.meetings.find((m) => m.id === job.meetingId)?.documents
       if (documents?.length) {
@@ -186,15 +192,33 @@ export async function deliverFeishuJob(
     }
     job.phase = 'sending'
     inbox.save()
-    const { result } = await client.call<AgentSendResult>(
-      'agent.send',
-      { id: target, text: job.prompt },
-      { orchestrationRequestId: requestId, ...(replay ? { orchestrationReplayOnly: true } : {}) }
-    )
-    if (result.status === 'accepted') {
+    const response = await client
+      .call<AgentSendResult>(
+        'agent.send',
+        { id: target, text: job.prompt },
+        { orchestrationRequestId: requestId, ...(replay ? { orchestrationReplayOnly: true } : {}) }
+      )
+      .catch((error) => {
+        const topic = inbox.state.threadBindings?.find(
+          (t) => t.id === job.topic && t.session === target && t.route === job.session
+        )
+        if (
+          !replay &&
+          topic &&
+          !topic.meeting &&
+          error instanceof RuntimeClientError &&
+          error.code === 'agent_unknown'
+        ) {
+          askMatter(job, [topic], target)
+          inbox.save()
+          return null
+        }
+        throw error
+      })
+    if (response?.result.status === 'accepted') {
       job.phase = 'waiting'
       inbox.save()
-    } else {
+    } else if (response) {
       if (job.processing) {
         job.processing.failed = true
       }

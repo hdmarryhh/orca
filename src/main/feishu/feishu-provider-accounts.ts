@@ -13,7 +13,7 @@ function accountIdentity(email: string | null, workspace?: string | null) {
     .digest('hex')
 }
 
-async function codexAccounts(runtime: OrcaRuntimeService) {
+export async function codexAccounts(runtime: OrcaRuntimeService) {
   const roster = await runtime.getCodexAccountsSnapshot()
   const system = roster.systemDefault
   const rows = roster.accounts.map((a) => ({
@@ -127,7 +127,7 @@ export async function routingProviderRequest(
   runtime: OrcaRuntimeService,
   selection: Pick<FeishuModel, 'agent' | 'connection'>,
   turn?: { model: string; prompt: string }
-) {
+): Promise<{ models: { id: string; label: string }[]; reply?: string; inputTokens?: number }> {
   if (selection.agent === 'codex') {
     const a = (await codexAccounts(runtime)).find((r) => r.id === selection.connection)
     if (a?.host && a.workspace && a.email) {

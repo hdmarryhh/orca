@@ -1,3 +1,4 @@
+import { FEISHU_ROUTING_BYTES, FEISHU_ROUTING_TOKENS } from '../../shared/feishu-message-text'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -88,8 +89,14 @@ export async function geminiProviderRequest(key: string, turn?: { model: string;
   if (!models.some((m) => m.id === turn.model)) {
     throw new Error('Model disconnected')
   }
-  const { candidates } = z
+  if (Buffer.byteLength(turn.prompt) > FEISHU_ROUTING_BYTES) {
+    throw new Error('Feishu routing input exceeds budget')
+  }
+  const { candidates, usageMetadata } = z
     .object({
+      usageMetadata: z.object({
+        promptTokenCount: z.number().int().positive().max(FEISHU_ROUTING_TOKENS)
+      }),
       candidates: z
         .array(
           z.object({
@@ -116,5 +123,5 @@ export async function geminiProviderRequest(key: string, turn?: { model: string;
   if (candidates[0].finishReason !== 'STOP' || !reply) {
     throw new Error('Gemini turn failed')
   }
-  return { models, reply }
+  return { models, reply, inputTokens: usageMetadata.promptTokenCount }
 }

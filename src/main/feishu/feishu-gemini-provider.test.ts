@@ -33,6 +33,7 @@ it('lists and dispatches a shared model under the same credential and fails clos
       }
       admitted.push(key)
       return Response.json({
+        usageMetadata: { promptTokenCount: 6 },
         candidates: [{ finishReason: 'STOP', content: { parts: [{ text: key }] } }]
       })
     }

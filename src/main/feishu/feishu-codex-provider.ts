@@ -7,10 +7,7 @@ import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../codex-cli/codex-read
 import { openCodexAppServerConnection } from '../codex/app-server/codex-app-server-connection'
 import type { CodexAppServerConnection } from '../codex/app-server/codex-app-server-connection-types'
 import { listCodexModelPages } from '../codex/structured/catalog/codex-structured-model-catalog'
-import {
-  codexReadOnlyMcpOff,
-  codexReadOnlyThreadConfig
-} from '../codex/structured/prompts/codex-structured-read-only'
+import { boundedCodexResponse } from './feishu-codex-response'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../runtime/agent-session/launch/structured-agent-launch-support'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
@@ -45,73 +42,42 @@ async function verifyAccount(rpc: CodexAppServerConnection, account: CodexRoutin
 export async function codexProviderRequest(
   runtime: OrcaRuntimeService,
   account: CodexRoutingAccount,
-  turn?: { model: string; prompt: string }
-) {
+  turn?: { model: string; prompt: string },
+  legacyDirectory?: string
+): Promise<{ models: { id: string; label: string }[]; reply?: string; inputTokens?: number }> {
   const env = await resolveHostStructuredAgentLaunchEnvironment(
     'codex',
     runtime.requireStore().getSettings()
   )
+  if (
+    legacyDirectory &&
+    [
+      'OPENAI_API_KEY',
+      'CODEX_API_KEY',
+      'OPENAI_BASE_URL',
+      'CODEX_OPENAI_BASE_URL',
+      'CHATGPT_BASE_URL'
+    ].some((key) => env[key])
+  ) {
+    throw new Error('Unverified legacy Codex environment')
+  }
   const command = await resolveCodexCommandAsync({ pathEnv: env.PATH ?? env.Path })
   const cwd = await mkdtemp(join(tmpdir(), 'orca-feishu-'))
-  const done = Promise.withResolvers<string>()
-  void done.promise.catch(() => {})
-  let reply = ''
-  let threadId = ''
   let rpc: CodexAppServerConnection | undefined
   try {
-    rpc = await openCodexAppServerConnection(
-      {
-        command,
-        cwd,
-        args: [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS],
-        env: { ...env, CODEX_HOME: account.home },
-        envToDelete: [
-          'OPENAI_API_KEY',
-          'CODEX_API_KEY',
-          'OPENAI_BASE_URL',
-          'CODEX_OPENAI_BASE_URL',
-          'CHATGPT_BASE_URL'
-        ]
-      },
-      {
-        onClose: () => done.reject(new Error('Codex disconnected')),
-        onServerRequest: ({ id }) =>
-          rpc?.respondWithError(id, -32601, 'Routing does not use tools'),
-        onNotification: (method, params) => {
-          const data = z
-            .object({
-              threadId: z.string(),
-              item: z.unknown().optional(),
-              turn: z.unknown().optional()
-            })
-            .safeParse(params).data
-          if (!threadId || data?.threadId !== threadId) {
-            return
-          }
-          if (method === 'model/rerouted') {
-            done.reject(new Error('Codex changed model'))
-          }
-          if (method === 'item/completed') {
-            const msg = z
-              .object({ type: z.literal('agentMessage'), text: z.string() })
-              .safeParse(data.item).data
-            if (msg) {
-              reply = msg.text
-            }
-          }
-          if (method === 'turn/completed') {
-            const success = z
-              .object({ status: z.literal('completed') })
-              .safeParse(data.turn).success
-            if (success && reply.trim()) {
-              done.resolve(reply.trim())
-            } else {
-              done.reject(new Error('Codex turn failed'))
-            }
-          }
-        }
-      }
-    )
+    rpc = await openCodexAppServerConnection({
+      command,
+      cwd,
+      args: [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS],
+      env: { ...env, CODEX_HOME: account.home },
+      envToDelete: [
+        'OPENAI_API_KEY',
+        'CODEX_API_KEY',
+        'OPENAI_BASE_URL',
+        'CODEX_OPENAI_BASE_URL',
+        'CHATGPT_BASE_URL'
+      ]
+    })
     const config = z
       .object({
         config: z.object({
@@ -122,7 +88,7 @@ export async function codexProviderRequest(
           model_providers: z.record(z.string(), z.unknown()).nullish()
         })
       })
-      .parse(await rpc.request('config/read', { cwd })).config
+      .parse(await rpc.request('config/read', { cwd: legacyDirectory ?? cwd })).config
     if (
       (config.model_provider && config.model_provider !== 'openai') ||
       config.model_providers?.openai ||
@@ -147,45 +113,13 @@ export async function codexProviderRequest(
     if (!rows.some((row) => row.id === turn.model)) {
       throw new Error('Model disconnected')
     }
-    const opened = z
-      .object({
-        model: z.literal(turn.model),
-        modelProvider: z.literal('openai'),
-        thread: z.object({ id: z.string() })
-      })
-      .parse(
-        await rpc.request('thread/start', {
-          cwd,
-          model: turn.model,
-          modelProvider: 'openai',
-          allowProviderModelFallback: false,
-          sandbox: 'read-only',
-          approvalPolicy: 'never',
-          ephemeral: true,
-          environments: [],
-          dynamicTools: [],
-          baseInstructions: 'Classify the supplied text. Reply only with the requested decision.',
-          config: {
-            ...codexReadOnlyThreadConfig('reply-only'),
-            ...(await codexReadOnlyMcpOff(rpc, cwd))
-          }
-        })
-      )
-    threadId = opened.thread.id
+    const { authToken } = z
+      .object({ authMethod: z.literal('chatgpt'), authToken: z.string().min(1) })
+      .parse(await rpc.request('getAuthStatus', { includeToken: true, refreshToken: false }))
     await verifyAccount(rpc, account)
-    await rpc.request('turn/start', {
-      threadId,
-      model: turn.model,
-      input: [{ type: 'text', text: turn.prompt }]
-    })
-    const timer = setTimeout(() => done.reject(new Error('Codex timed out')), 45000)
-    try {
-      const answer = await done.promise
-      await verifyAccount(rpc, account)
-      return { models: rows, reply: answer }
-    } finally {
-      clearTimeout(timer)
-    }
+    const answer = await boundedCodexResponse(account.workspace, authToken, turn)
+    await verifyAccount(rpc, account)
+    return { models: rows, ...answer }
   } finally {
     await rpc?.close()
     await rm(cwd, { recursive: true, force: true })

@@ -1,3 +1,5 @@
+import { FEISHU_REPLY_CHUNK_BYTES } from '../../shared/feishu-message-text'
+import { questionKey, updateMatterCard } from './feishu-matter-recall'
 import { rememberGroupLine, usesGroupContext } from './feishu-group-context'
 import { feishuMembers } from './feishu-members'
 import { createHash } from 'node:crypto'
@@ -145,14 +147,48 @@ export async function publishFeishuReply(
         })
       }
       if (job.clarifying) {
-        // A quote of a clarification still needs a matter decision.
-        return
+        const questions = (inbox.state.questions ??= {})
+        for (const [key, q] of Object.entries(questions)) {
+          if (q.expires < Date.now()) {
+            delete questions[key]
+          }
+        }
+        questions[questionKey(job.session, message)] = {
+          route: job.session,
+          chat: message.chat_id,
+          operator: message.sender_id,
+          policy: job.policy ?? '',
+          request: job.questionRequest ?? message.content.slice(0, 2000),
+          options: job.questionOptions ?? job.topicOptions ?? [],
+          receipt: receipt.message_id,
+          askedAt: Date.now(),
+          thread: receipt.thread_id,
+          expires: Date.now() + 30 * 60_000,
+          missingSession: job.missingSession
+        }
+        inbox.recordReply(receipt.message_id, {
+          chat: message.chat_id,
+          session: job.session,
+          at: Date.now(),
+          sentTo: message.chat_type,
+          linked: false
+        })
+        job.part = index + 1
+        inbox.save()
+        continue
       }
       const topic = inbox.state.threadBindings?.find(
         (t) => t.id === job.topic && t.route === job.session
       )
       if (topic) {
         topic.answered = true
+        topic.chat ??= message.chat_id
+        topic.operator ??= message.sender_id
+        topic.updated = Date.now()
+        topic.botReplies = [...new Set([...(topic.botReplies ?? []), receipt.message_id])]
+        if (!topic.meeting && message.sender_type === 'user') {
+          updateMatterCard(topic, message.content, chunks[index]!)
+        }
         topic.aliases = [
           ...new Set([
             ...topic.aliases,
@@ -182,4 +218,24 @@ export async function publishFeishuReply(
       delete task.waitForPublication
     }
   }
+}
+
+export function splitFeishuReply(text: string): string[] {
+  const parts: string[] = []
+  let chunk = ''
+  let bytes = 0
+  for (const character of text) {
+    const size = Buffer.byteLength(character)
+    if (bytes + size > FEISHU_REPLY_CHUNK_BYTES) {
+      parts.push(chunk)
+      chunk = ''
+      bytes = 0
+    }
+    chunk += character
+    bytes += size
+  }
+  if (chunk) {
+    parts.push(chunk)
+  }
+  return parts
 }

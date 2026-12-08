@@ -1,0 +1,114 @@
+import { setImmediate } from 'node:timers/promises'
+import type { FeishuInbox } from './feishu-inbox'
+import type { FeishuMessage, FeishuRoute } from './feishu-routing'
+import type { TopicBinding } from './feishu-topics'
+import {
+  busyMatters,
+  cardText,
+  coldMatter,
+  matterAvailable,
+  matterWords
+} from './feishu-matter-recall'
+
+type Index = {
+  audience: string
+  postings: Map<string, Set<TopicBinding>>
+  entries: WeakMap<TopicBinding, { card: TopicBinding['card']; title: string; terms: string[] }>
+}
+const indexes = new WeakMap<FeishuInbox, WeakMap<FeishuRoute, Index>>()
+
+export async function recallMatters(
+  inbox: FeishuInbox,
+  route: FeishuRoute,
+  message: FeishuMessage,
+  options?: string[]
+) {
+  const terms = matterWords(message.content.slice(0, 600))
+  if (
+    route.chat !== message.chat_id ||
+    !route.operators.includes(message.sender_id) ||
+    !terms.length
+  ) {
+    return { topics: [], unique: undefined }
+  }
+  const audience = JSON.stringify([inbox.file, route.chat, route.session, route.operators])
+  let routes = indexes.get(inbox)
+  if (!routes) {
+    routes = new WeakMap()
+    indexes.set(inbox, routes)
+  }
+  let index = routes.get(route)
+  if (index?.audience !== audience) {
+    index = { audience, postings: new Map(), entries: new WeakMap() }
+    routes.set(route, index)
+  }
+  const bindings = inbox.state.threadBindings ?? []
+  for (let i = 0; i < bindings.length; i++) {
+    const topic = bindings[i]!
+    if (!matterAvailable(topic, route, message)) {
+      continue
+    }
+    const entry = index.entries.get(topic)
+    if (entry && entry.card === topic.card && entry.title === topic.title) {
+      continue
+    }
+    if (i % 128 === 0) {
+      await setImmediate()
+    }
+    for (const term of entry?.terms ?? []) {
+      const set = index.postings.get(term)
+      set?.delete(topic)
+      if (!set?.size) {
+        index.postings.delete(term)
+      }
+    }
+    const names = [topic.card?.name ?? topic.title, ...(topic.card?.aliases ?? [])]
+    const tokens = [
+      ...new Set([
+        ...matterWords(`${topic.title} ${cardText(topic)}`),
+        ...names.flatMap(matterWords)
+      ])
+    ]
+    for (const term of tokens) {
+      let rows = index.postings.get(term)
+      if (!rows) {
+        rows = new Set()
+        index.postings.set(term, rows)
+      }
+      rows.add(topic)
+    }
+    index.entries.set(topic, { card: topic.card, title: topic.title, terms: tokens })
+  }
+  const scores = new Map<TopicBinding, number>()
+  const busy = busyMatters(inbox, route)
+  const now = Date.now()
+  for (const term of terms) {
+    for (const topic of index.postings.get(term) ?? []) {
+      if (
+        !matterAvailable(topic, route, message) ||
+        (options ? !options.includes(topic.id) : !coldMatter(topic, now, busy))
+      ) {
+        continue
+      }
+      scores.set(topic, (scores.get(topic) ?? 0) + 1)
+    }
+  }
+  const query = message.content.normalize('NFKC').toLowerCase()
+  const best = Array.from(scores, ([topic, hits]) => ({
+    topic,
+    hits,
+    named: [topic.card?.name ?? topic.title, ...(topic.card?.aliases ?? [])].some(
+      (n) => n.length >= 2 && query.includes(n.normalize('NFKC').toLowerCase())
+    )
+  }))
+    .sort((a, b) => Number(b.named) - Number(a.named) || b.hits - a.hits)
+    .slice(0, 3)
+  const [first, next] = best
+  const unique =
+    first &&
+    (first.named
+      ? !next?.named
+      : first.hits >= Math.max(2, Math.ceil(terms.length / 2)) &&
+        (!next || first.hits >= next.hits + 2))
+  return { topics: best.map((t) => t.topic), unique: unique ? first.topic : undefined }
+}

@@ -1,3 +1,13 @@
+import { FEISHU_ROUTING_TOKENS } from '../../shared/feishu-message-text'
+import {
+  askMatter,
+  logMatterDecision,
+  currentQuestion,
+  matterAvailable,
+  questionKey
+} from './feishu-matter-recall'
+import { recallMatters } from './feishu-matter-index'
+import type { FeishuRoute } from './feishu-routing'
 import { isProviderBinding } from '../../shared/feishu-classifier'
 import type { FeishuClassifier } from '../../shared/feishu-desktop'
 import type {
@@ -15,19 +25,7 @@ async function legacyAnswer(
   session: string,
   client: Pick<RuntimeClient, 'call'>
 ) {
-  if (classification.phase !== 'waiting') {
-    const replay = classification.phase === 'sending'
-    if (!replay && session.startsWith('orca_session_id:feishu-router-')) {
-      const { result } = await client.call<{ feishuClassifierReady?: boolean }>(
-        'agentSession.options',
-        {
-          sessionId: session.slice('orca_session_id:'.length)
-        }
-      )
-      if (!result.feishuClassifierReady) {
-        throw new Error('The selected Feishu classifier is unavailable on this host.')
-      }
-    }
+  if (classification.phase === 'sending') {
     classification.session = session
     classification.phase = 'sending'
     inbox.save()
@@ -36,7 +34,7 @@ async function legacyAnswer(
       { id: session, text: classification.prompt },
       {
         orchestrationRequestId: classification.id,
-        ...(replay ? { orchestrationReplayOnly: true } : {})
+        orchestrationReplayOnly: true
       }
     )
     if (result.status !== 'accepted') {
@@ -66,7 +64,8 @@ export async function acceptsContinuation(
   job: FeishuJob,
   session: string | undefined,
   client: Pick<RuntimeClient, 'call'>,
-  binding?: FeishuClassifier
+  binding?: FeishuClassifier,
+  route?: FeishuRoute
 ): Promise<boolean> {
   const classification = job.classification
   if (classification && classification.phase !== 'accepted') {
@@ -75,32 +74,61 @@ export async function acceptsContinuation(
       inbox.finish(job, false)
       return false
     }
+    job.decisionStarted ??= Date.now()
+    let providerInputTokens: number | undefined
+    let coldCount = 0
+    let basis = 'ignore'
+    const diagnostic = () => logMatterDecision(job, basis, coldCount, providerInputTokens)
     let answer: string | false
-    if (isProviderBinding(session)) {
-      // An interrupted stateless turn may have reached the provider. Never submit it twice.
-      if (classification.phase !== 'new' || binding?.session !== session) {
+    const provider = isProviderBinding(session)
+    if (
+      !provider &&
+      !classification.stateless &&
+      (classification.phase === 'waiting' || classification.phase === 'sending')
+    ) {
+      answer = await legacyAnswer(inbox, job, classification, session, client)
+      if (answer === false) {
+        return false
+      }
+    } else {
+      if (classification.phase !== 'new' || (provider && binding?.session !== session)) {
         job.phase = 'held'
         inbox.save()
         return false
       }
       classification.session = session
+      classification.stateless = true
       classification.phase = 'sending'
       inbox.save()
-      const { agent, model, connection } = binding
-      const { result } = await client.call<{ reply: string }>(
+      const selection =
+        provider && binding
+          ? {
+              selection: {
+                agent: binding.agent,
+                model: binding.model,
+                connection: binding.connection
+              }
+            }
+          : { legacySession: session }
+      const { result } = await client.call<{
+        reply?: string
+        inputTokens?: number
+        rebindRequired?: boolean
+      }>(
         'feishu.classify',
-        {
-          selection: { agent, model, connection },
-          prompt: classification.prompt
-        },
+        { inputBudget: FEISHU_ROUTING_TOKENS, ...selection, prompt: classification.prompt },
         { timeoutMs: 120000 }
       )
-      answer = result.reply.trim()
-    } else {
-      answer = await legacyAnswer(inbox, job, classification, session, client)
-      if (answer === false) {
+      if (result.rebindRequired) {
+        logMatterDecision(job, 'rebind-required', 0, 0)
+        inbox.finish(job, false)
         return false
       }
+      if (!result.reply || !result.inputTokens || result.inputTokens > FEISHU_ROUTING_TOKENS) {
+        throw new Error('Unverified Feishu classifier response')
+      }
+      providerInputTokens = result.inputTokens
+      answer = result.reply.trim()
     }
     if (job.groupDecision) {
       const decision = answer?.startsWith('HAL ') ? answer.slice(4) : undefined
@@ -108,7 +136,61 @@ export async function acceptsContinuation(
         ? job.topicOptions.find((_, index) => groupTopicOption(index) === decision)
         : job.candidates?.find((id) => id === decision)
       const unknownMention = job.topicOptions && job.newTopicAllowed && !topic && decision !== 'NEW'
-      if (job.groupDecision === 'topics' && (decision === 'CLARIFY' || unknownMention)) {
+      if (job.boundedDecision && route && job.groupDecision === 'topics') {
+        const pending = currentQuestion(inbox, job)
+        const option =
+          topic &&
+          inbox.state.threadBindings?.find(
+            (t) => t.id === topic && matterAvailable(t, route, job.message)
+          )
+        const knownLabel =
+          decision === 'NEW' || decision === 'CLARIFY' || decision === 'RECALL' || !!option
+        if (!knownLabel && !job.newTopicAllowed) {
+          diagnostic()
+          inbox.finish(job, false)
+          return false
+        }
+        if (job.topic && decision) {
+          basis = 'native'
+        } else if (decision === 'NEW') {
+          basis = 'new'
+        } else if (option && !pending?.missingSession) {
+          basis = 'active'
+          job.topic = option.id
+        } else {
+          const searchOptions = pending?.options.length
+            ? pending.options
+            : decision === 'CLARIFY'
+              ? job.topicOptions
+              : undefined
+          const recall = await recallMatters(inbox, route, job.message, searchOptions)
+          coldCount = searchOptions ? 0 : recall.topics.length
+          if (recall.unique && decision === 'RECALL' && !pending?.missingSession) {
+            job.topic = recall.unique.id
+            basis = 'recall'
+          } else {
+            const options = pending?.missingSession
+              ? (inbox.state.threadBindings ?? [])
+                  .filter(
+                    (t) => pending.options.includes(t.id) && matterAvailable(t, route, job.message)
+                  )
+                  .slice(0, 3)
+              : recall.topics
+            const missing = pending?.missingSession
+              ? options.find((t) => t.session === pending.missingSession)
+              : undefined
+            askMatter(job, missing ? [missing] : options, missing?.session)
+            basis = 'clarify'
+          }
+        }
+        if (pending && basis !== 'new') {
+          job.questionRequest = pending.request
+        }
+        if (pending && !job.clarifying) {
+          delete inbox.state.questions![questionKey(job.session, job.message)]
+        }
+        diagnostic()
+      } else if (job.groupDecision === 'topics' && (decision === 'CLARIFY' || unknownMention)) {
         delete job.topic
         job.clarifying = true
         job.groupReply = true
