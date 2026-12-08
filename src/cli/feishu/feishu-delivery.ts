@@ -1,3 +1,4 @@
+import { classifierSession } from './feishu-routing'
 import { FEISHU_REPLY_CHUNK_BYTES } from '../../shared/feishu-message-text'
 import { currentAlertStage } from './feishu-alert-rules'
 import { advanceMinutes } from './feishu-meeting-minutes'
@@ -80,7 +81,14 @@ export async function deliverFeishuJob(
     return
   }
   if (
-    !(await acceptsContinuation(inbox, job, authorized.destination.continuationSession, client))
+    !(await acceptsContinuation(
+      inbox,
+      job,
+      job.classification?.phase === 'sending' && !job.classification.session
+        ? authorized.destination.continuationSession
+        : classifierSession(authorized.destination),
+      client
+    ))
   ) {
     return
   }
@@ -235,7 +243,7 @@ export async function deliverFeishuJob(
     incident.stage++
   }
   if (
-    authorized.destination.continuationSession &&
+    classifierSession(authorized.destination) &&
     !authorized.destination.autoTopics &&
     !job.meetingId &&
     job.replies?.length &&

@@ -1,3 +1,6 @@
+import { classifierReload } from './feishu-classifier-reload'
+import { registerFeishuListener } from '../../shared/feishu-listener-owner'
+import { classifierSession } from './feishu-routing'
 import { deliverQueuedMention, hasActiveFeishuTurn } from './feishu-queued-mention'
 import { retryStatusCleanup, endProcessing } from './feishu-processing'
 import { queueAlertReminders } from './feishu-alert-rules'
@@ -32,12 +35,14 @@ async function drain(
   inbox: FeishuInbox,
   signal: AbortSignal,
   notices: Map<FeishuJob, Promise<void>>,
+  refresh: () => void,
   resumeNotices: (job: FeishuJob) => void
 ): Promise<void> {
   const retries = new Map<string, { at: number; backoff: number }>()
   let nextScan = 0
   let nextFollowUp = 0
   while (!signal.aborted) {
+    refresh()
     if (Date.now() >= nextScan) {
       await retryStatusCleanup(config, inbox)
       for (const route of config.routes) {
@@ -103,7 +108,7 @@ async function drain(
   }
 }
 
-async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void> {
+async function serve(config: FeishuConfig, client: RuntimeClient, file: string): Promise<void> {
   const directory = join(client.userDataPath, 'feishu', config.botOpenId)
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const controller = new AbortController()
@@ -120,6 +125,7 @@ async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void>
       stop()
     }
   }
+  let unregister: (() => Promise<void>) | undefined
   let release: (() => Promise<void>) | undefined
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
@@ -137,6 +143,19 @@ async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void>
       throw new Error('Use a saved Orca environment to keep Feishu retries pinned to one host.')
     }
     inbox.bind(config, client.environmentSelector ?? 'local')
+    const registration = await registerFeishuListener(
+      directory,
+      file,
+      config.routes.flatMap((r) => r.classifier?.session ?? [])
+    )
+    unregister = registration.unregister
+    const refresh = classifierReload(
+      file,
+      config,
+      inbox,
+      client.environmentSelector ?? 'local',
+      registration.acknowledge
+    )
     const notices = new Map<FeishuJob, Promise<void>>()
     // A restored turn may already have finished while the listener was offline.
     const unverified = new Set(
@@ -159,7 +178,10 @@ async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void>
         }
       }
     }
-    const receive = (event: unknown) => notify(inbox.receive(config, event))
+    const receive = (event: unknown) => {
+      refresh()
+      notify(inbox.receive(config, event))
+    }
     const listen = async () => {
       if (config.transport === 'sdk') {
         return (await import('./feishu-socket.js')).listenFeishuSocket(
@@ -202,7 +224,7 @@ async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void>
     }
     const tasks = [
       listen(),
-      drain(config, client, inbox, controller.signal, notices, resumeNotices)
+      drain(config, client, inbox, controller.signal, notices, refresh, resumeNotices)
     ]
     try {
       await Promise.all(tasks)
@@ -217,7 +239,11 @@ async function serve(config: FeishuConfig, client: RuntimeClient): Promise<void>
     if (managed) {
       process.off('disconnect', stop)
     }
-    await release?.()
+    try {
+      await unregister?.()
+    } finally {
+      await release?.()
+    }
   }
 }
 
@@ -239,7 +265,8 @@ export const FEISHU_HANDLERS: Record<string, CommandHandler> = {
       )
     }
   },
-  'feishu listen': ({ flags, client }) => serve(configFrom(flags), client),
+  'feishu listen': ({ flags, client }) =>
+    serve(configFrom(flags), client, getRequiredStringFlag(flags, 'config')),
   'feishu check': async ({ flags, client, json }) => {
     const config = configFrom(flags)
     if (flags.has('dry-run')) {
@@ -249,7 +276,7 @@ export const FEISHU_HANDLERS: Record<string, CommandHandler> = {
     await checkFeishuBot(config)
     for (const id of config.routes.flatMap((r) => [
       r.session,
-      ...(r.continuationSession ? [r.continuationSession] : [])
+      ...(classifierSession(r) ? [classifierSession(r)!] : [])
     ])) {
       const { result } = await client.call<{ kind: string }>('agent.show', { id })
       if (result.kind !== 'chat') {

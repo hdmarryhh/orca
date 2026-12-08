@@ -1,5 +1,16 @@
 {
   "feishu": {
+    "routingModel": "事项分流判断模型",
+    "currentModel": "当前",
+    "legacyModel": "已有判断会话 · 未报告模型",
+    "noModel": "未设置判断会话",
+    "unavailableModel": "连接或模型不可用",
+    "noAvailableModels": "已连接的会话提供商未返回可用模型",
+    "applyModel": "应用模型",
+    "modelApplied": "已应用判断模型，新判断将使用此会话。",
+    "externalListener": "独立监听器",
+    "modelError": "未能验证所选连接与模型。请检查提供商连接后重试。",
+    "updateListener": "请将独立监听器更新到此版本，并使用原配置重启，再应用判断模型。",
     "lark": "Lark",
     "bot": "机器人",
     "title": "飞书连接器",

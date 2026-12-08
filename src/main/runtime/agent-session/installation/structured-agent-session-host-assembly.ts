@@ -33,6 +33,7 @@ import type { CatalogOwner } from '../model-catalog/structured-agent-model-catal
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
+import { FEISHU_CLASSIFIER_PREFIX } from '../../../../shared/feishu-classifier'
 import { toolFreeSession } from '../../../bots/bot-look-around-policy'
 
 export async function installOnJournal(
@@ -40,6 +41,12 @@ export async function installOnJournal(
   { journalDatabase, store }: OpenedAgentSessionRecordStore,
   catalogOwner: CatalogOwner
 ): Promise<InstalledRuntime> {
+  const readOnlySession = deps.readOnlySession
+  deps = {
+    ...deps,
+    readOnlySession: (id) =>
+      id.startsWith(FEISHU_CLASSIFIER_PREFIX) ? 'reply-only' : (readOnlySession?.(id) ?? null)
+  }
   const envResolvers = catalogOwner.environment
   let host: StructuredAgentSessionHost | null = null
   const lifecycle = createStructuredAgentSessionLifecycleDelivery({

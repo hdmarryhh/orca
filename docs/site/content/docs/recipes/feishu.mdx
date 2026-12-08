@@ -58,16 +58,23 @@ An allowed operator can continue in a native thread after the bot has replied th
 
 Set `autoTopics` to `{"workspace":"<existing workspace ID>","agent":"codex"}` on a group-wide route to create a background native Orca chat for each new topic. The launch uses the chosen agent's workspace permissions. Supported agents are Codex and Claude. Native thread IDs, quoted messages and confirmed bot replies reconnect to the same chat after restart. A host must support replayable background chat launches. An unthreaded follow-up recognized by the classifier receives a room reply. Activating `tracking` separately admits ambient operator messages for project work.
 
-To recognize ordinary messages addressed to HAL and give each matter its own Orca chat, add both fields below to the existing group-wide route. Keep its `chat`, `operators` and `session`. Choose an existing workspace with `orca worktree current --json` on the target host. Use a separate classifier chat reserved for this route, with tools disabled.
+To recognize ordinary messages addressed to HAL and give each matter its own Orca chat, add both fields below to the existing group-wide route. Keep its `chat`, `operators` and `session`. Choose an existing workspace with `orca worktree current --json` on the target host. The desktop can create the restricted classifier for the route. Existing configurations may keep their dedicated classifier chat.
 
 ```json
 {
-  "autoTopics": { "workspace": "id:<worktree ID>", "agent": "codex" },
-  "continuationSession": "orca_session_id:<classifier chat ID>"
+  "autoTopics": { "workspace": "id:<worktree ID>", "agent": "codex" }
 }
 ```
 
 Use a Feishu app version subscribed to `im.message.receive_v1` and approved for the tenant scope `im:message.group_msg`. The group-mention scope alone delivers only mentions. Run `orca feishu check --config feishu.json`, then restart the listener with the checked file. For a desktop-managed listener, stop it, import the edited configuration copy and start it again.
+
+### Change the routing model
+
+Open **Settings → Integrations → Feishu connector → Configure**. Under the group you want to change, open **Matter routing model**, choose a model from the connected agent’s model directory and click **Apply model**. The current selection also resolves older routes that specify only a classifier chat. Reopening the picker refreshes the directory. Custom models are selectable when their Orca native chat adapter can list the model, select it and run a tool-restricted turn with your current connection. A terminal-only agent cannot run this classifier.
+
+Applying sends a short verification turn to a fresh classifier using your existing agent login. A failed verification keeps the working selection. New judgments use the applied model. A judgment already sent finishes in its original chat, and existing matters and their business agents retain their bindings. If the selected connection becomes unavailable, restore it or select another model explicitly.
+
+A desktop listener adopts the change during operation. An independently supervised listener must also run a version with classifier reload support and use the desktop connector configuration. Upgrade it through its original updater before applying the first change. Keep the existing supervisor in control of that listener.
 
 For a group-wide route with tracking off, the classifier first identifies whom the operator is addressing. A direct request to HAL can open the first matter. An answer to HAL’s question can continue an existing one. When HAL is clearly addressed but the intended matter is unclear, it asks the operator to name it or quote a previous answer. The classifier uses up to 16 locally observed messages and confirmed replies from the last 30 minutes, with up to 500 characters per excerpt, and up to eight answered matters from the previous day. Its input includes speakers, mentions and reply anchors. Human conversation and uncertain addressees stay quiet. Native quotes and bound threads still route directly when appropriate. Older topic bindings without a recorded operator remain reachable through their native anchors.
 

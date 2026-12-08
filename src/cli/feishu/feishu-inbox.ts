@@ -1,3 +1,4 @@
+import { classifierSession } from './feishu-routing'
 import { planGroupTurn, type GroupContext } from './feishu-group-context'
 import { blockingFeishuTurn } from './feishu-queued-mention'
 import { observeAlert, type AlertIncident } from './feishu-alert-rules'
@@ -33,7 +34,12 @@ export type FeishuJob = {
   groupReply?: boolean
   mentions?: string[]
   published?: string
-  classification?: { id: string; prompt: string; phase: 'new' | 'sending' | 'waiting' | 'accepted' }
+  classification?: {
+    session?: string
+    id: string
+    prompt: string
+    phase: 'new' | 'sending' | 'waiting' | 'accepted'
+  }
   policy?: string
   inviter?: string
   callId?: string
@@ -110,12 +116,10 @@ export class FeishuInbox {
     if (this.state.profile && this.state.profile !== config.profile) {
       throw new Error('This Feishu inbox belongs to a different CLI profile.')
     }
-    this.state.profile = config.profile
-    this.state.host = host
-    const saved = (this.state.destinations ??= {})
+    const saved = { ...this.state.destinations }
     for (const route of config.routes) {
       const audience = JSON.stringify([route.chat, route.thread ?? null])
-      for (const session of [route.session, route.continuationSession]) {
+      for (const session of [route.session, classifierSession(route)]) {
         if (!session) {
           continue
         }
@@ -128,6 +132,9 @@ export class FeishuInbox {
         saved[session] = audience
       }
     }
+    this.state.profile = config.profile
+    this.state.host = host
+    this.state.destinations = saved
     this.save()
   }
   save(): void {
@@ -236,7 +243,7 @@ export class FeishuInbox {
       admitted.ambient,
       source === 'live',
       policy,
-      destination.autoTopics && destination.continuationSession
+      destination.autoTopics && classifierSession(destination)
         ? findTopic(this, destination.session, message)
         : undefined
     )

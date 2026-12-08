@@ -28,6 +28,7 @@ export function useFeishuConfiguration() {
   const [sessions, setSessions] = useState<NonNullable<FeishuResponse['sessions']>>([])
   const [problem, setProblem] = useState<FeishuProblem>()
   const [notice, setNotice] = useState<keyof ReturnType<typeof feishuCopy>>()
+  const [owner, setOwner] = useState<FeishuResponse['owner']>()
   const [busy, setBusy] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const lock = useRef(false)
@@ -46,6 +47,7 @@ export function useFeishuConfiguration() {
         }
         setStatus(r.status)
         setProblem(r.problem)
+        setOwner(r.owner)
         apply(r.saved ?? null)
         setLoaded(!r.problem)
       })
@@ -118,6 +120,8 @@ export function useFeishuConfiguration() {
   const displayedError = problem ?? status?.problem
   return {
     fields,
+    external: owner === 'external' || owner === 'incompatible',
+    incompatible: owner === 'incompatible',
     set,
     operators,
     setOperators,

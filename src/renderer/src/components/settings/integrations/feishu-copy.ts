@@ -1,7 +1,31 @@
+import type { FeishuProblem } from '../../../../../shared/feishu-desktop'
 import type { Translate } from '@/i18n/use-translate'
 
 export function feishuCopy(t: Translate) {
   return {
+    routingModel: t('feishu.routingModel', 'Routing model'),
+    currentModel: t('feishu.currentModel', 'Current'),
+    legacyModel: t('feishu.legacyModel', 'Existing classifier \u00b7 model unreported'),
+    noModel: t('feishu.noModel', 'No classifier'),
+    unavailableModel: t('feishu.unavailableModel', 'Connection or model unavailable'),
+    noAvailableModels: t(
+      'feishu.noAvailableModels',
+      'No models reported by connected chat providers'
+    ),
+    applyModel: t('feishu.applyModel', 'Apply model'),
+    modelApplied: t(
+      'feishu.modelApplied',
+      'Routing model applied. New decisions use this classifier.'
+    ),
+    externalListener: t('feishu.externalListener', 'Independent listener'),
+    modelError: t(
+      'feishu.modelError',
+      'Could not verify the selected connection and model. Check the provider connection and try again.'
+    ),
+    updateListener: t(
+      'feishu.updateListener',
+      'Update the independent listener to this build and restart it with the same configuration before applying a routing model.'
+    ),
     lark: t('feishu.lark', 'Lark'),
     title: t('feishu.title', 'Feishu connector'),
     description: t(
@@ -103,4 +127,17 @@ export function feishuCopy(t: Translate) {
     imported: t('feishu.imported', 'Configuration copy imported.'),
     choose: t('feishu.choose', 'Choose…')
   }
+}
+
+export function errorText(copy: ReturnType<typeof feishuCopy>, problem: FeishuProblem) {
+  if (problem === 'check') {
+    return copy.checkError
+  }
+  if (problem === 'profile') {
+    return copy.profileError
+  }
+  if (problem === 'identity') {
+    return copy.identityError
+  }
+  return copy[problem]
 }

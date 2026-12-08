@@ -1,4 +1,6 @@
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { feishuClassifier } from '../../../shared/feishu-classifier'
+import type { FeishuClassifierRoute } from '../../../shared/feishu-desktop'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { FeishuRouteFields } from '../../../shared/feishu-desktop'
@@ -38,6 +40,33 @@ export function projectConfiguration(contents: string) {
   return {
     revision: createHash('sha256').update(contents).digest('hex'),
     routes: routes.length,
+    classifiers: routes.flatMap((r, index): FeishuClassifierRoute[] => {
+      const workspace = z.object({ workspace: z.string() }).safeParse(r.autoTopics)
+      if (r.thread || r.tracking || (!workspace.success && !r.continuationSession)) {
+        return []
+      }
+      const binding = r.classifier ? feishuClassifier.parse(r.classifier) : undefined
+      return [
+        {
+          index,
+          chat: r.chat,
+          workspace: workspace.data?.workspace,
+          session:
+            binding?.session ??
+            (typeof r.continuationSession === 'string' ? r.continuationSession : undefined),
+          ...(binding
+            ? {
+                selection: {
+                  agent: binding.agent,
+                  model: binding.model,
+                  connection: binding.connection
+                },
+                current: `${binding.agent} · ${binding.model}`
+              }
+            : {})
+        }
+      ]
+    }),
     fields: editable.parse({ ...fields.parse(routes[0]), profile, botOpenId, queuedMentionText })
   }
 }

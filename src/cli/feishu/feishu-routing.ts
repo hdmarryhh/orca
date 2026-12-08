@@ -6,6 +6,8 @@ import { trackingPolicy } from './feishu-tracking'
 import { actionGrant } from './feishu-actions'
 import { z } from 'zod'
 
+import { feishuClassifier } from '../../shared/feishu-classifier'
+
 const openId = z.string().regex(/^ou_[a-zA-Z0-9_-]+$/)
 const chatId = z.string().regex(/^oc_[a-zA-Z0-9_-]+$/)
 const messageId = z.string().regex(/^om_[a-zA-Z0-9_-]+$/)
@@ -23,6 +25,7 @@ const route = z
       .string()
       .regex(/^orca_session_id:[a-zA-Z0-9_-]+$/)
       .optional(),
+    classifier: feishuClassifier.optional(),
     autoTopics: workspace.optional(),
     meetingWorkspace: workspace.optional(),
     recordedTranscript: z.boolean().optional(),
@@ -106,10 +109,13 @@ export const feishuConfig = z
       new Set(
         routes.flatMap((r) => [
           r.session,
-          ...(r.continuationSession ? [r.continuationSession] : [])
+          ...(r.continuationSession ? [r.continuationSession] : []),
+          ...(r.classifier ? [r.classifier.session] : [])
         ])
       ).size ===
-        routes.length + routes.filter((r) => r.continuationSession).length &&
+        routes.length +
+          routes.filter((r) => r.continuationSession).length +
+          routes.filter((r) => r.classifier).length &&
       new Set(routes.map(({ chat, thread }) => JSON.stringify([chat, thread]))).size ===
         routes.length,
     'Each Feishu destination needs its own dedicated Orca session.'
@@ -118,8 +124,13 @@ export const feishuConfig = z
 export type FeishuConfig = z.infer<typeof feishuConfig>
 export type FeishuRoute = z.infer<typeof route>
 
+export const classifierSession = (route: FeishuRoute) =>
+  route.classifier?.session ?? route.continuationSession
+
 export function routeFingerprint(route: FeishuRoute): string {
-  return createHash('sha256').update(JSON.stringify(route)).digest('hex')
+  // The classifier has no business authority; its replacement must preserve queued jobs and room context.
+  const { classifier: _classifier, ...policy } = route
+  return createHash('sha256').update(JSON.stringify(policy)).digest('hex')
 }
 
 const event = z.object({
@@ -182,7 +193,7 @@ export function routeFeishuMessage(
       !message.mentions?.some((mention) => mention.id === config.botOpenId) &&
       !followed(message, destination)
     ) {
-      return destination.continuationSession ? { message, destination, ambient: true } : null
+      return classifierSession(destination) ? { message, destination, ambient: true } : null
     }
   }
   return { message, destination, ambient: false }

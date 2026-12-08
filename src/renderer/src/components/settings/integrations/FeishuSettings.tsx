@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
-import type { FeishuProblem } from '../../../../../shared/feishu-desktop'
 import { requestFeishu, useFeishuConfiguration } from './use-feishu-configuration'
 import { Button } from '../../ui/button'
 import { DEFAULT_FEISHU_QUEUED_MENTION_TEXT } from '../../../../../shared/feishu-message-text'
@@ -15,23 +14,11 @@ import {
 import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { feishuCopy } from './feishu-copy'
+import { FeishuRouteModel } from './FeishuRouteModel'
+import { feishuCopy, errorText } from './feishu-copy'
 import { INTEGRATION_SETTING_TARGET_IDS } from './integrations-search'
 
 type Copy = ReturnType<typeof feishuCopy>
-function errorText(copy: Copy, problem: FeishuProblem) {
-  if (problem === 'check') {
-    return copy.checkError
-  }
-  if (problem === 'profile') {
-    return copy.profileError
-  }
-  if (problem === 'identity') {
-    return copy.identityError
-  }
-  return copy[problem]
-}
-
 export function FeishuSettings() {
   const copy = feishuCopy(useTranslate())
   const [open, setOpen] = useState(false)
@@ -58,6 +45,8 @@ function FeishuForm({ copy }: { copy: Copy }) {
   const file = useRef<HTMLInputElement>(null)
   const {
     fields,
+    external,
+    incompatible,
     set,
     operators,
     setOperators,
@@ -123,7 +112,7 @@ function FeishuForm({ copy }: { copy: Copy }) {
     ) : null
   return (
     <div className="pb-3">
-      <fieldset disabled={busy || running || !loaded}>
+      <fieldset disabled={busy || external || running || !loaded}>
         <SettingsRow
           label={copy.profile}
           htmlFor="feishu-profile"
@@ -316,12 +305,32 @@ function FeishuForm({ copy }: { copy: Copy }) {
           }
         />
       </fieldset>
+      {saved?.classifiers.map((route) => (
+        <FeishuRouteModel
+          key={`${saved.revision}:${route.index}`}
+          route={route}
+          revision={saved.revision}
+          copy={copy}
+          disabled={busy || dirty || incompatible}
+          apply={(selection) =>
+            void action(
+              { action: 'applyModel', route: route.index, revision: saved.revision, selection },
+              'modelApplied'
+            )
+          }
+        />
+      ))}
+      {incompatible && (
+        <p role="status" className="text-settings-detail text-muted-foreground">
+          {copy.updateListener}
+        </p>
+      )}
       <SettingsRow
         label={copy.status}
         description={saved ? `${copy.routes} · ${saved.routes}` : undefined}
         control={
           <SettingsBadge tone={status?.phase === 'ready' ? 'accent' : 'muted'}>
-            {status ? copy[status.phase] : copy.loading}
+            {external ? copy.externalListener : status ? copy[status.phase] : copy.loading}
           </SettingsBadge>
         }
       />
@@ -329,7 +338,7 @@ function FeishuForm({ copy }: { copy: Copy }) {
         <Button
           size="sm"
           variant={dirty ? 'default' : 'outline'}
-          disabled={!loaded || busy || running || !dirty}
+          disabled={!loaded || busy || external || running || !dirty}
           onClick={() =>
             void action(
               { action: 'save', fields: draft, revision: saved?.revision ?? null },
@@ -363,7 +372,7 @@ function FeishuForm({ copy }: { copy: Copy }) {
         ) : (
           <Button
             size="sm"
-            disabled={busy || dirty}
+            disabled={busy || external || dirty}
             onClick={() => void action({ action: 'start' })}
           >
             {copy.start}
