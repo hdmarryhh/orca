@@ -2,7 +2,8 @@ import { busyMatterIds, matterColdAt } from '../../shared/feishu-matter-activity
 import { randomUUID } from 'node:crypto'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
-import type { FeishuMessage, FeishuRoute } from './feishu-routing'
+import { sharedMatterSource } from './feishu-default-groups'
+import type { FeishuConfig, FeishuMessage, FeishuRoute } from './feishu-routing'
 import type { TopicBinding } from './feishu-topics'
 
 export type MatterCard = {
@@ -14,6 +15,7 @@ export type MatterCard = {
 }
 
 export type MatterJob = {
+  sharedMatter?: string
   boundedDecision?: boolean
   decisionStarted?: number
   questionOptions?: string[]
@@ -171,7 +173,8 @@ export function answerMatterQuestion(
   inbox: FeishuInbox,
   route: FeishuRoute,
   job: FeishuJob,
-  bot: string
+  bot: string,
+  config?: FeishuConfig
 ) {
   if (
     job.phase !== 'received' ||
@@ -221,7 +224,10 @@ export function answerMatterQuestion(
       : Number(number) - 1
     : 0
   const topic = inbox.state.threadBindings?.find(
-    (t) => t.id === pending.options[index] && matterAvailable(t, route, job.message)
+    (t) =>
+      t.id === pending.options[index] &&
+      (matterAvailable(t, route, job.message) ||
+        (!pending.missingSession && sharedMatterSource(config, inbox, route, job.message, t)))
   )
   if (!cancel && !topic) {
     return
@@ -239,7 +245,11 @@ export function answerMatterQuestion(
     return 'finished'
   }
   if (topic) {
-    job.topic = topic.id
+    if (topic.route === route.session) {
+      job.topic = topic.id
+    } else {
+      job.sharedMatter = topic.id
+    }
     job.groupReply = true
     job.questionRequest = pending.request
     if (confirm && pending.missingSession === topic.session) {

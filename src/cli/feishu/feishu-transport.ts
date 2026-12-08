@@ -74,7 +74,7 @@ export async function checkFeishuBot(config: FeishuConfig): Promise<void> {
 
 export async function listenFeishu(
   profile: string,
-  receive: (event: unknown) => void,
+  receive: (event: unknown) => void | Promise<void>,
   signal: AbortSignal,
   onReady?: () => void
 ): Promise<void> {
@@ -103,7 +103,7 @@ export async function listenFeishu(
       (async () => {
         for await (const line of lines) {
           if (line.trim()) {
-            receive(JSON.parse(line))
+            await receive(JSON.parse(line))
           }
         }
       })()

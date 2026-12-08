@@ -1,3 +1,5 @@
+import { sharingDomain } from './feishu-default-groups'
+import { sharedGroupHistory } from './feishu-shared-history'
 import { recoverQuotedBot } from './feishu-quoted-reply'
 import { upgradePendingGroupTurn } from './feishu-group-context'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -14,7 +16,7 @@ import { meetingCommand } from './feishu-meetings'
 import type { sendFeishuReply } from './feishu-transport'
 import { feishuActionPlan, executeFeishuAction } from './feishu-actions'
 import { followUpCommand } from './feishu-follow-up'
-import { publishFeishuReply, splitFeishuReply } from './feishu-reply'
+import { publishFeishuReply, queueReply } from './feishu-reply'
 import { quietBotResultText } from '../../shared/bot-quiet-result'
 import type {
   AgentSendResult,
@@ -32,13 +34,6 @@ import type { FeishuInbox, FeishuJob } from './feishu-inbox'
 
 export { splitFeishuReply } from './feishu-reply'
 
-function queueReply(inbox: FeishuInbox, job: FeishuJob, text: string): void {
-  job.phase = 'replying'
-  job.replies = splitFeishuReply(text)
-  job.part = 0
-  inbox.save()
-}
-
 export async function deliverFeishuJob(
   config: FeishuConfig,
   inbox: FeishuInbox,
@@ -50,6 +45,8 @@ export async function deliverFeishuJob(
   const authorized = routeFeishuMessage(config, message, inbox.followed)
   if (
     authorized?.destination.session !== job.session ||
+    (job.sharingDomain &&
+      sharingDomain(config, inbox, authorized.destination, message) !== job.sharingDomain) ||
     (job.policy && routeFingerprint(authorized.destination) !== job.policy)
   ) {
     inbox.finish(job, false)
@@ -81,7 +78,10 @@ export async function deliverFeishuJob(
     return
   }
   await recoverQuotedBot(config, inbox, job, authorized.destination)
-  if (answerMatterQuestion(inbox, authorized.destination, job, config.botOpenId) === 'finished') {
+  if (
+    answerMatterQuestion(inbox, authorized.destination, job, config.botOpenId, config) ===
+    'finished'
+  ) {
     return
   }
   if (
@@ -93,7 +93,8 @@ export async function deliverFeishuJob(
         : classifierSession(authorized.destination),
       client,
       authorized.destination.classifier,
-      authorized.destination
+      authorized.destination,
+      config
     ))
   ) {
     return
@@ -173,6 +174,7 @@ export async function deliverFeishuJob(
     const replay = job.phase === 'sending'
     if (!job.prompt) {
       job.prompt = await feishuContext(config, authorized.destination, message)
+      job.prompt += await sharedGroupHistory(config, inbox, authorized.destination, job)
       if (job.questionRequest) {
         job.prompt += `\n澄清前的请求及相关事项资料：${JSON.stringify(job.questionRequest)}`
       }

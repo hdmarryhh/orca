@@ -8,6 +8,7 @@ import type { FeishuMessage, FeishuRoute } from './feishu-routing'
 import type { MatterCard } from './feishu-matter-recall'
 
 export type TopicBinding = {
+  exchanges?: { request: string; answer: string; message: string; reply: string }[]
   card?: MatterCard
   chat?: string
   botReplies?: string[]

@@ -188,6 +188,21 @@ export async function publishFeishuReply(
         topic.botReplies = [...new Set([...(topic.botReplies ?? []), receipt.message_id])]
         if (!topic.meeting && message.sender_type === 'user') {
           updateMatterCard(topic, message.content, chunks[index]!)
+          if (config.defaultGroup?.shareContext) {
+            const exchange = {
+              request: message.content.slice(0, 600),
+              answer: chunks
+                .slice(0, index + 1)
+                .join('')
+                .slice(0, 1200),
+              message: message.message_id,
+              reply: receipt.message_id
+            }
+            topic.exchanges = [
+              ...(topic.exchanges ?? []).filter((e) => e.message !== message.message_id).slice(-7),
+              exchange
+            ]
+          }
         }
         topic.aliases = [
           ...new Set([
@@ -218,6 +233,13 @@ export async function publishFeishuReply(
       delete task.waitForPublication
     }
   }
+}
+
+export function queueReply(inbox: FeishuInbox, job: FeishuJob, text: string): void {
+  job.phase = 'replying'
+  job.replies = splitFeishuReply(text)
+  job.part = 0
+  inbox.save()
 }
 
 export function splitFeishuReply(text: string): string[] {

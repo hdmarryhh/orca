@@ -1,6 +1,7 @@
 import { setImmediate } from 'node:timers/promises'
 import type { FeishuInbox } from './feishu-inbox'
-import type { FeishuMessage, FeishuRoute } from './feishu-routing'
+import { sharedMatterSource } from './feishu-default-groups'
+import type { FeishuConfig, FeishuMessage, FeishuRoute } from './feishu-routing'
 import type { TopicBinding } from './feishu-topics'
 import {
   busyMatters,
@@ -21,7 +22,9 @@ export async function recallMatters(
   inbox: FeishuInbox,
   route: FeishuRoute,
   message: FeishuMessage,
-  options?: string[]
+  options?: string[],
+  config?: FeishuConfig,
+  foreignOnly = false
 ) {
   const terms = matterWords(message.content.slice(0, 600))
   if (
@@ -42,10 +45,12 @@ export async function recallMatters(
     index = { audience, postings: new Map(), entries: new WeakMap() }
     routes.set(route, index)
   }
+  const local = (topic: TopicBinding) => !foreignOnly && matterAvailable(topic, route, message)
+  const foreign = (topic: TopicBinding) => sharedMatterSource(config, inbox, route, message, topic)
   const bindings = inbox.state.threadBindings ?? []
   for (let i = 0; i < bindings.length; i++) {
     const topic = bindings[i]!
-    if (!matterAvailable(topic, route, message)) {
+    if (!local(topic) && !foreign(topic)) {
       continue
     }
     const entry = index.entries.get(topic)
@@ -65,7 +70,9 @@ export async function recallMatters(
     const names = [topic.card?.name ?? topic.title, ...(topic.card?.aliases ?? [])]
     const tokens = [
       ...new Set([
-        ...matterWords(`${topic.title} ${cardText(topic)}`),
+        ...matterWords(
+          `${topic.title} ${cardText(topic)} ${(topic.exchanges ?? []).map((e) => `${e.request} ${e.answer}`).join(' ')}`
+        ),
         ...names.flatMap(matterWords)
       ])
     ]
@@ -85,8 +92,8 @@ export async function recallMatters(
   for (const term of terms) {
     for (const topic of index.postings.get(term) ?? []) {
       if (
-        !matterAvailable(topic, route, message) ||
-        (options ? !options.includes(topic.id) : !coldMatter(topic, now, busy))
+        (!local(topic) && !foreign(topic)) ||
+        (options ? !options.includes(topic.id) : local(topic) && !coldMatter(topic, now, busy))
       ) {
         continue
       }

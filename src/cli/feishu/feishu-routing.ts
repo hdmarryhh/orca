@@ -6,7 +6,7 @@ import { trackingPolicy } from './feishu-tracking'
 import { actionGrant } from './feishu-actions'
 import { z } from 'zod'
 
-import { feishuClassifier } from '../../shared/feishu-classifier'
+import { feishuClassifier, isProviderBinding } from '../../shared/feishu-classifier'
 
 const openId = z.string().regex(/^ou_[a-zA-Z0-9_-]+$/)
 const chatId = z.string().regex(/^oc_[a-zA-Z0-9_-]+$/)
@@ -95,9 +95,32 @@ export const feishuConfig = z
         'The queued mention reply must fit in one Feishu message.'
       )
       .optional(),
+    defaultGroup: z
+      .object({
+        templateChat: chatId,
+        tenantKey: z.string().regex(/^[\w-]+$/),
+        shareContext: z.boolean().default(false)
+      })
+      .strict()
+      .optional(),
     routes: z.array(route).min(1)
   })
   .strict()
+  .refine((config) => {
+    if (!config.defaultGroup) {
+      return true
+    }
+    const source = config.routes.find(
+      (r) => r.chat === config.defaultGroup?.templateChat && !r.thread
+    )
+    return (
+      source?.kind === 'group' &&
+      !!source.autoTopics &&
+      !source.tracking &&
+      !!source.classifier &&
+      isProviderBinding(source.classifier.session)
+    )
+  }, 'Default groups require a group-wide automatic topics template with a provider account and no tracking.')
   .refine(
     (config) => config.transport === 'sdk' || config.routes.every((r) => !r.reactionEvents),
     'Reaction events require the SDK transport.'
@@ -133,9 +156,10 @@ export function routeFingerprint(route: FeishuRoute): string {
   return createHash('sha256').update(JSON.stringify(policy)).digest('hex')
 }
 
-const event = z.object({
+export const feishuEvent = z.object({
   type: z.literal('im.message.receive_v1'),
   chat_id: chatId,
+  tenant_key: z.string().optional(),
   message_id: messageId,
   chat_type: z.enum(['p2p', 'group']),
   sender_id: openId,
@@ -150,28 +174,38 @@ const event = z.object({
   mentions: z.array(z.object({ id: z.string() })).optional()
 })
 
-export type FeishuMessage = z.infer<typeof event>
+export type FeishuMessage = z.infer<typeof feishuEvent>
+export function selectFeishuRoute(config: FeishuConfig, message: FeishuMessage) {
+  const routes = config.routes.filter(
+    (row) => row.chat === message.chat_id && (!row.kind || row.kind === message.chat_type)
+  )
+  return (
+    routes.find(
+      (row) =>
+        row.thread && [message.thread_id, message.root_id, message.message_id].includes(row.thread)
+    ) ?? routes.find((row) => !row.thread)
+  )
+}
+
 export function routeFeishuMessage(
   config: FeishuConfig,
   input: unknown,
   followed: (message: FeishuMessage, route: FeishuRoute) => boolean
 ) {
-  const parsed = event.safeParse(input)
+  const parsed = feishuEvent.safeParse(input)
   if (!parsed.success) {
     return null
   }
   const message = parsed.data
-  if (message.sender_id === config.botOpenId) {
+  if (
+    message.sender_id === config.botOpenId ||
+    (config.defaultGroup &&
+      message.tenant_key &&
+      message.tenant_key !== config.defaultGroup.tenantKey)
+  ) {
     return null
   }
-  const routes = config.routes.filter(
-    (row) => row.chat === message.chat_id && (!row.kind || row.kind === message.chat_type)
-  )
-  const destination =
-    routes.find(
-      (row) =>
-        row.thread && [message.thread_id, message.root_id, message.message_id].includes(row.thread)
-    ) ?? routes.find((row) => !row.thread)
+  const destination = selectFeishuRoute(config, message)
   if (!destination) {
     return null
   }

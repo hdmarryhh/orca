@@ -78,6 +78,12 @@ Applying sends a short verification prompt through the selected connection. A fa
 
 A desktop listener adopts the change during operation. An independently supervised listener must also run a version with classifier reload support and use the desktop connector configuration. Upgrade it through its original updater before applying the first change. Keep the existing supervisor in control of that listener.
 
+### Route new groups to HAL
+
+Set the top-level `defaultGroup` to `{"templateChat":"oc_example","tenantKey":"your_tenant_key","shareContext":true}` to use an existing group-wide HAL route as the template. The template needs `autoTopics`, a provider-bound classifier and tracking off. The bot needs permission to read group metadata. Run `feishu check` and restart the listener. After an allowed operator first mentions this bot in a group of the configured tenant, the listener remembers that group and uses the template's operators, classifier and topic workspace. Explicit routes and pinned topics take precedence. Action grants, history scans and the template's business session stay with their original route.
+
+With `shareContext` enabled, an admitted request can use recent journaled group conversation, matching matter cards and relevant retained exchanges from the template and enrolled groups. Members of the requesting group can see the answer even if they do not belong to the source group. Each answer goes to the requesting message, with a separate matter chat in that group. Only the group journal supplies shared context. Direct messages, Home chat history and unrelated pinned routes are outside this scope. Omit `shareContext` to keep recall within the requesting group.
+
 ### Recall a matter from the group
 
 On a group-wide `autoTopics` route with a classifier and tracking off, a direct quote of a confirmed bot reply locates the original matter. For an ordinary message the listener first judges whom the operator is addressing. Its snapshot contains up to eight active matters and short excerpts from recent group conversation. It stays quiet for human conversation and uncertain addressees.

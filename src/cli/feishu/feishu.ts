@@ -1,3 +1,4 @@
+import { groupConfig, verifyTemplateTenant, receiveGroupEvent } from './feishu-default-groups'
 import { checkFeishuRoutes } from './feishu-check-routes'
 import { classifierReload, registerFeishuListener } from './feishu-classifier-reload'
 import { deliverQueuedMention, hasActiveFeishuTurn } from './feishu-queued-mention'
@@ -83,7 +84,12 @@ async function drain(
       next.map(async (job) => {
         try {
           await notices.get(job)
-          await deliverFeishuJob(config, inbox, job, client)
+          await deliverFeishuJob(
+            groupConfig(config, inbox, job.message.chat_id),
+            inbox,
+            job,
+            client
+          )
           resumeNotices(job)
           retries.delete(job.requestId)
         } catch (error) {
@@ -130,6 +136,7 @@ async function serve(config: FeishuConfig, client: RuntimeClient, file: string):
   process.once('SIGTERM', stop)
   try {
     await checkFeishuBot(config)
+    await verifyTemplateTenant(config)
     if (controller.signal.aborted) {
       return
     }
@@ -162,7 +169,12 @@ async function serve(config: FeishuConfig, client: RuntimeClient, file: string):
     )
     const notify = (job?: FeishuJob) => {
       if (job?.queuedBehind && !unverified.has(job.queuedBehind)) {
-        const task = deliverQueuedMention(config, inbox, job, controller.signal)
+        const task = deliverQueuedMention(
+          groupConfig(config, inbox, job.message.chat_id),
+          inbox,
+          job,
+          controller.signal
+        )
           .catch((error) => console.error('Feishu queue notice:', error.message))
           .finally(() => notices.delete(job))
         notices.set(job, task)
@@ -177,9 +189,15 @@ async function serve(config: FeishuConfig, client: RuntimeClient, file: string):
         }
       }
     }
+    let receiving = Promise.resolve()
     const receive = (event: unknown) => {
-      refresh()
-      notify(inbox.receive(config, event))
+      receiving = receiving
+        .then(async () => {
+          refresh()
+          notify(await receiveGroupEvent(config, inbox, event))
+        })
+        .catch((error) => console.error('Feishu event admission:', error.message))
+      return receiving
     }
     const listen = async () => {
       if (config.transport === 'sdk') {
@@ -217,6 +235,7 @@ async function serve(config: FeishuConfig, client: RuntimeClient, file: string):
           await delay(3000, undefined, { signal: controller.signal }).catch(() => {})
           if (!controller.signal.aborted) {
             await checkFeishuBot(config)
+            await verifyTemplateTenant(config)
           }
         }
       }
@@ -230,6 +249,7 @@ async function serve(config: FeishuConfig, client: RuntimeClient, file: string):
     } finally {
       stop()
       await Promise.allSettled(tasks)
+      await receiving
       await Promise.allSettled(notices.values())
     }
   } finally {
@@ -273,6 +293,7 @@ export const FEISHU_HANDLERS: Record<string, CommandHandler> = {
       return
     }
     await checkFeishuBot(config)
+    await verifyTemplateTenant(config)
     await checkFeishuRoutes(config, client, json)
   }
 }
