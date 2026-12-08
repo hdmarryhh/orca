@@ -6,15 +6,6 @@ import { CodexManagedHomePath } from '../codex-accounts/managed-homes/codex-mana
 import { codexProviderRequest } from './feishu-codex-provider'
 import { geminiProviderRequest, routingGeminiKey } from './feishu-gemini-provider'
 import { getAntigravityAccountService } from '../antigravity/native-account-host'
-import { hasDeepSeekApiKey } from '../deepseek/deepseek-api-key-store'
-import { hasMiniMaxApiKey } from '../minimax/minimax-api-key-store'
-import { hasMiniMaxSessionCookie } from '../minimax/minimax-cookie-store'
-import { hasZcodePlanApiKey } from '../zcode/zcode-plan-api-key-store'
-import { hasZcodeCliPlanCredentials } from '../rate-limits/providers/zcode/zcode-usage-credentials'
-import { hasOpenCodeGoApiKey } from '../opencode/accounts/opencode-go-api-key-store'
-import { getGrokAccountStatus } from '../grok-accounts/status'
-import { getCursorAccountStatus } from '../cursor-accounts/status'
-import { getCopilotAccountStatus } from '../rate-limits/providers/copilot/copilot-fetcher'
 
 function accountIdentity(email: string | null, workspace?: string | null) {
   return createHash('sha256')
@@ -94,26 +85,22 @@ export async function routingProviders(runtime: OrcaRuntimeService) {
       unavailable(`${p}:${a.id}`, `${p} · ${a.label}`)
     }
   }
-  const usageSources: [string, () => Promise<boolean>][] = [
-    ['DeepSeek', hasDeepSeekApiKey],
-    ['MiniMax', async () => (await hasMiniMaxApiKey()) || hasMiniMaxSessionCookie()],
-    ['GLM Coding Plan', async () => (await hasZcodePlanApiKey()) || hasZcodeCliPlanCredentials()],
-    [
-      'OpenCode Go',
-      async () => (await hasOpenCodeGoApiKey()) || Boolean(settings.opencodeSessionCookie)
-    ],
-    ['Copilot', async () => (await getCopilotAccountStatus()).signedIn],
-    ['Cursor', async () => (await getCursorAccountStatus()).signedIn],
-    ['Grok', async () => getGrokAccountStatus().signedIn],
-    ['Gemini CLI', async () => !!settings.geminiCliOAuthEnabled]
-  ]
-  const usage = await Promise.allSettled(usageSources.map(([, read]) => read()))
-  for (const [i, result] of usage.entries()) {
-    const [label] = usageSources[i]
-    if (result.status === 'rejected') {
-      unavailable(`usage:${label}`, label, 'disconnected')
-    } else if (result.value) {
-      unavailable(`usage:${label}`, label, 'usage')
+  const usage = await runtime.getUsageRateLimits()?.getState()
+  if (usage) {
+    const configured: [string, boolean | undefined][] = [
+      ['DeepSeek', usage.deepseekApiKeyConfigured],
+      ['MiniMax', usage.minimaxApiKeyConfigured || usage.minimaxCookieConfigured],
+      ['GLM Coding Plan', usage.zcodePlanApiKeyConfigured || usage.zcode?.status === 'ok'],
+      ['OpenCode Go', usage.opencodeGoApiKeyConfigured || Boolean(settings.opencodeSessionCookie)],
+      ['Copilot', usage.copilotAuthConfigured],
+      ['Cursor', usage.cursorAuthConfigured],
+      ['Grok', usage.grokAuthConfigured],
+      ['Gemini CLI', settings.geminiCliOAuthEnabled && usage.gemini?.status === 'ok']
+    ]
+    for (const [label, present] of configured) {
+      if (present) {
+        unavailable(`usage:${label}`, label, 'usage')
+      }
     }
   }
   return providers
