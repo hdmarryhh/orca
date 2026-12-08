@@ -1,3 +1,4 @@
+import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import { classifierProviderScope } from './feishu-classifier-connection'
 import { createHash, randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService } from '../orca-runtime'
@@ -41,6 +42,12 @@ export async function classifierModels(
   agent: string,
   workspace: string
 ) {
+  if (
+    isTuiAgent(agent) &&
+    !isTuiAgentEnabled(agent, runtime.requireStore().getSettings().disabledTuiAgents)
+  ) {
+    return []
+  }
   const catalog = await runtime.structuredAgentModelCatalog()
   const workspacePath = await runtime.resolveStructuredAgentCatalogWorkspacePath(workspace)
   if (!workspacePath || !catalog) {
