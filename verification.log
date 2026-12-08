@@ -1,0 +1,12 @@
+
+  ../../../../../../tmp/orca-42f3-evidence/publish/handler.cjs  834.7kb
+
+⚡ Done in 25ms
+
+  ../../../../../../tmp/orca-42f3-evidence/publish/writer.cjs  1005.6kb
+
+⚡ Done in 30ms
+Connected to the isolated fixture renderer.
+Loading the bot workspace chats fixture.
+Rendered sample chats.
+PASS: missing journal, default All, ordinary chat, scoped multiple journals, busy old matter, idle deadline, same-tab recall by listener subprocess, search, corrupt journal recovery, visibility resume, restricted IPC projection.
