@@ -37,6 +37,9 @@ export async function describeRoute(runtime: OrcaRuntimeService, route: FeishuCl
             .catch(() => null)
         )?.current.model
       route.current = [record.provider, model].filter(Boolean).join(' · ')
+      if (!model) {
+        route.modelUnreported = true
+      }
     }
   }
   if (!route.workspace) {

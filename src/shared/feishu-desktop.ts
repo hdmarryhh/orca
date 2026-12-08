@@ -6,6 +6,7 @@ export type FeishuClassifierRoute = {
   businessSession: string
   workspace?: string
   current?: string
+  modelUnreported?: true
   session?: string
   selection?: FeishuModel
 }

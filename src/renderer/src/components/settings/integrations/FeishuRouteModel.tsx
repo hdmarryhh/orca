@@ -68,6 +68,7 @@ export function FeishuRouteModel({
           {route.chat}
           <br />
           {copy.currentModel} · {route.current ?? (route.session ? copy.legacyModel : copy.noModel)}
+          {route.modelUnreported && ` · ${copy.legacyModel}`}
           {missing && ` · ${copy.unavailableModel}`}
         </>
       }
