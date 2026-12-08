@@ -30498,6 +30498,12 @@
       "itemsNeedYou_many": "{{count}} элемента, отмеченных для вас"
     },
     "chats": {
+      "all": "Все",
+      "activeMatters": "Активные дела",
+      "coldMatters": "Архивные дела",
+      "coldBadge": "В архиве",
+      "matterFilter": "Фильтр чатов по статусу дела",
+      "noMatters": "Нет дел, соответствующих фильтру.",
       "replying": "Отвечает…",
       "replyingState": "Отвечает",
       "kindSlack": "Ветка Slack",

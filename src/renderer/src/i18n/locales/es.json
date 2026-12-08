@@ -29924,6 +29924,12 @@
       "itemsNeedYou_many": "{{count}} elementos que marcó para ti"
     },
     "chats": {
+      "all": "Todos",
+      "activeMatters": "Asuntos activos",
+      "coldMatters": "Asuntos archivados",
+      "coldBadge": "Archivado",
+      "matterFilter": "Filtrar chats por estado del asunto",
+      "noMatters": "Ningún asunto coincide con este filtro.",
       "replying": "Respondiendo…",
       "replyingState": "Respondiendo",
       "kindSlack": "Hilo de Slack",

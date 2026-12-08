@@ -82,6 +82,10 @@ export type FeishuResponse = {
 }
 
 export type FeishuDesktopApi = {
+  listMatterActivity: (
+    hosts: string[],
+    sessionIds: string[]
+  ) => Promise<{ sessionId: string; coldAt: number | null }[]>
   onStatus: (callback: (status: FeishuStatus) => void) => () => void
   request: (request: FeishuRequest) => Promise<FeishuResponse>
 }

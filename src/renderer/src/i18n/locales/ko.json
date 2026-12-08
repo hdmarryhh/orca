@@ -29762,6 +29762,12 @@
       "itemsNeedYou_one": "사용자님을 위해 표시한 항목 {{count}}개"
     },
     "chats": {
+      "all": "전체",
+      "activeMatters": "활성 안건",
+      "coldMatters": "보관된 안건",
+      "coldBadge": "보관됨",
+      "matterFilter": "안건 상태별로 채팅 필터링",
+      "noMatters": "필터와 일치하는 안건이 없습니다.",
       "replying": "답변 중…",
       "replyingState": "답변 중",
       "kindSlack": "Slack 스레드",

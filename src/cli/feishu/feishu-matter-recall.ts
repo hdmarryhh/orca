@@ -1,3 +1,4 @@
+import { busyMatterIds, matterColdAt } from '../../shared/feishu-matter-activity'
 import { randomUUID } from 'node:crypto'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
@@ -34,7 +35,6 @@ export type MatterQuestion = {
   missingSession?: string
 }
 
-const day = 86_400_000
 const stop = new Set(
   'hal orca 麻烦 帮我 请问 之前 上次 那个 这个 事情 事项 进展 进度 怎么样 如何 继续 现在 后来 确认 请帮 看看 可以 已经 一下 那件 项目 还有 有没有 结果 新建 名称 回复 只需 今天 昨天 明天 时间 问题 那件事 什么 哪里 了吗 在吗 我们 他们 你们 工作'.split(
     ' '
@@ -114,28 +114,12 @@ export function matterAvailable(t: TopicBinding, route: FeishuRoute, message: Fe
 }
 
 export function busyMatters(inbox: FeishuInbox, route: FeishuRoute) {
-  const ids = new Set<string>()
-  for (const j of inbox.state.jobs) {
-    if (j.session === route.session && j.topic) {
-      ids.add(j.topic)
-    }
-  }
-  for (const f of inbox.state.followUps) {
-    if (
-      f.session === route.session &&
-      f.chat === route.chat &&
-      f.topic &&
-      !f.closed &&
-      (f.kind === 'task' || !f.sentAt)
-    ) {
-      ids.add(f.topic)
-    }
-  }
-  return ids
+  return busyMatterIds(inbox.state, route.session, route.chat)
 }
 
 export function coldMatter(t: TopicBinding, now: number, busy: Set<string>) {
-  return now - t.updated >= day && !busy.has(t.id)
+  const deadline = matterColdAt(t.updated, busy.has(t.id))
+  return deadline !== null && now >= deadline
 }
 
 export function logMatterDecision(

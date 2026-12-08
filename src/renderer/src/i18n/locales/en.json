@@ -32031,6 +32031,12 @@
       }
     },
     "chats": {
+      "all": "All",
+      "activeMatters": "Active matters",
+      "coldMatters": "Cold matters",
+      "coldBadge": "Cold",
+      "matterFilter": "Filter chats by matter status",
+      "noMatters": "No matters match this filter.",
       "replying": "Replying…",
       "replyingState": "Replying",
       "kindSlack": "Slack thread",
