@@ -91,7 +91,8 @@ export async function deliverFeishuJob(
       job.classification?.phase === 'sending' && !job.classification.session
         ? authorized.destination.continuationSession
         : classifierSession(authorized.destination),
-      client
+      client,
+      authorized.destination.classifier
     ))
   ) {
     return

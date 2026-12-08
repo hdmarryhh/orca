@@ -1,6 +1,6 @@
 import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import { classifierProviderScope } from './feishu-classifier-connection'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { FeishuModel } from '../../../shared/feishu-desktop'
 import { FEISHU_CLASSIFIER_PREFIX } from '../../../shared/feishu-classifier'
@@ -34,14 +34,8 @@ async function classifierConnection(runtime: OrcaRuntimeService, agent: string, 
 const prefix = ({ agent, model, connection }: FeishuModel) =>
   `${FEISHU_CLASSIFIER_PREFIX + hash([agent, model, connection]).slice(0, 32)}-`
 
-export const newClassifierSessionId = (selection: FeishuModel) =>
-  prefix(selection) + randomUUID().replaceAll('-', '')
-
-export async function classifierModels(
-  runtime: OrcaRuntimeService,
-  agent: string,
-  workspace: string
-) {
+// Existing PR6 classifiers retain their original account and catalog checks.
+async function classifierModels(runtime: OrcaRuntimeService, agent: string, workspace: string) {
   if (
     isTuiAgent(agent) &&
     !isTuiAgentEnabled(agent, runtime.requireStore().getSettings().disabledTuiAgents)

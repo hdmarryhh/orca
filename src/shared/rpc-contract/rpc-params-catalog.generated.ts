@@ -459,6 +459,7 @@ import {
   TapParams,
   TypeParams
 } from './emulator/emulator-params'
+import { FeishuClassifyParams } from './feishu-classify-params'
 import {
   FileCommitUpload,
   FileCopy,
@@ -1735,6 +1736,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.type': TypeParams,
   'emulator.unregisterActive': EmulatorUnregisterActiveParams,
   'environment.doctor': EnvironmentDoctorParams,
+  'feishu.classify': FeishuClassifyParams,
   'files.browseServerDir': ServerDirectoryBrowse,
   'files.commitUpload': FileCommitUpload,
   'files.copy': FileCopy,

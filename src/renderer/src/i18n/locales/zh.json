@@ -1,5 +1,14 @@
 {
   "feishu": {
+    "accounts": "AI 提供商账户",
+    "provider": "提供商账户",
+    "noProviders": "没有已连接的提供商账户",
+    "accountError": "未能加载提供商账户",
+    "modelErrorText": "此账户未能列出可用模型",
+    "usage": "仅限用量查询",
+    "globalLogin": "需要切换主机共享登录",
+    "unsupported": "暂不支持按此账户分流",
+    "disconnected": "已断开",
     "routingModel": "事项分流判断模型",
     "currentModel": "当前",
     "legacyModel": "已有判断会话 · 未报告模型",
@@ -7,7 +16,7 @@
     "unavailableModel": "连接或模型不可用",
     "noAvailableModels": "已连接的会话提供商未返回可用模型",
     "applyModel": "应用模型",
-    "modelApplied": "已应用判断模型，新判断将使用此会话。",
+    "modelApplied": "已应用判断模型，新判断将使用此账户和模型。",
     "externalListener": "独立监听器",
     "modelError": "未能验证所选连接与模型。请检查提供商连接后重试。",
     "updateListener": "请将独立监听器更新到此版本，并使用原配置重启，再应用判断模型。",
