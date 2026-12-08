@@ -19,7 +19,12 @@ import type {
 } from '../../shared/agent-conversations/agent-conversation-contracts'
 import type { RuntimeClient } from '../runtime/client'
 import { feishuContext } from './feishu-context'
-import { routeFingerprint, routeFeishuMessage, type FeishuConfig } from './feishu-routing'
+import {
+  classifierSession,
+  routeFingerprint,
+  routeFeishuMessage,
+  type FeishuConfig
+} from './feishu-routing'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
 
 export function splitFeishuReply(text: string): string[] {
@@ -80,7 +85,14 @@ export async function deliverFeishuJob(
     return
   }
   if (
-    !(await acceptsContinuation(inbox, job, authorized.destination.continuationSession, client))
+    !(await acceptsContinuation(
+      inbox,
+      job,
+      job.classification?.phase === 'sending' && !job.classification.session
+        ? authorized.destination.continuationSession
+        : classifierSession(authorized.destination),
+      client
+    ))
   ) {
     return
   }
@@ -235,7 +247,7 @@ export async function deliverFeishuJob(
     incident.stage++
   }
   if (
-    authorized.destination.continuationSession &&
+    classifierSession(authorized.destination) &&
     !authorized.destination.autoTopics &&
     !job.meetingId &&
     job.replies?.length &&

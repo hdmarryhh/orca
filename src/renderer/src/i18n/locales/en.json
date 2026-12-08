@@ -14,6 +14,17 @@
     "incomplete": "The full queue must be loaded to send all messages."
   },
   "feishu": {
+    "routingModel": "Routing model",
+    "currentModel": "Current",
+    "legacyModel": "Existing classifier · model unreported",
+    "noModel": "No classifier",
+    "unavailableModel": "Connection or model unavailable",
+    "noAvailableModels": "No models reported by connected chat providers",
+    "applyModel": "Apply model",
+    "modelApplied": "Routing model applied. New decisions use this classifier.",
+    "externalListener": "Independent listener",
+    "modelError": "Could not verify the selected connection and model. Check the provider connection and try again.",
+    "updateListener": "Update the independent listener to this build and restart it with the same configuration before applying a routing model.",
     "lark": "Lark",
     "bot": "Bot",
     "title": "Feishu connector",

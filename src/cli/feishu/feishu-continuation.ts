@@ -14,12 +14,25 @@ export async function acceptsContinuation(
 ): Promise<boolean> {
   const classification = job.classification
   if (classification && classification.phase !== 'accepted') {
+    session = classification.session ?? session
     if (!session) {
       inbox.finish(job, false)
       return false
     }
     if (classification.phase !== 'waiting') {
       const replay = classification.phase === 'sending'
+      if (!replay && session.startsWith('orca_session_id:feishu-router-')) {
+        const { result } = await client.call<{ feishuClassifierReady?: boolean }>(
+          'agentSession.options',
+          {
+            sessionId: session.slice('orca_session_id:'.length)
+          }
+        )
+        if (!result.feishuClassifierReady) {
+          throw new Error('The selected Feishu classifier is unavailable on this host.')
+        }
+      }
+      classification.session = session
       classification.phase = 'sending'
       inbox.save()
       const { result } = await client.call<AgentSendResult>(

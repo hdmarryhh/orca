@@ -54,6 +54,20 @@ export async function sendToAgentConversation(
   const target = resumed ?? (await admitTarget(ctx, request.id, body))
   const { sessionId } = target.chat
   const host = await requireInstalledStructuredHost(ctx, sessionId)
+  if (request.id.startsWith('orca_session_id:feishu-router-')) {
+    const { classifierReady } = await import('../agent-session/feishu-classifier-model')
+    if (
+      request.id !== `orca_session_id:${sessionId}` ||
+      !host.deps.toolFreeSession?.(sessionId) ||
+      !(await classifierReady(ctx.runtime, sessionId))
+    ) {
+      return {
+        status: 'refused',
+        code: CODES.unavailable,
+        message: 'The selected Feishu classifier model or connection is unavailable.'
+      }
+    }
+  }
   if (resumed) {
     if (agentSessionSendBodyFingerprint(sessionId, body) !== resumed.chat.fingerprint) {
       throw unknownOutcome(mutation.requestId)

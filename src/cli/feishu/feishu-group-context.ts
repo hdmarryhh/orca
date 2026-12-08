@@ -1,3 +1,4 @@
+import { classifierSession } from './feishu-routing'
 import { randomUUID } from 'node:crypto'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
 import type { TopicBinding } from './feishu-topics'
@@ -76,7 +77,7 @@ export function groupTopicOption(index: number) {
 }
 
 export function usesGroupContext(route: FeishuRoute) {
-  return !!route.continuationSession && !route.thread && !route.tracking
+  return !!classifierSession(route) && !route.thread && !route.tracking
 }
 
 export function planGroupTurn(
@@ -100,7 +101,7 @@ export function planGroupTurn(
     >
   | undefined {
   if (
-    !route.continuationSession ||
+    !classifierSession(route) ||
     route.thread ||
     message.chat_type !== 'group' ||
     message.sender_type !== 'user'

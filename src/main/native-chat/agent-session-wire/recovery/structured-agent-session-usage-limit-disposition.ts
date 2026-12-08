@@ -40,6 +40,7 @@ export function usageLimitCutContinuable(
 ): boolean {
   const record = host.store.getRecord(id)
   return (
+    !id.startsWith('feishu-router-') &&
     cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
     host.usageLimitAutoContinue?.isEnabled() === true &&
     record !== null &&

@@ -70,7 +70,13 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
       const options = await host.readOptions(params.sessionId, { readsWithoutModel })
       const conversation = host.deps.store.getConversation(params.sessionId)
-      const result = { ...options, sessionNeverStarted: conversation?.neverStarted }
+      const result = {
+        ...options,
+        sessionNeverStarted: conversation?.neverStarted,
+        ...(params.sessionId.startsWith('feishu-router-')
+          ? { feishuClassifierReady: host.deps.toolFreeSession?.(params.sessionId) === true }
+          : {})
+      }
       if (result.current.model === undefined && !readsWithoutModel) {
         return {
           ...result,
