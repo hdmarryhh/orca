@@ -11,6 +11,7 @@
     "disconnected": "已断开",
     "routingModel": "事项分流判断模型",
     "currentModel": "当前",
+    "rebindRequired": "无法验证旧判断会话的账户、模型或输入上限，普通群消息判断已暂停。请选择提供方账户和模型，然后点击「应用模型」恢复。",
     "legacyModel": "已有判断会话 · 未报告模型",
     "noModel": "未设置判断会话",
     "unavailableModel": "连接或模型不可用",

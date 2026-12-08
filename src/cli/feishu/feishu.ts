@@ -1,4 +1,4 @@
-import { isProviderBinding } from '../../shared/feishu-classifier'
+import { checkFeishuRoutes } from './feishu-check-routes'
 import { classifierReload, registerFeishuListener } from './feishu-classifier-reload'
 import { deliverQueuedMention, hasActiveFeishuTurn } from './feishu-queued-mention'
 import { retryStatusCleanup, endProcessing } from './feishu-processing'
@@ -13,7 +13,7 @@ import { getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { classifierSession, feishuConfig, type FeishuConfig } from './feishu-routing'
+import { feishuConfig, type FeishuConfig } from './feishu-routing'
 import { checkFeishuBot, listenFeishu } from './feishu-transport'
 import { FeishuInbox, type FeishuJob } from './feishu-inbox'
 import { registerTrackedTasks } from './feishu-tracking'
@@ -273,27 +273,6 @@ export const FEISHU_HANDLERS: Record<string, CommandHandler> = {
       return
     }
     await checkFeishuBot(config)
-    for (const route of config.routes) {
-      if (route.classifier && isProviderBinding(route.classifier.session)) {
-        const { agent, model, connection } = route.classifier
-        await client.call('feishu.classify', { selection: { agent, model, connection } })
-      }
-    }
-    for (const id of config.routes.flatMap((r) => [
-      r.session,
-      ...(classifierSession(r) && !isProviderBinding(classifierSession(r))
-        ? [classifierSession(r)!]
-        : [])
-    ])) {
-      const { result } = await client.call<{ kind: string }>('agent.show', { id })
-      if (result.kind !== 'chat') {
-        throw new Error('Feishu delivery requires a dedicated Orca chat.')
-      }
-    }
-    console.log(
-      json
-        ? JSON.stringify({ ok: true, routes: config.routes.length })
-        : `Feishu bot verified. ${config.routes.length} Orca chat routes resolved.`
-    )
+    await checkFeishuRoutes(config, client, json)
   }
 }

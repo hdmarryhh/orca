@@ -3,6 +3,10 @@ import type { Translate } from '@/i18n/use-translate'
 
 export function feishuCopy(t: Translate) {
   return {
+    rebindRequired: t(
+      'feishu.rebindRequired',
+      'Ordinary routing is paused because the legacy account, model or input limit cannot be verified. Choose a provider account and apply its model to resume.'
+    ),
     accounts: t('feishu.accounts', 'AI Provider Accounts'),
     provider: t('feishu.provider', 'Provider account'),
     noProviders: t('feishu.noProviders', 'No connected provider accounts'),

@@ -1,3 +1,4 @@
+import { legacyRoutingRequest } from '../../feishu/feishu-legacy-provider'
 import { randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { FeishuClassifierRoute, FeishuModel } from '../../../shared/feishu-desktop'
@@ -16,6 +17,11 @@ async function classifierRecord(runtime: OrcaRuntimeService, session?: string) {
 
 export async function describeRoute(runtime: OrcaRuntimeService, route: FeishuClassifierRoute) {
   const record = await classifierRecord(runtime, route.session)
+  if (route.session && !isProviderBinding(route.session)) {
+    route.rebindRequired = !(await legacyRoutingRequest(runtime, route.session).catch(
+      () => undefined
+    ))
+  }
   if (record) {
     route.workspace = `id:${record.location.workspaceId}`
     if (!route.selection) {

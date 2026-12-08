@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { it, expect, vi } from 'vitest'
+import { RuntimeClientError } from '../runtime/connection/types'
 import { RuntimeClient } from '../runtime/client'
 import { FeishuInbox } from './feishu-inbox'
 import { deliverFeishuJob } from './feishu-delivery'
@@ -35,6 +36,8 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
     const sessions = new Map<string, string>(),
       targets: string[] = [],
       threads: boolean[] = []
+    let deletedSession: string | undefined
+    let paused = false
     let fail = true,
       classification = 'HAL NEW',
       classifierTurn = false
@@ -42,7 +45,12 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
     vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
       const row = JSON.parse(JSON.stringify(params ?? {}))
       let result
-      if (method === 'status.get') {
+      if (method === 'feishu.classify') {
+        result =
+          paused && row.legacySession
+            ? { rebindRequired: true }
+            : { reply: classification, inputTokens: 250 }
+      } else if (method === 'status.get') {
         result = {
           capabilities: [
             'agent.launch.v2',
@@ -67,6 +75,9 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
         }
         result = { outcome: { kind: 'structured', sessionId: sessions.get(row.operationId) } }
       } else if (method === 'agent.send') {
+        if (row.id === deletedSession) {
+          throw new RuntimeClientError('agent_unknown', 'Deleted fixture session')
+        }
         classifierTurn = row.id === 'orca_session_id:classifier'
         if (!classifierTurn) {
           targets.push(row.id)
@@ -148,7 +159,7 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
     const implicit = ingest('implicit', false)!
     const snapshot = JSON.parse(implicit.classification!.prompt.split('\n').at(-1)!)
     expect(snapshot.topics).toEqual([
-      { option: 'T1', text: 'first' },
+      { option: 'T1', text: 'first · quote · native' },
       { option: 'T2', text: 'second' }
     ])
     menu!.updated = poster!.updated + 1
@@ -167,6 +178,7 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
     }
     // A queued pre-upgrade prompt still expects the complete candidate ID.
     const legacy = ingest('legacy', false)!
+    delete legacy.boundedDecision
     delete legacy.topicOptions
     legacy.candidates = [poster!.id, menu!.id]
     legacy.classification!.phase = 'waiting'
@@ -203,6 +215,41 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
     expect(inbox.state.threadBindings).toHaveLength(2)
     ingest('name', false, { reply_to: 'om_which_reply' })
     expect(inbox.state.jobs[0]?.classification?.phase).toBe('new')
+    paused = true
+    await deliver()
+    expect(inbox.state.receipts.om_name?.linked).toBe(false)
+    const count = targets.length
+    ingest('still-quoted', false, { reply_to: 'om_first_reply' })
+    await deliver()
+    expect(targets.slice(count)).toEqual(['orca_session_id:topic0'])
+    config.routes[0]!.classifier = {
+      agent: 'codex',
+      model: 'fixture',
+      connection: 'fixture-account',
+      session: 'feishu-provider-00000000-0000-4000-8000-000000000001'
+    }
+    classification = 'HAL T1'
+    ingest('after-rebinding', false)
+    await deliver()
+    expect(targets.at(-1)).toBe('orca_session_id:topic0')
+    expect(inbox.state.threadBindings).toHaveLength(2)
+    deletedSession = 'orca_session_id:topic0'
+    ingest('deleted', false, { reply_to: 'om_first_reply' })
+    await deliver()
+    expect(Object.values(inbox.state.questions ?? {})[0]?.missingSession).toBe(deletedSession)
+    expect(sessions.size).toBe(2)
+    inbox = new FeishuInbox(dir)
+    ingest('consent', false, {
+      content: '确认新开',
+      reply_to: 'om_deleted_reply',
+      thread_id: 'omt_first'
+    })
+    await deliver()
+    expect(sessions.size).toBe(3)
+    expect(targets.at(-1)).toBe('orca_session_id:topic2')
+    expect(
+      inbox.state.threadBindings?.find((t) => t.aliases.includes('om_first_reply'))?.session
+    ).toBe('orca_session_id:topic2')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

@@ -5,7 +5,12 @@ import type { RuntimeClient } from '../runtime/client'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
 import type { FeishuMessage, FeishuRoute } from './feishu-routing'
 
+import type { MatterCard } from './feishu-matter-recall'
+
 export type TopicBinding = {
+  card?: MatterCard
+  chat?: string
+  botReplies?: string[]
   id: string
   route: string
   operator?: string
@@ -22,7 +27,10 @@ export function matchingTopics(inbox: FeishuInbox, route: string, message: Feish
     Boolean
   )
   return (inbox.state.threadBindings ?? []).filter(
-    (t) => t.route === route && t.aliases.some((id) => aliases.includes(id))
+    (t) =>
+      t.route === route &&
+      (!t.chat || t.chat === message.chat_id) &&
+      t.aliases.some((id) => aliases.includes(id))
   )
 }
 
@@ -46,6 +54,15 @@ export async function resolveTopicSession(
     : job.meetingId
       ? bindings.find((t) => t.route === route.session && t.meeting === job.meetingId)
       : findTopic(inbox, route.session, job.message)
+  if (
+    topic &&
+    !topic.meeting &&
+    job.message.sender_type === 'user' &&
+    ((topic.chat && topic.chat !== job.message.chat_id) ||
+      (topic.operator && !route.operators.includes(topic.operator)))
+  ) {
+    throw new Error('Feishu matter is outside the configured audience.')
+  }
   if (!topic && job.topic) {
     throw new Error('The selected Feishu topic binding is unavailable.')
   }
@@ -54,6 +71,7 @@ export async function resolveTopicSession(
     topic = {
       id: randomUUID(),
       route: route.session,
+      chat: job.message.chat_id,
       meeting: job.meetingId,
       operator: job.message.sender_id,
       aliases: [],
@@ -85,7 +103,7 @@ export async function resolveTopicSession(
     bindings.push(topic)
   }
   job.topic = topic.id
-  topic.updated = job.received
+  topic.updated = Math.max(topic.updated, job.received)
   topic.aliases = [...new Set([...topic.aliases, ...ids])]
   inbox.save()
   if (!topic.session) {

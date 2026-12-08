@@ -1,3 +1,4 @@
+import { logMatterDecision, type MatterQuestion, type MatterJob } from './feishu-matter-recall'
 import { planGroupTurn, type GroupContext } from './feishu-group-context'
 import { blockingFeishuTurn } from './feishu-queued-mention'
 import { observeAlert, type AlertIncident } from './feishu-alert-rules'
@@ -20,7 +21,7 @@ import {
   type FeishuRoute
 } from './feishu-routing'
 
-export type FeishuJob = {
+export type FeishuJob = MatterJob & {
   queuedBehind?: string
   queuedMentionText?: string
   alertStage?: { anchor: string; rule: string; stage: number }
@@ -35,6 +36,7 @@ export type FeishuJob = {
   mentions?: string[]
   published?: string
   classification?: {
+    stateless?: boolean
     session?: string
     id: string
     prompt: string
@@ -69,6 +71,7 @@ type Receipt = {
 }
 type Inbox = {
   version: 1
+  questions?: Record<string, MatterQuestion>
   host?: string
   profile?: string
   destinations?: Record<string, string>
@@ -196,6 +199,9 @@ export class FeishuInbox {
     const { message, destination } = admitted
     if (
       this.state.receipts[message.message_id] ||
+      this.state.threadBindings?.some(
+        (t) => t.route === destination.session && t.aliases.includes(message.message_id)
+      ) ||
       this.state.jobs.some((job) => job.message.message_id === message.message_id)
     ) {
       return
@@ -243,9 +249,7 @@ export class FeishuInbox {
       admitted.ambient,
       source === 'live',
       policy,
-      destination.autoTopics && classifierSession(destination)
-        ? findTopic(this, destination.session, message)
-        : undefined
+      destination.autoTopics ? findTopic(this, destination.session, message) : undefined
     )
     if (!plan) {
       this.state.receipts[message.message_id] = {
@@ -272,6 +276,9 @@ export class FeishuInbox {
       requestId: randomUUID(),
       received: Date.now(),
       phase: 'received'
+    }
+    if (job.topic && !job.classification) {
+      logMatterDecision(job, 'native', 0, 0)
     }
     if (job.queuedBehind) {
       job.queuedMentionText = config.queuedMentionText || undefined

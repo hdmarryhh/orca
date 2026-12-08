@@ -125,6 +125,12 @@ export function FeishuRouteModel({
           <br />
           {copy.currentModel} · {current ?? (route.session ? copy.legacyModel : copy.noModel)}
           {route.modelUnreported && ` · ${copy.legacyModel}`}
+          {route.rebindRequired && (
+            <>
+              <br />
+              {copy.rebindRequired}
+            </>
+          )}
           {missing && ` · ${copy.unavailableModel}`}
         </>
       }

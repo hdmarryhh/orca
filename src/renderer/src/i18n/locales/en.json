@@ -25,6 +25,7 @@
     "disconnected": "Disconnected",
     "routingModel": "Routing model",
     "currentModel": "Current",
+    "rebindRequired": "Ordinary routing is paused because the legacy account, model or input limit cannot be verified. Choose a provider account and apply its model to resume.",
     "legacyModel": "Existing classifier · model unreported",
     "noModel": "No classifier",
     "unavailableModel": "Connection or model unavailable",
