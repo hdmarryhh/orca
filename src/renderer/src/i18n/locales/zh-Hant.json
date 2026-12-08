@@ -28821,6 +28821,12 @@
       "itemsNeedYou_one": "為你標記的 {{count}} 個項目"
     },
     "chats": {
+      "all": "全部",
+      "activeMatters": "活躍事項",
+      "coldMatters": "已冷存事項",
+      "coldBadge": "已冷存",
+      "matterFilter": "依事項狀態篩選聊天",
+      "noMatters": "沒有符合此篩選條件的事項。",
       "replying": "正在回覆…",
       "replyingState": "正在回覆",
       "kindSlack": "Slack 討論串",

@@ -29076,6 +29076,12 @@
       "itemsNeedYou_one": "あなた向けにマークした項目 {{count}} 件"
     },
     "chats": {
+      "all": "すべて",
+      "activeMatters": "進行中の案件",
+      "coldMatters": "保管済みの案件",
+      "coldBadge": "保管済み",
+      "matterFilter": "案件の状態でチャットを絞り込む",
+      "noMatters": "条件に一致する案件はありません。",
       "replying": "返信中…",
       "replyingState": "返信中",
       "kindSlack": "Slack スレッド",

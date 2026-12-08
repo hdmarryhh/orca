@@ -179,6 +179,8 @@ const api = {
   botChanges: botChangesApi,
   googleSetup: googleSetupApi,
   feishu: {
+    listMatterActivity: (hosts, sessionIds) =>
+      ipcRenderer.invoke('feishu:matterActivity', hosts, sessionIds),
     request: (request) => ipcRenderer.invoke('feishu:request', request),
     onStatus: (callback) => {
       const listener = (_event: Electron.IpcRendererEvent, status: FeishuStatus) => callback(status)

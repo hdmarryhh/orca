@@ -28956,6 +28956,12 @@
       "pairedServerAccess": "允许 {{server}} 上的代理向这里的机器人发送消息？"
     },
     "chats": {
+      "all": "全部",
+      "activeMatters": "活跃事项",
+      "coldMatters": "已冷存事项",
+      "coldBadge": "已冷存",
+      "matterFilter": "按事项状态筛选聊天",
+      "noMatters": "没有符合此筛选条件的事项。",
       "untitled": "新聊天",
       "home": "主聊天",
       "replying": "正在回复…",

@@ -65,6 +65,10 @@ export function registerLazySetupIpcHandlers(
   runtime: OrcaRuntimeService,
   keybindings?: KeybindingService
 ): void {
+  registerLazyIpcHandleGroup(['feishu:matterActivity'], async (ipc) => {
+    const { registerFeishuMatterActivity } = await import('../feishu/feishu-matter-activity')
+    registerFeishuMatterActivity(ipc)
+  })
   registerLazyIpcHandleGroup(['feishu:request'], async (ipc) => {
     const { registerFeishuHandlers } = await import('../feishu/feishu-settings')
     registerFeishuHandlers(ipc, runtime)
