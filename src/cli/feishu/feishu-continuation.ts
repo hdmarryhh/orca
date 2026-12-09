@@ -80,7 +80,6 @@ export async function acceptsContinuation(
     let providerInputTokens: number | undefined
     let coldCount = 0
     let basis = 'ignore'
-    const diagnostic = () => logMatterDecision(job, basis, coldCount, providerInputTokens)
     let answer: string | false
     const provider = isProviderBinding(session)
     if (
@@ -139,6 +138,12 @@ export async function acceptsContinuation(
         : job.candidates?.find((id) => id === decision)
       const unknownMention = job.topicOptions && job.newTopicAllowed && !topic && decision !== 'NEW'
       if (job.boundedDecision && route && job.groupDecision === 'topics') {
+        const modelLabel =
+          answer === 'IGNORE' || /^HAL (?:NEW|CLARIFY|RECALL|T[1-8])$/u.test(answer)
+            ? answer
+            : 'invalid'
+        const diagnostic = () =>
+          logMatterDecision(job, basis, coldCount, providerInputTokens, modelLabel)
         const pending = currentQuestion(inbox, job)
         const option =
           topic &&
