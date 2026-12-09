@@ -63,7 +63,7 @@ export async function processingNotice(profile: string, inbox: FeishuInbox, job:
     const raw = await sendFeishuReply(
       profile,
       job.message.message_id,
-      job.message.chat_type === 'group' && !job.groupReply,
+      job.message.chat_type === 'group' && (!!job.message.thread_id || !job.groupReply),
       'Orca is still working on this request.',
       key
     )

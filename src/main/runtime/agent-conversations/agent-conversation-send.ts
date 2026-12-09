@@ -1,3 +1,4 @@
+import { requireConversationImages } from './agent-conversation-images'
 import { createHash } from 'node:crypto'
 import {
   AGENT_CONVERSATION_REFUSAL_CODES as CODES,
@@ -22,7 +23,7 @@ import { OrchestrationError } from '../orchestration/orchestration-error'
 import { resolveAgentConversation } from './agent-conversation-address'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
 
-type SendRequest = { id: string; text: string; now?: boolean }
+type SendRequest = { id: string; text: string; now?: boolean; imagePaths?: string[] }
 
 /** `orca agent send`: one message into the chat an Orca session ID names, on this host, answered
  *  at admission with a receipt `agent wait` judges. Terminals are refused before any wake or write. */
@@ -43,7 +44,10 @@ export async function sendToAgentConversation(
   const body: AgentJournalMessageItem = {
     kind: 'message',
     role: 'user',
-    blocks: [{ type: 'text', text: request.text }]
+    blocks: [
+      { type: 'text', text: request.text },
+      ...(request.imagePaths ?? []).map((path) => ({ type: 'image-ref' as const, path }))
+    ]
   }
   // A restart's pending send resumes its saved operation, so the chat replays it, never takes it twice.
   const resumed = readCheckpoint(ctx.pendingMutationCheckpoint)
@@ -54,6 +58,9 @@ export async function sendToAgentConversation(
   const target = resumed ?? (await admitTarget(ctx, request.id, body))
   const { sessionId } = target.chat
   const host = await requireInstalledStructuredHost(ctx, sessionId)
+  if (!resumed && request.imagePaths?.length) {
+    await requireConversationImages(request.imagePaths, sessionId, target.orcaSessionId)
+  }
   if (request.id.startsWith('orca_session_id:feishu-router-')) {
     const { classifierReady } = await import('../agent-session/feishu-classifier-model')
     if (

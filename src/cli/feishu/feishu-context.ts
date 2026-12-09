@@ -1,3 +1,6 @@
+import type { RuntimeClient } from '../runtime/client'
+import type { FeishuJob } from './feishu-inbox'
+import { mentionBusinessContext } from './feishu-mention-images'
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -107,10 +110,13 @@ async function mediaText(
 export async function feishuContext(
   config: FeishuConfig,
   route: FeishuRoute,
-  message: FeishuMessage
+  message: FeishuMessage,
+  mentionHistory?: string
 ): Promise<string> {
   const prompt = [feishuPrompt(message, config.profile)]
-  if (route.history && message.sender_type === 'user') {
+  if (mentionHistory !== undefined) {
+    prompt.push(mentionHistory)
+  } else if (route.history && message.sender_type === 'user') {
     const thread = message.thread_id
     const args = thread
       ? ['+threads-messages-list', '--thread', thread]
@@ -159,4 +165,18 @@ export async function feishuContext(
     }
   }
   return prompt.join('\n')
+}
+
+export async function feishuJobContext(
+  config: FeishuConfig,
+  route: FeishuRoute,
+  job: FeishuJob,
+  target: string,
+  client: Pick<RuntimeClient, 'call'>
+) {
+  const mention =
+    job.mentionHistory &&
+    (await mentionBusinessContext(config.profile, target, job.mentionHistory, client))
+  job.imagePaths = mention?.paths.length ? mention.paths : undefined
+  return feishuContext(config, route, job.message, mention?.text)
 }

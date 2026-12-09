@@ -110,18 +110,14 @@ export async function publishFeishuReply(
         }
       }
     } else {
+      const threaded = message.chat_type === 'group' && (!!message.thread_id || !job.groupReply)
       const response =
         index === 0 && job.mentions?.length
           ? await sendMeetingPost(config, job, chunks[index]!, key)
-          : await (
-              reply ??
-              (message.chat_type === 'group' && !job.groupReply
-                ? sendFeishuTopicReply
-                : sendFeishuReply)
-            )(
+          : await (reply ?? (threaded ? sendFeishuTopicReply : sendFeishuReply))(
               config.profile,
               message.message_id,
-              message.chat_type === 'group' && !job.groupReply,
+              threaded,
               chunks[index]!,
               key
             )
@@ -139,9 +135,9 @@ export async function publishFeishuReply(
           sender: config.botOpenId,
           replyTo: message.message_id,
           at: Date.now(),
-          thread: job.groupReply
-            ? undefined
-            : receipt.thread_id || message.thread_id || message.root_id || message.message_id,
+          thread: threaded
+            ? receipt.thread_id || message.thread_id || message.root_id || message.message_id
+            : undefined,
           text: chunks[index]!,
           topic: job.topic
         })
@@ -162,7 +158,7 @@ export async function publishFeishuReply(
           options: job.questionOptions ?? job.topicOptions ?? [],
           receipt: receipt.message_id,
           askedAt: Date.now(),
-          thread: receipt.thread_id,
+          thread: receipt.thread_id || message.thread_id,
           expires: Date.now() + 30 * 60_000,
           missingSession: job.missingSession
         }

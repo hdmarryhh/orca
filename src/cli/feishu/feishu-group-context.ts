@@ -1,10 +1,10 @@
-import { FEISHU_ROUTING_BYTES } from '../../shared/feishu-message-text'
+import { excerpt, fitGroupPrompt } from './feishu-group-prompt'
 import {
   busyMatters,
   coldMatter,
   matterAvailable,
   cardText,
-  questionKey
+  currentQuestion
 } from './feishu-matter-recall'
 import { classifierSession } from './feishu-routing'
 import { randomUUID } from 'node:crypto'
@@ -40,12 +40,6 @@ export function rememberGroupLine(
       { ...line, text: excerpt(line.text, 500) }
     ]
   }
-}
-
-function excerpt(text: string, limit: number) {
-  return text.length <= limit
-    ? text
-    : `${text.slice(0, limit / 2 - 2)} … ${text.slice(-limit / 2 + 1)}`
 }
 
 function groupDecisionPrompt(
@@ -102,24 +96,9 @@ function groupDecisionPrompt(
       text: excerpt(message.content, 480)
     }
   }
-  const render = () => `${protocol}\n${JSON.stringify(snapshot)}`
-  while (Buffer.byteLength(render()) > FEISHU_ROUTING_BYTES && snapshot.recent.length) {
-    snapshot.recent.shift()
-  }
-  while (Buffer.byteLength(render()) > FEISHU_ROUTING_BYTES && snapshot.topics.length) {
-    snapshot.topics.pop()
-  }
-  while (Buffer.byteLength(render()) > FEISHU_ROUTING_BYTES && snapshot.message.text.length > 20) {
-    snapshot.message.text = excerpt(
-      snapshot.message.text,
-      Math.floor(snapshot.message.text.length / 2)
-    )
-  }
-  if (Buffer.byteLength(render()) > FEISHU_ROUTING_BYTES) {
-    throw new Error('Feishu routing metadata exceeds the input budget.')
-  }
+  const prompt = fitGroupPrompt(protocol, snapshot)
   return {
-    prompt: render(),
+    prompt,
     topicOptions: topics.slice(0, snapshot.topics.length).map((t) => t.id)
   }
 }
@@ -225,8 +204,13 @@ export function planGroupTurn(
     quoted?.sentTo === 'group' &&
     quoted.chat === message.chat_id &&
     quoted.session === route.session
-  const pending = inbox.state.questions?.[questionKey(route.session, message)]
-  const awaiting = !!pending && pending.policy === policy && pending.expires >= now
+  const awaiting = !!currentQuestion(inbox, {
+    session: route.session,
+    message,
+    policy,
+    received: now,
+    topic: bound?.id
+  })
   const botAnchor =
     quotedBot || !!(message.reply_to && bound?.botReplies?.includes(message.reply_to))
   const quotedSender = botAnchor ? bot : recent.find((row) => row.id === message.reply_to)?.sender

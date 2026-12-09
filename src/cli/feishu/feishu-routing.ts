@@ -159,6 +159,7 @@ export function routeFingerprint(route: FeishuRoute): string {
 export const feishuEvent = z.object({
   type: z.literal('im.message.receive_v1'),
   chat_id: chatId,
+  create_time: z.coerce.string().optional(),
   tenant_key: z.string().optional(),
   message_id: messageId,
   chat_type: z.enum(['p2p', 'group']),
