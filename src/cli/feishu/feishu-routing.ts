@@ -20,6 +20,7 @@ const route = z
     kind: z.enum(['p2p', 'group']).optional(),
     thread: z.string().min(1).optional(),
     operators: z.array(openId).min(1),
+    memberMentions: z.boolean().optional(),
     session: z.string().regex(/^orca_session_id:[a-zA-Z0-9_-]+$/),
     continuationSession: z
       .string()
@@ -188,6 +189,39 @@ export function selectFeishuRoute(config: FeishuConfig, message: FeishuMessage) 
   )
 }
 
+export function memberMentionSession(config: FeishuConfig, route: FeishuRoute) {
+  return JSON.stringify([
+    'feishu-member',
+    config.brand,
+    config.botOpenId,
+    config.defaultGroup?.tenantKey,
+    route.chat,
+    route.session
+  ])
+}
+
+export function isGroupMemberMention(
+  config: FeishuConfig,
+  route: FeishuRoute,
+  message: FeishuMessage
+) {
+  return (
+    route.kind === 'group' &&
+    !!route.autoTopics &&
+    !!route.classifier &&
+    !route.tracking &&
+    route.memberMentions !== false &&
+    message.chat_type === 'group' &&
+    message.sender_type === 'user' &&
+    message.sender_id !== config.botOpenId &&
+    !route.operators.includes(message.sender_id) &&
+    !!message.mentions?.some((mention) => mention.id === config.botOpenId) &&
+    (!config.defaultGroup ||
+      !message.tenant_key ||
+      message.tenant_key === config.defaultGroup.tenantKey)
+  )
+}
+
 export function routeFeishuMessage(
   config: FeishuConfig,
   input: unknown,
@@ -219,7 +253,9 @@ export function routeFeishuMessage(
     }
   } else {
     if (!destination.operators.includes(message.sender_id)) {
-      return null
+      return isGroupMemberMention(config, destination, message)
+        ? { message, destination, ambient: false, memberMention: true }
+        : null
     }
     if (
       message.chat_type === 'group' &&

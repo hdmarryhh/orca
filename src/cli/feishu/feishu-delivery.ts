@@ -1,3 +1,4 @@
+import { answerMemberMention } from './feishu-member-mention'
 import { sharingDomain } from './feishu-default-groups'
 import { sharedGroupHistory } from './feishu-shared-history'
 import { recoverQuotedBot } from './feishu-quoted-reply'
@@ -11,7 +12,7 @@ import { startProcessing, endProcessing, processingNotice } from './feishu-proce
 import { resolveTopicSession } from './feishu-topics'
 import { feishuAlertCommand } from './feishu-alerts'
 import { meetingDocumentContext } from './feishu-meeting-documents'
-import { acceptsContinuation } from './feishu-continuation'
+import { acceptsContinuation, rememberContinuation } from './feishu-continuation'
 import { trackingPrompt, applyTrackingAnswer } from './feishu-tracking'
 import { meetingCommand } from './feishu-meetings'
 import type { sendFeishuReply } from './feishu-transport'
@@ -44,7 +45,18 @@ export async function deliverFeishuJob(
 ): Promise<void> {
   const { message, requestId } = job
   const authorized = routeFeishuMessage(config, message, inbox.followed)
+  if (job.memberMention) {
+    return answerMemberMention(
+      config,
+      inbox,
+      job,
+      authorized?.memberMention ? authorized.destination : undefined,
+      client,
+      reply
+    )
+  }
   if (
+    authorized?.memberMention ||
     authorized?.destination.session !== job.session ||
     (job.sharingDomain &&
       sharingDomain(config, inbox, authorized.destination, message) !== job.sharingDomain) ||
@@ -275,25 +287,6 @@ export async function deliverFeishuJob(
   if (incident) {
     incident.stage++
   }
-  if (
-    classifierSession(authorized.destination) &&
-    !authorized.destination.autoTopics &&
-    !job.meetingId &&
-    job.replies?.length &&
-    message.sender_type === 'user' &&
-    job.prompt
-  ) {
-    const topics = (inbox.state.topics ??= {})
-    const current = topics[job.session] ?? []
-    topics[job.session] = [
-      ...current.slice(-7),
-      {
-        id: message.message_id,
-        text: message.content.slice(0, 500),
-        at: Date.now(),
-        operator: message.sender_id
-      }
-    ]
-  }
+  rememberContinuation(inbox, authorized.destination, job)
   inbox.finish(job, !job.clarifying)
 }

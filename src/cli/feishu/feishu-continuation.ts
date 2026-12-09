@@ -8,7 +8,7 @@ import {
 } from './feishu-matter-recall'
 import { recentGroupHistory } from './feishu-shared-history'
 import { recallMatters } from './feishu-matter-index'
-import type { FeishuConfig, FeishuRoute } from './feishu-routing'
+import { classifierSession, type FeishuConfig, type FeishuRoute } from './feishu-routing'
 import { isProviderBinding } from '../../shared/feishu-classifier'
 import type { FeishuClassifier } from '../../shared/feishu-desktop'
 import type {
@@ -236,4 +236,28 @@ export async function acceptsContinuation(
     inbox.save()
   }
   return true
+}
+
+export function rememberContinuation(inbox: FeishuInbox, route: FeishuRoute, job: FeishuJob) {
+  const { message } = job
+  if (
+    classifierSession(route) &&
+    !route.autoTopics &&
+    !job.meetingId &&
+    job.replies?.length &&
+    message.sender_type === 'user' &&
+    job.prompt
+  ) {
+    const topics = (inbox.state.topics ??= {})
+    const current = topics[job.session] ?? []
+    topics[job.session] = [
+      ...current.slice(-7),
+      {
+        id: message.message_id,
+        text: message.content.slice(0, 500),
+        at: Date.now(),
+        operator: message.sender_id
+      }
+    ]
+  }
 }

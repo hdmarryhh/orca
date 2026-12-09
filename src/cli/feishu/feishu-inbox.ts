@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path'
 import {
   classifierSession,
+  memberMentionSession,
   routeFingerprint,
   routeFeishuMessage,
   type FeishuConfig,
@@ -152,6 +153,24 @@ export class FeishuInbox {
       )
     ) {
       return
+    }
+    if (admitted.memberMention) {
+      if (source !== 'live') {
+        return
+      }
+      const job: FeishuJob = {
+        memberMention: true,
+        message,
+        policy: routeFingerprint(destination),
+        session: memberMentionSession(config, destination),
+        requestId: randomUUID(),
+        received: Date.now(),
+        phase: 'received',
+        groupReply: !message.thread_id && !message.root_id
+      }
+      this.state.jobs.push(job)
+      this.save()
+      return job
     }
     if (destination.alertRules?.length) {
       observeAlert(this, destination, message, Date.now())
