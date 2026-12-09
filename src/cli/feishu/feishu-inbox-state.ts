@@ -12,6 +12,7 @@ import type { FollowUp } from './feishu-follow-up'
 import type { FeishuMessage } from './feishu-routing'
 
 export type FeishuJob = MatterJob & {
+  memberMention?: true
   mentionHistory?: MentionLine[]
   imagePaths?: string[]
   sharingDomain?: string

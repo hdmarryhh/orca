@@ -152,8 +152,8 @@ it('admits an owner mention once and recalls source history into a separate dest
         ?.session
     ).toBe('orca_session_id:pinned')
     expect(
-      await receive(event('oc_b', 'om_stranger', { sender_id: 'ou_designer' }))
-    ).toBeUndefined()
+      (await receive(event('oc_b', 'om_member', { sender_id: 'ou_designer' })))?.memberMention
+    ).toBe(true)
     expect(
       await receiveGroupEvent(
         { ...config, botOpenId: 'ou_other' },
@@ -161,6 +161,73 @@ it('admits an owner mention once and recalls source history into a separate dest
         event('oc_c', 'om_wrong'),
         tenant
       )
+    ).toBeUndefined()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('keeps member mentions on a tool-free group-only path across restart and policy changes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hal-members-'))
+  const config = feishuConfig.parse({
+    profile: 'fixture',
+    botOpenId: 'ou_bot',
+    defaultGroup: { templateChat: 'oc_group', tenantKey: 'tenant', shareContext: true },
+    routes: [
+      {
+        kind: 'group',
+        chat: 'oc_group',
+        session: 'orca_session_id:owner',
+        operators: ['ou_owner'],
+        classifier: {
+          agent: 'codex',
+          model: 'model',
+          connection: 'fixture',
+          session: 'feishu-provider-00000000-0000-0000-0000-000000000001'
+        },
+        autoTopics: { workspace: 'workspace', agent: 'codex' }
+      }
+    ]
+  })
+  const event: FeishuMessage = {
+    type: 'im.message.receive_v1',
+    sender_type: 'user',
+    sender_id: 'ou_new',
+    chat_type: 'group',
+    chat_id: 'oc_group',
+    mentions: [{ id: 'ou_bot' }],
+    message_type: 'text',
+    message_id: 'om_member',
+    content: '@HAL /alert list'
+  }
+  try {
+    const inbox = new FeishuInbox(dir)
+    const job = await receiveGroupEvent(config, inbox, event)
+    expect(job?.memberMention).toBe(true)
+    const client = new RuntimeClient(dir)
+    const call = vi
+      .spyOn(client, 'call')
+      .mockRejectedValue(new Error('unexpected model or agent call'))
+    const sent: string[] = []
+    const reply = async (_profile: string, anchor: string, _threaded: boolean, text: string) => {
+      sent.push(text)
+      return { data: { message_id: `${anchor}_reply` } }
+    }
+    const resumed = new FeishuInbox(dir)
+    await deliverFeishuJob(config, resumed, resumed.state.jobs[0]!, client, reply)
+    expect(sent).toEqual(['群内成员可以在这里提问。执行管理命令需要已授权的操作者。'])
+    expect(call).not.toHaveBeenCalled()
+    expect(await receiveGroupEvent(config, resumed, event)).toBeUndefined()
+    expect(resumed.followed({ ...event, reply_to: 'om_member_reply' }, config.routes[0]!)).toBe(
+      false
+    )
+    const next = await receiveGroupEvent(config, resumed, { ...event, message_id: 'om_next' })
+    config.routes[0]!.memberMentions = false
+    await deliverFeishuJob(config, resumed, next!, client, reply)
+    expect(sent).toHaveLength(1)
+    expect(resumed.state.jobs).toEqual([])
+    expect(
+      await receiveGroupEvent(config, resumed, { ...event, message_id: 'om_after' })
     ).toBeUndefined()
   } finally {
     rmSync(dir, { recursive: true, force: true })

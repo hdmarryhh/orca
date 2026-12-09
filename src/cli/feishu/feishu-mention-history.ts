@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { selectFeishuRoute, type FeishuConfig, type FeishuMessage } from './feishu-routing'
+import {
+  isGroupMemberMention,
+  selectFeishuRoute,
+  type FeishuConfig,
+  type FeishuMessage
+} from './feishu-routing'
 import { larkRequest } from './feishu-transport'
 
 const messageId = /^om_[\w-]+$/
@@ -151,7 +156,10 @@ export async function readMentionHistory(
 ) {
   const { profile } = config
   const route = selectFeishuRoute(config, message)
-  if (!route || !route.operators.includes(message.sender_id)) {
+  if (
+    !route ||
+    (!route.operators.includes(message.sender_id) && !isGroupMemberMention(config, route, message))
+  ) {
     return []
   }
   const one = async (id?: string) => {

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { FeishuInbox } from './feishu-inbox'
 import type { TopicBinding } from './feishu-topics'
 import {
+  isGroupMemberMention,
   selectFeishuRoute,
   feishuEvent,
   type FeishuConfig,
@@ -68,6 +69,7 @@ export function groupConfig(config: FeishuConfig, inbox: FeishuInbox, chat: stri
       chat,
       session: `feishu-group-${createHash('sha256').update(key).digest('hex')}`,
       operators: source.operators,
+      memberMentions: source.memberMentions,
       classifier: source.classifier,
       autoTopics: source.autoTopics,
       processingStatus: source.processingStatus,
@@ -104,6 +106,15 @@ export async function receiveGroupEvent(
   const chat = message.chat_id
   const effective = groupConfig(config, inbox, chat)
   const destination = selectFeishuRoute(effective, message)
+  if (
+    destination &&
+    isGroupMemberMention(effective, destination, message) &&
+    chat !== config.defaultGroup.templateChat &&
+    !inbox.state.defaultGroups?.[groupKey(config, chat)] &&
+    (await tenant(config.profile, chat).catch(() => undefined)) !== config.defaultGroup.tenantKey
+  ) {
+    return
+  }
   const needsEnrollment =
     !destination ||
     (config.defaultGroup.shareContext &&

@@ -124,6 +124,7 @@ export async function publishFeishuReply(
       const receipt = confirmedMessage(job, response)
       if (
         message.chat_type === 'group' &&
+        !job.memberMention &&
         usesGroupContext(route) &&
         !job.meetingId &&
         !job.eventKey &&
@@ -210,6 +211,7 @@ export async function publishFeishuReply(
       }
       inbox.recordReply(receipt.message_id, {
         sentTo: message.chat_type,
+        linked: job.memberMention ? false : undefined,
         thread: receipt.thread_id || message.thread_id || message.root_id || message.message_id,
         root: receipt.root_id || message.root_id,
         chat: message.chat_id,
