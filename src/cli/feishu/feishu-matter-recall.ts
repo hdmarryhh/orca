@@ -128,7 +128,8 @@ export function logMatterDecision(
   job: FeishuJob,
   basis: string,
   cold = 0,
-  providerInputTokens?: number
+  providerInputTokens?: number,
+  modelLabel?: string
 ) {
   console.info(
     'Feishu routing',
@@ -139,6 +140,7 @@ export function logMatterDecision(
       cold,
       inputBytes: job.classification ? Buffer.byteLength(job.classification.prompt) : 0,
       providerInputTokens,
+      modelLabel,
       latencyMs: Math.max(0, Date.now() - (job.decisionStarted ?? job.received))
     })
   )
