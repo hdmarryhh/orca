@@ -109,6 +109,28 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
     }
     vi.mocked(runProcess).mockImplementation(async (spec) => {
       const args = spec.args ?? []
+      if (args.includes('GET')) {
+        const items = args.includes('/open-apis/im/v1/messages/om_native')
+          ? [
+              {
+                message_id: 'om_native',
+                chat_id: 'oc_room',
+                thread_id: 'omt_first',
+                create_time: Date.UTC(2026, 0, 1),
+                sender: { id: 'ou_owner', sender_type: 'user' },
+                msg_type: 'text',
+                body: { content: '{"text":"native"}' }
+              }
+            ]
+          : []
+        return {
+          code: 0,
+          signal: null,
+          timedOut: false,
+          stderr: '',
+          stdout: JSON.stringify({ ok: true, data: { items } })
+        }
+      }
       if (args.includes('+messages-mget')) {
         return {
           code: 0,
@@ -171,6 +193,7 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
     ingest('quote', false, { reply_to: 'om_first_reply' })
     await deliver()
     ingest('native', false, { thread_id: 'omt_first' })
+    classification = 'CONTINUE'
     await deliver()
     const [poster, menu] = inbox.state.threadBindings!
     poster!.id = '11111111-2222-4333-8444-555555555555'

@@ -2,7 +2,7 @@ import { answerMemberMention } from './feishu-member-mention'
 import { sharingDomain } from './feishu-default-groups'
 import { sharedGroupHistory } from './feishu-shared-history'
 import { recoverQuotedBot } from './feishu-quoted-reply'
-import { prepareMentionHistory } from './feishu-group-prompt'
+import { prepareMentionHistory, prepareThreadRecipient } from './feishu-group-prompt'
 import { upgradePendingGroupTurn } from './feishu-group-context'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { answerMatterQuestion, askMatter } from './feishu-matter-recall'
@@ -95,6 +95,9 @@ export async function deliverFeishuJob(
     answerMatterQuestion(inbox, authorized.destination, job, config.botOpenId, config) ===
     'finished'
   ) {
+    return
+  }
+  if (!(await prepareThreadRecipient(config, inbox, job, authorized.destination))) {
     return
   }
   await prepareMentionHistory(config, inbox, job)

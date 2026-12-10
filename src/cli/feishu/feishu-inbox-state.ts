@@ -24,7 +24,7 @@ export type FeishuJob = MatterJob & {
   topic?: string
   candidates?: string[]
   topicOptions?: string[] // Snapshot order defines T1, T2, … for this job.
-  groupDecision?: 'topics' | 'continuation'
+  groupDecision?: 'topics' | 'continuation' | 'recipient'
   clarifying?: boolean
   newTopicAllowed?: boolean
   groupReply?: boolean
