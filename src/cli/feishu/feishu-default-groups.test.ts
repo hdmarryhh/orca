@@ -196,6 +196,11 @@ it('admits an owner mention once and recalls source history into a separate dest
       id: 'orca_session_id:matter4',
       text: expect.stringContaining(JSON.stringify(rewrite.content))
     })
+    const missingSource = event('oc_a', 'om_missing_source', {
+      content: '@小铃 请把这段话整理成摘要：不超过五十字。'
+    })
+    await deliver(missingSource)
+    expect(Object.values(inbox.state.questions!)[0]?.request).toBe(missingSource.content)
     expect(await receive(event('oc_b', 'om_query'))).toBeUndefined()
     expect((await receive(event('oc_b', 'om_source')))?.message.chat_id).toBe('oc_b')
     expect((await receive(event('oc_b', 'om_next', { mentions: [] })))?.session).toMatch(

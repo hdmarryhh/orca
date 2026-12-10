@@ -19,6 +19,9 @@ export function textEditRequest(text: string) {
   const inlineSource = !!(
     material &&
     /[\p{L}\p{N}]/u.test(material) &&
+    !/^(?:要求|格式|字数|篇幅|措辞|语气|不超过|控制在|仅保留|只保留|请参考|请参照)/u.test(
+      material
+    ) &&
     /^(?:以下|如下|下[面列文]|这(?:条|段|份|则)(?:安排|通知|话|文字|材料|内容|说明))/u.test(
       source
     ) &&
