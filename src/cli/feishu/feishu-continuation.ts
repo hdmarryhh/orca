@@ -1,4 +1,5 @@
 import { restoreMatterRequest } from './feishu-matter-request'
+import { textEditRequest } from './feishu-text-request'
 import { FEISHU_ROUTING_TOKENS } from '../../shared/feishu-message-text'
 import {
   askMatter,
@@ -160,7 +161,18 @@ export async function acceptsContinuation(
         }
         if (job.topic && decision) {
           basis = 'native'
-        } else if (decision === 'NEW') {
+        } else if (
+          decision === 'NEW' ||
+          (answer === 'IGNORE' &&
+            job.newTopicAllowed &&
+            job.message.mentions?.length === 1 &&
+            job.message.message_type === 'text' &&
+            !job.topic &&
+            !job.message.reply_to &&
+            !job.message.thread_id &&
+            !job.message.root_id &&
+            textEditRequest(job.message.content)?.inlineSource)
+        ) {
           basis = 'new'
         } else if (option && !job.newTopicAllowed && !pending?.missingSession) {
           basis = 'active'
