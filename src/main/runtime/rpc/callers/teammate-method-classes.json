@@ -670,6 +670,7 @@
     "accounts.hostSignInSubmitCode",
     "accounts.hostSignInWait",
     "accounts.list",
+    "feishu.classify",
     "accounts.listData",
     "accounts.minimaxClearApiKey",
     "accounts.minimaxClearSessionCookie",

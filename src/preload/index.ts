@@ -1,3 +1,4 @@
+import type { FeishuStatus } from '../shared/feishu-desktop'
 import { contextBridge, ipcRenderer } from 'electron'
 import { HIDDEN_WINDOW_FRAME_PUMP_STOP_CHANNEL } from '../shared/app-lifecycle/windows/hidden-window-frame-pump'
 import { installHiddenWindowFramePump } from './renderer/hidden-window-frame-pump'
@@ -180,6 +181,16 @@ const api = {
   botChanges: botChangesApi,
   googleSetup: googleSetupApi,
   oauthLoopback: oauthLoopbackApi,
+  feishu: {
+    listMatterActivity: (hosts, sessionIds) =>
+      ipcRenderer.invoke('feishu:matterActivity', hosts, sessionIds),
+    request: (request) => ipcRenderer.invoke('feishu:request', request),
+    onStatus: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, status: FeishuStatus) => callback(status)
+      ipcRenderer.on('feishu:status', listener)
+      return () => ipcRenderer.removeListener('feishu:status', listener)
+    }
+  },
   slackHandOff: slackHandOffApi,
   sharedBotHosts: sharedBotHostsApi,
   avatarGeneration: avatarGenerationApi,

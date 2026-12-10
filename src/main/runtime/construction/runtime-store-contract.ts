@@ -147,6 +147,8 @@ export type RuntimeStore = {
     activeCodexManagedAccountId?: GlobalSettings['activeCodexManagedAccountId']
     activeCodexManagedAccountIdsByRuntime?: GlobalSettings['activeCodexManagedAccountIdsByRuntime']
     agentWorkspaceTrustEnabled?: GlobalSettings['agentWorkspaceTrustEnabled']
+    opencodeSessionCookie?: GlobalSettings['opencodeSessionCookie']
+    geminiCliOAuthEnabled?: GlobalSettings['geminiCliOAuthEnabled']
     codexManagedAccounts?: GlobalSettings['codexManagedAccounts']
     codexShareHistoryAcrossAccounts?: GlobalSettings['codexShareHistoryAcrossAccounts']
     providerAccountOrder?: GlobalSettings['providerAccountOrder']

@@ -8,6 +8,7 @@ import {
 
 // Provider rows carry these ids so search results can scroll to and highlight them.
 export const INTEGRATION_SETTING_TARGET_IDS = {
+  feishu: 'integrations-feishu',
   github: 'integrations-github',
   gitlab: 'integrations-gitlab',
   bitbucket: 'integrations-bitbucket',
@@ -18,6 +19,19 @@ export const INTEGRATION_SETTING_TARGET_IDS = {
 } as const
 
 export const getIntegrationsPaneSearchEntries = createLocalizedCatalog(() => [
+  {
+    targetSectionId: INTEGRATION_SETTING_TARGET_IDS.feishu,
+    title: translate('feishu.title', 'Feishu connector'),
+    description: translate(
+      'feishu.description',
+      'Route messages from a Feishu or Lark bot to a dedicated Orca chat on this computer.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('feishu.brandFeishu', 'Feishu'),
+      ...translateSearchKeyword('feishu.lark', 'Lark'),
+      ...translateSearchKeyword('feishu.bot', 'Bot')
+    ]
+  },
   {
     targetSectionId: INTEGRATION_SETTING_TARGET_IDS.github,
     title: translate(

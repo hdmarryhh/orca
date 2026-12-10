@@ -40,6 +40,7 @@ const requireFromProject = createRequire(join(projectDir, 'package.json'))
 
 const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   '@anthropic-ai/claude-agent-sdk',
+  '@larksuiteoapi/node-sdk',
   '@linear/sdk',
   '@orca/process-host',
   '@parcel/watcher',
@@ -223,6 +224,9 @@ function collectPackagedRuntimePackages(electronPlatformName = process.platform)
   for (const packageName of packageRoots) {
     visit(packageName)
   }
+
+  // The Feishu SDK's debug package loads this optional peer from its pnpm peer context.
+  visit('supports-color', packages.get('debug'))
 
   // @parcel/watcher loads native optional subpackages absent from dependency traversal; include installed target variants, then afterPack prunes foreign binaries.
   const parcelWatcherDir = packages.get('@parcel/watcher')

@@ -1,3 +1,4 @@
+import { Badge } from '@/components/ui/badge'
 // One chat in the Chats tab: one folded row; its chevron shows the workers it started, capped and stepped.
 import { Fragment, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
@@ -201,6 +202,7 @@ function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | n
 }
 
 export function BotChatTreeGroup({
+  matterLabel,
   bot,
   workspaceId,
   chat,
@@ -212,6 +214,7 @@ export function BotChatTreeGroup({
   bot: Bot
   workspaceId?: string
   chat: BotChatTreeChat
+  matterLabel?: string
   hidePerson?: boolean
   /** The panel's own fold, apart from the sidebar's; null for a search's chat hit, which lists no workers. */
   unfolded: boolean | null
@@ -262,7 +265,7 @@ export function BotChatTreeGroup({
         <div className="group/bot-chat relative flex w-full min-w-0 items-start gap-1 rounded-md py-1.5 pr-2 pl-2 hover:bg-accent">
           <button
             type="button"
-            aria-label={[label, chat.unread ? t('bots.chats.unread', 'Unread') : null]
+            aria-label={[label, matterLabel, chat.unread ? t('bots.chats.unread', 'Unread') : null]
               .filter(Boolean)
               .join(' · ')}
             className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -320,6 +323,7 @@ export function BotChatTreeGroup({
               >
                 {title}
               </span>
+              {matterLabel ? <Badge variant="compactMuted">{matterLabel}</Badge> : null}
               {chat.unseen ? (
                 <span className="shrink-0 rounded border border-input px-1 text-[10px] leading-[14px] font-semibold text-foreground">
                   {t('bots.chats.newTag', 'New')}

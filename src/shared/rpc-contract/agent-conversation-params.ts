@@ -33,6 +33,7 @@ export const AgentSendParams = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing agent ID'),
     text: requiredString('Missing message text'),
+    imagePaths: z.array(z.string().min(1).max(4096)).max(2).optional(),
     /** Steer the running turn instead of queueing behind it. */
     now: z.boolean().optional()
   })
@@ -46,6 +47,7 @@ export const AgentWaitParams = lazyZodSchema(() =>
         isOrchestrationRetryRequestId,
         'The receipt is the request ID `orca agent send` printed'
       ),
-    timeoutMs: z.number().int().positive().max(AGENT_WAIT_MAX_MS).optional()
+    timeoutMs: z.number().int().positive().max(AGENT_WAIT_MAX_MS).optional(),
+    includeReply: z.boolean().optional()
   })
 )

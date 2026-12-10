@@ -8,6 +8,7 @@ import { BROWSER_TAB_PROFILE_COMMAND_SPECS } from './browser-tab-profile'
 import { AUTOMATION_COMMAND_SPECS } from './automations'
 import { CORE_COMMAND_SPECS } from './core'
 import { CHAT_COMMAND_SPECS } from './chat'
+import { FEISHU_COMMAND_SPECS } from './feishu'
 import { FILE_COMMAND_SPECS } from './file'
 import { PROJECT_COMMAND_SPECS } from './project'
 import { ORCHESTRATION_COMMAND_SPECS } from './orchestration'
@@ -58,6 +59,7 @@ export const COMMAND_SPECS: CommandSpec[] = [
   ...AUTH_COMMAND_SPECS,
   ...PROJECT_COMMAND_SPECS,
   ...FILE_COMMAND_SPECS,
+  ...FEISHU_COMMAND_SPECS,
   ...AUTOMATION_COMMAND_SPECS,
   ...WORKSPACE_CLEANUP_COMMAND_SPECS,
   ...BROWSER_BASIC_COMMAND_SPECS,

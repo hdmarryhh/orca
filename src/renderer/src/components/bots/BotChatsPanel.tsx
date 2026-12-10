@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { feishuMatterLabel, useFeishuMatterActivity } from './use-feishu-matter-activity'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostDown, useBotHostOffline } from '@/lib/bot-host-views'
@@ -75,7 +77,13 @@ function ChatsReadNote({ retry }: { retry: () => void }): React.JSX.Element {
 export default function BotChatsPanel(): React.JSX.Element | null {
   const workspaceId = useAppStore((s) => s.activeWorktreeId)
   const bot = useBotForWorkspace(workspaceId)
-  return bot ? <BotChatsTab key={bot.id} bot={bot} workspaceId={workspaceId ?? undefined} /> : null
+  return bot ? (
+    <BotChatsTab
+      key={JSON.stringify([bot.hostId, bot.id])}
+      bot={bot}
+      workspaceId={workspaceId ?? undefined}
+    />
+  ) : null
 }
 
 export function BotChatsTab({
@@ -145,8 +153,22 @@ export function BotChatsTab({
     [hostId, botId, person]
   )
   const search = useBotChatSearch(ask, chats, query)
+  const [filter, setFilter] = useState<'all' | 'active' | 'cold'>('all')
+  const activity = useFeishuMatterActivity(hostId, [
+    ...chats.map((chat) => chat.chatId),
+    ...(search?.hits.map(({ chat }) => chat.chatId) ?? [])
+  ])
+  const shownChats =
+    filter === 'all' ? chats : chats.filter((chat) => activity.get(chat.chatId) === filter)
+  const shownSearch =
+    filter === 'all' || !search
+      ? search
+      : {
+          ...search,
+          hits: search.hits.filter(({ chat }) => activity.get(chat.chatId) === filter)
+        }
   const { found, older, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
-    botChatListView(chats, { steps, query, search, pick })
+    botChatListView(shownChats, { steps, query, search: shownSearch, pick })
   const searchLabel = own
     ? t('bots.chats.searchOwn', 'Search your chats')
     : pickName
@@ -196,6 +218,30 @@ export function BotChatsTab({
             ) : null}
           </div>
         </div>
+        {activity.size > 0 || filter !== 'all' ? (
+          <ToggleGroup
+            type="single"
+            variant="segmented-pill"
+            size="xs"
+            className="mb-2 ml-0.5"
+            value={filter}
+            aria-label={t('bots.chats.matterFilter', 'Filter chats by matter status')}
+            onValueChange={(value) => {
+              if (value === 'all' || value === 'active' || value === 'cold') {
+                setFilter(value)
+                setSteps(0)
+              }
+            }}
+          >
+            <ToggleGroupItem value="all">{t('bots.chats.all', 'All')}</ToggleGroupItem>
+            <ToggleGroupItem value="active">
+              {t('bots.chats.activeMatters', 'Active matters')}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="cold">
+              {t('bots.chats.coldMatters', 'Cold matters')}
+            </ToggleGroupItem>
+          </ToggleGroup>
+        ) : null}
         <fieldset disabled={offline} className="contents">
           {chats.length === 0 && tree.state !== 'ready' ? (
             // A host still connecting has nothing to say yet: its chats are loading, not unreadable.
@@ -208,7 +254,10 @@ export function BotChatsTab({
           {searching && chatHits.length > 0 ? (
             <div className={HEADING}>{t('bots.chats.title', 'Chats')}</div>
           ) : null}
-          {noneFromPick && tree.state === 'ready' ? (
+          {!searching && filter !== 'all' && !found.length && tree.state === 'ready' ? (
+            <p className={NOTE}>{t('bots.chats.noMatters', 'No matters match this filter.')}</p>
+          ) : null}
+          {filter === 'all' && noneFromPick && tree.state === 'ready' ? (
             <p className={NOTE}>
               {pickName
                 ? t('bots.chats.noneFromPerson', 'No chats from {{name}}.', { name: pickName })
@@ -221,6 +270,7 @@ export function BotChatsTab({
               bot={bot}
               workspaceId={workspaceId}
               chat={chat}
+              matterLabel={feishuMatterLabel(t, activity.get(chat.chatId))}
               hidePerson={!entries || pick.kind !== 'everyone'}
               unfolded={searching ? null : unfolded.has(chat.chatId)}
               onFold={(open) => fold(chat.chatId, open)}

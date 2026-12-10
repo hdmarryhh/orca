@@ -141,7 +141,10 @@ export function renderIntegrationsSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('integrations')}
     >
       {view.isSectionMounted('integrations') ? (
-        <IntegrationsPane hostScope={model.settingsHostScope} />
+        <IntegrationsPane
+          hostScope={model.settingsHostScope}
+          desktop={model.showDesktopOnlySettings && model.settingsHostScope.target.kind === 'local'}
+        />
       ) : null}
     </SettingsSection>
   )

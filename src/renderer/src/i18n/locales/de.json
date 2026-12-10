@@ -29247,6 +29247,13 @@
       "itemsNeedYou_other": "{{count}} Elemente für dich markiert"
     },
     "chats": {
+      "all": "Alle",
+      "activeMatters": "Aktive Vorgänge",
+      "coldMatters": "Archivierte Vorgänge",
+      "activeBadge": "Aktiv",
+      "coldBadge": "Archiviert",
+      "matterFilter": "Chats nach Vorgangsstatus filtern",
+      "noMatters": "Keine passenden Vorgänge.",
       "replying": "Antwortet…",
       "replyingState": "Antwortet",
       "kindSlack": "Slack-Thread",
