@@ -15,6 +15,7 @@ export function matterMessage(job: FeishuJob): FeishuMessage {
 }
 
 export function restoreMatterRequest(job: FeishuJob, pending: MatterQuestion) {
+  job.matterContext = 'selected'
   job.questionRequest = pending.request
   job.questionOrigin = pending.origin
 }

@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { FeishuInbox, type FeishuJob } from './feishu-inbox'
 import { recallMatters } from './feishu-matter-index'
+import { applyMatterResolution } from './feishu-matter-resolution'
+import { matterMessage } from './feishu-matter-request'
 import { answerMatterQuestion, questionKey, updateMatterCard } from './feishu-matter-recall'
 import { feishuConfig, routeFingerprint, type FeishuMessage } from './feishu-routing'
 import type { TopicBinding } from './feishu-topics'
@@ -84,6 +86,22 @@ it('recovers only permitted idle matters and consumes recreation consent once ac
     }
     inbox.save()
     const recovered = new FeishuInbox(dir)
+    const pending = recovered.state.questions![key]!
+    const choose = (decision: string) => {
+      const job = {
+        ...follow,
+        matterOptions: ['blue', 'revoked'],
+        newTopicAllowed: true,
+        message: { ...message, mentions: [{ id: config.botOpenId }], content: '合同附件已收到' }
+      }
+      recovered.state.questions![key] = { ...pending, missingSession: undefined }
+      applyMatterResolution(recovered, route, job, config, decision)
+      return job
+    }
+    expect(matterMessage(choose('USE 1')).content).toBe('合同附件已收到')
+    expect(matterMessage(choose('RESTORE 1')).content).toBe('蓝鲸票务原请求')
+    expect(choose('USE 2')).toMatchObject({ clarifying: true, questionOptions: [] })
+    recovered.state.questions![key] = pending
     const [first, second] = await Promise.all([
       recallMatters(recovered, route, message),
       recallMatters(recovered, route, message)

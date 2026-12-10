@@ -186,7 +186,7 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
     inbox.save()
     inbox = new FeishuInbox(dir)
     expect(ingest('implicit', false)).toBeUndefined()
-    classification = 'HAL T2'
+    classification = 'HAL USE 2'
     await deliver()
     expect(inbox.state.jobs).toEqual([])
     for (const answer of ['IGNORE', 'HAL T9', 'HAL T02', 'HAL 11111111', `HAL ${menu!.id}`]) {
@@ -253,7 +253,7 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
       connection: 'fixture-account',
       session: 'feishu-provider-00000000-0000-4000-8000-000000000001'
     }
-    classification = 'HAL T1'
+    classification = 'HAL USE 1'
     ingest('after-rebinding', false)
     await deliver()
     expect(targets.at(-1)).toBe('orca_session_id:topic0')

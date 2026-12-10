@@ -278,7 +278,7 @@ export function feishuPrompt(message: FeishuMessage, profile: string): string {
       : 'A trusted Feishu operator sent this message. Your final answer goes back to the originating conversation. Use NO_REPLY to stay silent.',
     ...(message.chat_type === 'group' && !alert
       ? [
-          'A status reported by a group member is a lead. Follow the existing business workflow for the named matter: verify the report with the authoritative platform before recording a verified status or performing its authorized follow-up.'
+          'Treat reported progress as a lead. Follow the operator’s established workflow and preferences for this matter. Verify the relevant authoritative sources independently before recording a confirmed status or performing authorized follow-up. Leave any unverified details pending.'
         ]
       : []),
     'When retrieving a linked resource or image, use only the bot profile and access granted to this conversation. Ask the owner in Orca for any additional authority.',

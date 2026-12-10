@@ -67,7 +67,9 @@ export async function sharedGroupHistory(
   const { message } = job
   const topics = job.sharedMatter
     ? (inbox.state.threadBindings ?? []).filter((t) => t.id === job.sharedMatter)
-    : (await recallMatters(inbox, route, matterMessage(job), undefined, config, 'shared')).topics
+    : job.matterContext === 'selected'
+      ? []
+      : (await recallMatters(inbox, route, matterMessage(job), undefined, config, 'shared')).topics
   const terms = matterWords(matterMessage(job).content)
   const matters = topics.flatMap((t) => {
     const source = sharedMatterSource(config, inbox, route, message, t)
@@ -85,6 +87,7 @@ export async function sharedGroupHistory(
     return [
       {
         sourceChat: source.chat,
+        original: t.title.slice(0, 400),
         matter: cardText(t).slice(0, 1000),
         exchanges: t.exchanges
           ?.map((exchange, index) => ({
@@ -101,7 +104,10 @@ export async function sharedGroupHistory(
       }
     ]
   })
-  const recent = job.sharedMatter ? [] : recentGroupHistory(config, inbox, route, job)
+  const recent =
+    job.sharedMatter || job.matterContext === 'selected'
+      ? []
+      : recentGroupHistory(config, inbox, route, job)
   if (!matters.length && !recent.length) {
     return ''
   }

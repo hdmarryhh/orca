@@ -143,7 +143,7 @@ it('admits an owner mention once and recalls source history into a separate dest
     delete inbox.state.groupContext
     inbox.save()
     inbox = new FeishuInbox(dir)
-    classification = 'IGNORE'
+    classification = 'USE 1'
     const report = '@HAL 蓝鲸票务过审了'
     await deliver(event('oc_b', 'om_query', { content: report }))
     expect(sent.map((s) => s.id)).toEqual(['orca_session_id:matter1', 'orca_session_id:matter2'])
@@ -156,7 +156,7 @@ it('admits an owner mention once and recalls source history into a separate dest
     ])
     expect(sent[1]!.text).toContain(JSON.stringify(report))
     // The same explicit report in its source room resumes the existing business session.
-    classification = 'HAL CLARIFY'
+    classification = 'USE 1'
     await deliver(event('oc_a', 'om_local', { content: '@HAL 蓝鲸票务的审核有进展' }))
     expect(sent.at(-1)?.id).toBe('orca_session_id:matter1')
 
@@ -167,6 +167,7 @@ it('admits an owner mention once and recalls source history into a separate dest
     const local = inbox.state.threadBindings!.find((t) => t.session === 'orca_session_id:matter2')!
     local.card!.name = '蓝鲸票务'
     local.card!.aliases = ['蓝鲸票务']
+    classification = 'ASK 1,2 | 你要继续本群还是共享群的事项？'
     await deliver(ambiguous)
     expect(sent).toHaveLength(3)
     const question = Object.values(inbox.state.questions!)[0]!
@@ -199,8 +200,24 @@ it('admits an owner mention once and recalls source history into a separate dest
     const missingSource = event('oc_a', 'om_missing_source', {
       content: '@小铃 请把这段话整理成摘要：不超过五十字。'
     })
+    classification = 'ASK | 请发要整理的原文。'
     await deliver(missingSource)
     expect(Object.values(inbox.state.questions!)[0]?.request).toBe(missingSource.content)
+    classification = 'HAL RECALL'
+    const shared = inbox.state.threadBindings!.find((t) => t.id === local.id)!
+    shared.exchanges!.push({
+      message: 'om_past',
+      reply: 'om_past_reply',
+      request: '何时提审',
+      answer: '材料已经提审'
+    })
+    const fresh = event('oc_a', 'om_fresh_report', { content: '@小铃 星轨乐园已经提审' })
+    await deliver(fresh)
+    expect(sent.at(-1)).toMatchObject({
+      id: 'orca_session_id:matter5',
+      text: expect.stringContaining(JSON.stringify(fresh.content))
+    })
+    expect(sent.at(-1)?.text).not.toContain('Related HAL group history')
     expect(await receive(event('oc_b', 'om_query'))).toBeUndefined()
     expect((await receive(event('oc_b', 'om_source')))?.message.chat_id).toBe('oc_b')
     expect((await receive(event('oc_b', 'om_next', { mentions: [] })))?.session).toMatch(

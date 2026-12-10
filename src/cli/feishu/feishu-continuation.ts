@@ -1,15 +1,6 @@
-import { restoreMatterRequest } from './feishu-matter-request'
-import { textEditRequest } from './feishu-text-request'
 import { FEISHU_ROUTING_TOKENS } from '../../shared/feishu-message-text'
-import {
-  askMatter,
-  logMatterDecision,
-  currentQuestion,
-  matterAvailable,
-  questionKey
-} from './feishu-matter-recall'
-import { recentGroupHistory } from './feishu-shared-history'
-import { recallMatters } from './feishu-matter-index'
+import { askMatter, logMatterDecision, matterAvailable } from './feishu-matter-recall'
+import { prepareMatterResolution, applyMatterResolution } from './feishu-matter-resolution'
 import { classifierSession, type FeishuConfig, type FeishuRoute } from './feishu-routing'
 import { isProviderBinding } from '../../shared/feishu-classifier'
 import type { FeishuClassifier } from '../../shared/feishu-desktop'
@@ -80,7 +71,6 @@ export async function acceptsContinuation(
     }
     job.decisionStarted ??= Date.now()
     let providerInputTokens: number | undefined
-    let coldCount = 0
     let basis = 'ignore'
     let answer: string | false
     const provider = isProviderBinding(session)
@@ -98,6 +88,9 @@ export async function acceptsContinuation(
         job.phase = 'held'
         inbox.save()
         return false
+      }
+      if (job.boundedDecision && job.groupDecision === 'topics' && route && !job.topic) {
+        await prepareMatterResolution(inbox, route, job, config)
       }
       classification.session = session
       classification.stateless = true
@@ -140,98 +133,40 @@ export async function acceptsContinuation(
         : job.candidates?.find((id) => id === decision)
       const unknownMention = job.topicOptions && job.newTopicAllowed && !topic && decision !== 'NEW'
       if (job.boundedDecision && route && job.groupDecision === 'topics') {
-        const modelLabel =
-          answer === 'IGNORE' || /^HAL (?:NEW|CLARIFY|RECALL|T[1-8])$/u.test(answer)
-            ? answer
-            : 'invalid'
-        const diagnostic = () =>
-          logMatterDecision(job, basis, coldCount, providerInputTokens, modelLabel)
-        const pending = currentQuestion(inbox, job)
-        const option =
+        if (job.matterOptions) {
+          basis = applyMatterResolution(inbox, route, job, config, answer)
+        } else if (job.topic && decision) {
+          basis = 'native'
+        } else if (
           topic &&
-          inbox.state.threadBindings?.find(
+          inbox.state.threadBindings?.some(
             (t) => t.id === topic && matterAvailable(t, route, job.message)
           )
-        const knownLabel =
-          decision === 'NEW' || decision === 'CLARIFY' || decision === 'RECALL' || !!option
-        if (!knownLabel && !job.newTopicAllowed) {
-          diagnostic()
+        ) {
+          job.topic = topic
+          basis = 'active'
+        } else if (job.newTopicAllowed && (decision === 'NEW' || decision === 'RECALL')) {
+          job.matterContext = 'selected'
+          basis = 'new'
+        } else if (job.newTopicAllowed || decision === 'CLARIFY') {
+          askMatter(job, [])
+          basis = 'clarify'
+        }
+        const label =
+          /^(?:HAL )?(NEW|USE|RESTORE|ASK|IGNORE|HISTORY|RECALL|CLARIFY|T[1-8])(?: |$)/u.exec(
+            answer
+          )?.[1]
+        logMatterDecision(
+          job,
+          basis,
+          job.matterOptions?.filter((id) => !job.topicOptions?.includes(id)).length,
+          providerInputTokens,
+          label ?? 'invalid'
+        )
+        if (basis === 'ignore') {
           inbox.finish(job, false)
           return false
         }
-        if (job.topic && decision) {
-          basis = 'native'
-        } else if (
-          decision === 'NEW' ||
-          (answer === 'IGNORE' &&
-            job.newTopicAllowed &&
-            job.message.mentions?.length === 1 &&
-            job.message.message_type === 'text' &&
-            !job.topic &&
-            !job.message.reply_to &&
-            !job.message.thread_id &&
-            !job.message.root_id &&
-            textEditRequest(job.message.content)?.inlineSource)
-        ) {
-          basis = 'new'
-        } else if (option && !job.newTopicAllowed && !pending?.missingSession) {
-          basis = 'active'
-          job.topic = option.id
-        } else {
-          const searchOptions = pending?.options.length ? pending.options : undefined
-          const recall = await recallMatters(
-            inbox,
-            route,
-            job.message,
-            searchOptions,
-            config,
-            'all'
-          )
-          coldCount = searchOptions ? 0 : recall.topics.length
-          if (option && !recall.named && !pending?.missingSession) {
-            basis = 'active'
-            job.topic = option.id
-          } else if (
-            recall.unique &&
-            (decision === 'RECALL' || recall.named) &&
-            !pending?.missingSession
-          ) {
-            if (recall.unique.route === route.session) {
-              job.topic = recall.unique.id
-            } else {
-              job.sharedMatter = recall.unique.id
-            }
-            basis = 'recall'
-          } else if (
-            decision === 'RECALL' &&
-            config &&
-            !pending &&
-            !recall.topics.length &&
-            recentGroupHistory(config, inbox, route, job).length
-          ) {
-            basis = 'group-history'
-          } else {
-            const options = pending?.missingSession
-              ? (inbox.state.threadBindings ?? [])
-                  .filter(
-                    (t) => pending.options.includes(t.id) && matterAvailable(t, route, job.message)
-                  )
-                  .slice(0, 3)
-              : recall.topics
-            const missing = pending?.missingSession
-              ? options.find((t) => t.session === pending.missingSession)
-              : undefined
-            askMatter(job, missing ? [missing] : options, missing?.session)
-            basis = 'clarify'
-          }
-        }
-        if (pending && basis !== 'new') {
-          restoreMatterRequest(job, pending)
-        }
-        if (pending && !job.clarifying) {
-          delete inbox.state.questions![questionKey(job.session, job.message)]
-        }
-        diagnostic()
       } else if (job.groupDecision === 'topics' && (decision === 'CLARIFY' || unknownMention)) {
         delete job.topic
         job.clarifying = true
