@@ -142,7 +142,7 @@ export function applyTrackingAnswer(
   const meeting = inbox.state.meetings.find((m) => m.id === job.meetingId)
   const source = job.meetingId
     ? (meeting?.rows.map((r) => r.text).join('\n') ?? '')
-    : job.message.content
+    : (job.questionRequest ?? job.message.content)
   for (const task of parsed.tasks) {
     if (!source.includes(task.evidence)) {
       continue

@@ -1,3 +1,4 @@
+import { restoreMatterRequest } from './feishu-matter-request'
 import { FEISHU_ROUTING_TOKENS } from '../../shared/feishu-message-text'
 import {
   askMatter,
@@ -161,18 +162,28 @@ export async function acceptsContinuation(
           basis = 'native'
         } else if (decision === 'NEW') {
           basis = 'new'
-        } else if (option && !pending?.missingSession) {
+        } else if (option && !job.newTopicAllowed && !pending?.missingSession) {
           basis = 'active'
           job.topic = option.id
         } else {
-          const searchOptions = pending?.options.length
-            ? pending.options
-            : decision === 'CLARIFY' && job.topicOptions?.length
-              ? job.topicOptions
-              : undefined
-          const recall = await recallMatters(inbox, route, job.message, searchOptions, config)
+          const searchOptions = pending?.options.length ? pending.options : undefined
+          const recall = await recallMatters(
+            inbox,
+            route,
+            job.message,
+            searchOptions,
+            config,
+            'all'
+          )
           coldCount = searchOptions ? 0 : recall.topics.length
-          if (recall.unique && decision === 'RECALL' && !pending?.missingSession) {
+          if (option && !recall.named && !pending?.missingSession) {
+            basis = 'active'
+            job.topic = option.id
+          } else if (
+            recall.unique &&
+            (decision === 'RECALL' || recall.named) &&
+            !pending?.missingSession
+          ) {
             if (recall.unique.route === route.session) {
               job.topic = recall.unique.id
             } else {
@@ -203,7 +214,7 @@ export async function acceptsContinuation(
           }
         }
         if (pending && basis !== 'new') {
-          job.questionRequest = pending.request
+          restoreMatterRequest(job, pending)
         }
         if (pending && !job.clarifying) {
           delete inbox.state.questions![questionKey(job.session, job.message)]

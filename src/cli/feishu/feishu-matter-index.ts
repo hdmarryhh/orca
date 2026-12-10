@@ -24,15 +24,19 @@ export async function recallMatters(
   message: FeishuMessage,
   options?: string[],
   config?: FeishuConfig,
-  foreignOnly = false
+  scope: 'cold' | 'all' | 'shared' = 'cold'
 ) {
-  const terms = matterWords(message.content.slice(0, 600))
+  const query = message.content
+    .replace(/<at\b[^>]*>[\s\S]*?<\/at>|@\S+\s+/gu, ' ')
+    .normalize('NFKC')
+    .toLowerCase()
+  const terms = matterWords(query.slice(0, 600))
   if (
     route.chat !== message.chat_id ||
     !route.operators.includes(message.sender_id) ||
     !terms.length
   ) {
-    return { topics: [], unique: undefined }
+    return { topics: [], unique: undefined, named: false }
   }
   const audience = JSON.stringify([inbox.file, route.chat, route.session, route.operators])
   let routes = indexes.get(inbox)
@@ -45,7 +49,8 @@ export async function recallMatters(
     index = { audience, postings: new Map(), entries: new WeakMap() }
     routes.set(route, index)
   }
-  const local = (topic: TopicBinding) => !foreignOnly && matterAvailable(topic, route, message)
+  const local = (topic: TopicBinding) =>
+    scope !== 'shared' && matterAvailable(topic, route, message)
   const foreign = (topic: TopicBinding) => sharedMatterSource(config, inbox, route, message, topic)
   const bindings = inbox.state.threadBindings ?? []
   for (let i = 0; i < bindings.length; i++) {
@@ -93,29 +98,40 @@ export async function recallMatters(
     for (const topic of index.postings.get(term) ?? []) {
       if (
         (!local(topic) && !foreign(topic)) ||
-        (options ? !options.includes(topic.id) : local(topic) && !coldMatter(topic, now, busy))
+        (options
+          ? !options.includes(topic.id)
+          : scope === 'cold' && local(topic) && !coldMatter(topic, now, busy))
       ) {
         continue
       }
       scores.set(topic, (scores.get(topic) ?? 0) + 1)
     }
   }
-  const query = message.content.normalize('NFKC').toLowerCase()
-  const best = Array.from(scores, ([topic, hits]) => ({
-    topic,
-    hits,
-    named: [topic.card?.name ?? topic.title, ...(topic.card?.aliases ?? [])].some(
-      (n) => n.length >= 2 && query.includes(n.normalize('NFKC').toLowerCase())
+  const best = Array.from(scores, ([topic, hits]) => {
+    const title = topic.title.normalize('NFKC').toLowerCase()
+    const names = [topic.card?.name ?? title, ...(topic.card?.aliases ?? [])]
+      .map((n) => n.normalize('NFKC').toLowerCase().trim())
+      .filter((n) => n.length >= 2 && query.includes(n))
+    // A quoted name learned from later exchanges may refer to a different matter.
+    const named = names.some((n) => title.includes(n))
+    return { topic, hits, named, alias: names.length > 0 }
+  })
+    .sort(
+      (a, b) =>
+        Number(b.named) - Number(a.named) || Number(b.alias) - Number(a.alias) || b.hits - a.hits
     )
-  }))
-    .sort((a, b) => Number(b.named) - Number(a.named) || b.hits - a.hits)
     .slice(0, 3)
   const [first, next] = best
   const unique =
     first &&
     (first.named
       ? !next?.named
-      : first.hits >= Math.max(2, Math.ceil(terms.length / 2)) &&
+      : !first.alias &&
+        first.hits >= Math.max(2, Math.ceil(terms.length / 2)) &&
         (!next || first.hits >= next.hits + 2))
-  return { topics: best.map((t) => t.topic), unique: unique ? first.topic : undefined }
+  return {
+    topics: best.filter((t) => !first?.named || t.named).map((t) => t.topic),
+    unique: unique ? first.topic : undefined,
+    named: !!first?.named
+  }
 }

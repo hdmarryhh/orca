@@ -1,6 +1,7 @@
 import type { RuntimeClient } from '../runtime/client'
 import type { FeishuJob } from './feishu-inbox'
 import { mentionBusinessContext } from './feishu-mention-images'
+import { matterChoice, matterMessage } from './feishu-matter-request'
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -174,9 +175,17 @@ export async function feishuJobContext(
   target: string,
   client: Pick<RuntimeClient, 'call'>
 ) {
-  const mention =
-    job.mentionHistory &&
-    (await mentionBusinessContext(config.profile, target, job.mentionHistory, client))
+  const history =
+    job.questionRequest === undefined ? job.mentionHistory : job.questionOrigin?.history
+  const mention = history && (await mentionBusinessContext(config.profile, target, history, client))
   job.imagePaths = mention?.paths.length ? mention.paths : undefined
-  return feishuContext(config, route, job.message, mention?.text)
+  const context = await feishuContext(config, route, matterMessage(job), mention?.text)
+  if (job.questionRequest === undefined) {
+    return context
+  }
+  const selection =
+    'The operator selected the matter for the original message above. The selection establishes only which matter to continue.'
+  return matterChoice(job.message.content) || job.recreationSummary
+    ? `${context}\n${selection}`
+    : `${context}\n${selection}\nOperator clarification: ${JSON.stringify(job.message.content)}`
 }

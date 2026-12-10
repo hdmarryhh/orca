@@ -1,3 +1,4 @@
+import { matterMessage } from './feishu-matter-request'
 import { FEISHU_REPLY_CHUNK_BYTES } from '../../shared/feishu-message-text'
 import { questionKey, updateMatterCard } from './feishu-matter-recall'
 import { rememberGroupLine, usesGroupContext } from './feishu-group-context'
@@ -144,6 +145,7 @@ export async function publishFeishuReply(
         })
       }
       if (job.clarifying) {
+        const { content, ...metadata } = matterMessage(job)
         const questions = (inbox.state.questions ??= {})
         for (const [key, q] of Object.entries(questions)) {
           if (q.expires < Date.now()) {
@@ -155,7 +157,8 @@ export async function publishFeishuReply(
           chat: message.chat_id,
           operator: message.sender_id,
           policy: job.policy ?? '',
-          request: job.questionRequest ?? message.content.slice(0, 2000),
+          request: content,
+          origin: job.questionOrigin ?? { message: metadata, history: job.mentionHistory },
           options: job.questionOptions ?? job.topicOptions ?? [],
           receipt: receipt.message_id,
           askedAt: Date.now(),
@@ -184,19 +187,20 @@ export async function publishFeishuReply(
         topic.updated = Date.now()
         topic.botReplies = [...new Set([...(topic.botReplies ?? []), receipt.message_id])]
         if (!topic.meeting && message.sender_type === 'user') {
-          updateMatterCard(topic, message.content, chunks[index]!)
+          const request = matterMessage(job)
+          updateMatterCard(topic, request.content, chunks[index]!)
           if (config.defaultGroup?.shareContext) {
             const exchange = {
-              request: message.content.slice(0, 600),
+              request: request.content.slice(0, 600),
               answer: chunks
                 .slice(0, index + 1)
                 .join('')
                 .slice(0, 1200),
-              message: message.message_id,
+              message: request.message_id,
               reply: receipt.message_id
             }
             topic.exchanges = [
-              ...(topic.exchanges ?? []).filter((e) => e.message !== message.message_id).slice(-7),
+              ...(topic.exchanges ?? []).filter((e) => e.message !== request.message_id).slice(-7),
               exchange
             ]
           }

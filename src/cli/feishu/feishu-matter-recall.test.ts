@@ -110,7 +110,8 @@ it('recovers only permitted idle matters and consumes recreation consent once ac
       message: { ...message, content: '确认新开', reply_to: 'om_question' }
     }
     answerMatterQuestion(recovered, route, consent, 'ou_bot')
-    expect(consent.questionRequest).toContain('核实票数')
+    expect(consent.questionRequest).toBe('蓝鲸票务原请求')
+    expect(consent.recreationSummary).toContain('核实票数')
     const saved = new FeishuInbox(dir)
     expect(saved.state.threadBindings![0]!.session).toBeUndefined()
     expect(saved.state.questions).toEqual({})

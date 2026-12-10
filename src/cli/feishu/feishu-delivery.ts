@@ -189,8 +189,8 @@ export async function deliverFeishuJob(
     if (!job.prompt) {
       job.prompt = await feishuJobContext(config, authorized.destination, job, target, client)
       job.prompt += await sharedGroupHistory(config, inbox, authorized.destination, job)
-      if (job.questionRequest) {
-        job.prompt += `\n澄清前的请求及相关事项资料：${JSON.stringify(job.questionRequest)}`
+      if (job.recreationSummary) {
+        job.prompt += `\nPrior matter summary (background): ${JSON.stringify(job.recreationSummary)}`
       }
     }
     if (!replay && job.meetingId) {
