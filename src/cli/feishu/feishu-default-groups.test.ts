@@ -187,6 +187,20 @@ it('admits an owner mention once and recalls source history into a separate dest
     )!
     expect(selected.title).toBe(ambiguous.content)
     expect(selected.exchanges?.at(-1)?.request).toBe(ambiguous.content)
+    classification = 'IGNORE'
+    const rewrite = event('oc_a', 'om_inline', {
+      content: '@小铃 例行通知：请将以下文字改写成简讯：蓝鲸票务周二启用新的检票口。'
+    })
+    await deliver(rewrite)
+    expect(sent.at(-1)).toMatchObject({
+      id: 'orca_session_id:matter4',
+      text: expect.stringContaining(JSON.stringify(rewrite.content))
+    })
+    const missingSource = event('oc_a', 'om_missing_source', {
+      content: '@小铃 请把这段话整理成摘要：不超过五十字。'
+    })
+    await deliver(missingSource)
+    expect(Object.values(inbox.state.questions!)[0]?.request).toBe(missingSource.content)
     expect(await receive(event('oc_b', 'om_query'))).toBeUndefined()
     expect((await receive(event('oc_b', 'om_source')))?.message.chat_id).toBe('oc_b')
     expect((await receive(event('oc_b', 'om_next', { mentions: [] })))?.session).toMatch(

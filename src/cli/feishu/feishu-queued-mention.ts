@@ -14,6 +14,7 @@ import {
   type FeishuRoute
 } from './feishu-routing'
 import { matchingTopics } from './feishu-topics'
+import { textEditRequest } from './feishu-text-request'
 import { sendFeishuReply, sendFeishuTopicReply } from './feishu-transport'
 
 const noticeSlots = new PrioritySemaphore(4)
@@ -55,8 +56,9 @@ function nextStep({ message, memberMention }: FeishuJob) {
   }
   const request = words.replace(/^(?:请|麻烦|帮我|帮忙|你能|能否|能不能|可以)*/u, '')
   const title = /《([^《》\n<>@]{1,24})》/u.exec(request)?.[0]
-  if (/^(?:总结|汇总|整理|梳理|概括)/u.test(request)) {
-    return title ? `先看${title}的相关内容，再整理要点` : '先看相关内容，再整理要点'
+  const edit = textEditRequest(words)
+  if (edit) {
+    return edit.nextStep
   }
   if (/^(?:比较|对比|区分)|(?:有什么区别|有何不同)[？?。]?$/u.test(request)) {
     return '先看要比较的对象，再梳理差异'
