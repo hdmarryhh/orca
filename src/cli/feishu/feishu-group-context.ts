@@ -222,7 +222,9 @@ export function planGroupTurn(
     quotedBot || !!(message.reply_to && bound?.botReplies?.includes(message.reply_to))
   const quotedSender = botAnchor ? bot : recent.find((row) => row.id === message.reply_to)?.sender
   const checkRecipient =
-    !mentioned && !route.tracking && !!(bound || message.reply_to) && !botAnchor
+    !route.tracking &&
+    ((!mentioned && !!(bound || message.reply_to) && !botAnchor) ||
+      (!!bound && !!message.thread_id && !!message.mentions?.some((m) => m.id !== bot)))
   const anchored = !!(message.thread_id || message.root_id || message.reply_to)
   const command = /^(@\S+\s+)*\//u.test(message.content.trim())
   if (

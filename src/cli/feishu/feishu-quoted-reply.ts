@@ -15,6 +15,7 @@ export async function recoverQuotedBot(
   if (
     !quote ||
     !job.topic ||
+    job.message.mentions?.some((m) => m.id !== config.botOpenId) ||
     job.groupDecision !== 'topics' ||
     job.classification?.phase !== 'new' ||
     inbox.receipt(quote, route.chat, route.session)

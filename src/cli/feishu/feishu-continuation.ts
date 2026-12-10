@@ -126,7 +126,20 @@ export async function acceptsContinuation(
       providerInputTokens = result.inputTokens
       answer = result.reply.trim()
     }
-    if (job.groupDecision) {
+    if (job.groupDecision === 'recipient') {
+      const addressed = answer === 'CONTINUE'
+      logMatterDecision(
+        job,
+        addressed ? 'native' : 'ignore',
+        0,
+        providerInputTokens,
+        addressed || answer === 'IGNORE' ? answer : 'invalid'
+      )
+      if (!addressed) {
+        inbox.finish(job, false)
+        return false
+      }
+    } else if (job.groupDecision) {
       const decision = answer?.startsWith('HAL ') ? answer.slice(4) : undefined
       const topic = job.topicOptions
         ? job.topicOptions.find((_, index) => groupTopicOption(index) === decision)
