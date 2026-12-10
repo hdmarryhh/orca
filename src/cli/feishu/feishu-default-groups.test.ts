@@ -50,7 +50,7 @@ it('admits an owner mention once and recalls source history into a separate dest
     sender_id: 'ou_owner',
     message_id: id,
     mentions: [{ id: 'ou_bot' }],
-    content: '《蓝鲸票务》',
+    content: '跟进《蓝鲸票务》的审核',
     ...props
   })
   const receive = (m: FeishuMessage) => receiveGroupEvent(config, inbox, m, tenant)
@@ -60,12 +60,12 @@ it('admits an owner mention once and recalls source history into a separate dest
   }
   const sent: { id: string; text: string }[] = []
   let launches = 0
-  let recall = false
+  let classification = 'HAL NEW'
   const client = new RuntimeClient(dir)
   vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
     let result
     if (method === 'feishu.classify') {
-      result = { reply: recall ? 'HAL RECALL' : 'HAL NEW', inputTokens: 120 }
+      result = { reply: classification, inputTokens: 120 }
     } else if (method === 'status.get') {
       result = {
         capabilities: [
@@ -85,7 +85,10 @@ it('admits an owner mention once and recalls source history into a separate dest
         status: 'done',
         turn: 'own',
         outcome: 'success',
-        reply: recall ? '靛蓝色' : '票面确定采用靛蓝色'
+        reply:
+          classification === 'HAL NEW'
+            ? '票面确定采用靛蓝色，另一个事项是《红狐票务》。'
+            : '收到报讯'
       }
     } else {
       throw new Error(method)
@@ -96,17 +99,15 @@ it('admits an owner mention once and recalls source history into a separate dest
   const deliver = async (m: FeishuMessage) => {
     const job = await receive(m)
     expect(job).toBeDefined()
+    job!.mentionHistory = []
     await deliverFeishuJob(
       groupConfig(config, inbox, m.chat_id),
       inbox,
       job!,
       client,
       async (_profile, anchor) => {
-        const destinations: Record<string, string> = { om_source: 'oc_a', om_query: 'oc_b' }
-        const chat = destinations[anchor]
-        if (!chat) {
-          throw new Error('unexpected destination')
-        }
+        expect(anchor).toBe(m.message_id)
+        const chat = m.chat_id
         delivered.push({ anchor, viewers: members[chat]! })
         return { data: { chat_id: chat, message_id: `${anchor}_reply` } }
       }
@@ -128,12 +129,23 @@ it('admits an owner mention once and recalls source history into a separate dest
     expect(await receive(event('oc_external', 'om_rejected'))).toBeUndefined()
     expect(inbox.state.defaultGroups).toBeUndefined()
     await deliver(event('oc_a', 'om_source'))
-    inbox.state.threadBindings![0]!.updated -= 7 * 86400000
+    const source = inbox.state.threadBindings![0]!
+    source.updated -= 7 * 86400000
+    inbox.state.threadBindings!.push({
+      ...source,
+      id: 'other-game',
+      session: 'orca_session_id:other',
+      aliases: [],
+      title: '跟进《红狐票务》的审核',
+      card: { ...source.card!, name: '红狐票务', aliases: ['红狐票务', '蓝鲸票务'] },
+      exchanges: []
+    })
     delete inbox.state.groupContext
     inbox.save()
     inbox = new FeishuInbox(dir)
-    recall = true
-    await deliver(event('oc_b', 'om_query', { content: '之前的蓝鲸票务，票面决定是什么？' }))
+    classification = 'IGNORE'
+    const report = '@HAL 蓝鲸票务过审了'
+    await deliver(event('oc_b', 'om_query', { content: report }))
     expect(sent.map((s) => s.id)).toEqual(['orca_session_id:matter1', 'orca_session_id:matter2'])
     expect(sent[1]!.text).toContain('oc_a')
     expect(sent[1]!.text).toContain('om_source')
@@ -142,6 +154,39 @@ it('admits an owner mention once and recalls source history into a separate dest
       { anchor: 'om_source', viewers: ['ou_owner', 'ou_engineer'] },
       { anchor: 'om_query', viewers: ['ou_owner', 'ou_designer'] }
     ])
+    expect(sent[1]!.text).toContain(JSON.stringify(report))
+    // The same explicit report in its source room resumes the existing business session.
+    classification = 'HAL CLARIFY'
+    await deliver(event('oc_a', 'om_local', { content: '@HAL 蓝鲸票务的审核有进展' }))
+    expect(sent.at(-1)?.id).toBe('orca_session_id:matter1')
+
+    // Both rooms now have a matter for this name. Preserve the original report across the choice.
+    const ambiguous = event('oc_b', 'om_unclear', {
+      content: `${report}，请依照发布流程核实后登记`
+    })
+    const local = inbox.state.threadBindings!.find((t) => t.session === 'orca_session_id:matter2')!
+    local.card!.name = '蓝鲸票务'
+    local.card!.aliases = ['蓝鲸票务']
+    await deliver(ambiguous)
+    expect(sent).toHaveLength(3)
+    const question = Object.values(inbox.state.questions!)[0]!
+    expect(question.options).toHaveLength(2)
+    await deliver(event('oc_b', 'om_out_of_range', { content: '3', mentions: [] }))
+    expect(sent).toHaveLength(3)
+    expect(Object.values(inbox.state.questions!)[0]?.options).toEqual(question.options)
+    const number = question.options.indexOf(source.id) + 1
+    expect(number).toBeGreaterThan(0)
+    inbox = new FeishuInbox(dir)
+    await deliver(event('oc_b', 'om_choice', { content: String(number), mentions: [] }))
+    expect(sent.at(-1)?.id).toBe('orca_session_id:matter3')
+    expect(sent.at(-1)?.text).toContain(JSON.stringify(ambiguous.content))
+    expect(sent.at(-1)?.text).toContain('"message":"om_unclear"')
+    expect(sent.at(-1)?.text).not.toContain(`"content":"${number}"`)
+    const selected = inbox.state.threadBindings!.find(
+      (t) => t.session === 'orca_session_id:matter3'
+    )!
+    expect(selected.title).toBe(ambiguous.content)
+    expect(selected.exchanges?.at(-1)?.request).toBe(ambiguous.content)
     expect(await receive(event('oc_b', 'om_query'))).toBeUndefined()
     expect((await receive(event('oc_b', 'om_source')))?.message.chat_id).toBe('oc_b')
     expect((await receive(event('oc_b', 'om_next', { mentions: [] })))?.session).toMatch(

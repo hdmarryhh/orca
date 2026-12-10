@@ -5,6 +5,7 @@ import type { FeishuInbox, FeishuJob } from './feishu-inbox'
 import { sharedMatterSource } from './feishu-default-groups'
 import type { FeishuConfig, FeishuMessage, FeishuRoute } from './feishu-routing'
 import type { TopicBinding } from './feishu-topics'
+import { matterChoice, restoreMatterRequest, type RequestOrigin } from './feishu-matter-request'
 
 export type MatterCard = {
   name: string
@@ -20,6 +21,8 @@ export type MatterJob = {
   decisionStarted?: number
   questionOptions?: string[]
   questionRequest?: string
+  questionOrigin?: RequestOrigin
+  recreationSummary?: string
   missingSession?: string
 }
 
@@ -33,6 +36,7 @@ export type MatterQuestion = {
   thread?: string
   expires: number
   request: string
+  origin?: RequestOrigin
   options: string[]
   missingSession?: string
 }
@@ -199,7 +203,7 @@ export function answerMatterQuestion(
     pending.options.includes(job.topic) &&
     job.message.reply_to
   ) {
-    job.questionRequest = pending.request
+    restoreMatterRequest(job, pending)
     delete inbox.state.questions![questionKey(job.session, job.message)]
     inbox.save()
     return
@@ -215,12 +219,9 @@ export function answerMatterQuestion(
     .replace(/^(@\S+\s+)+/u, '')
     .trim()
   const cancel = /^(取消|算了|不用了)[。！!]?$/u.test(answer)
-  const number = /^(?:第|选)?([123一二三])(?:个|项|件)?[。！!]?$/u.exec(answer)?.[1]
+  const number = matterChoice(answer)
   const confirm = pending.missingSession && /^确认新开[。！!]?$/u.test(answer)
   if (!cancel && !number && !confirm) {
-    return
-  }
-  if (pending.missingSession && number) {
     return
   }
   const index = number
@@ -228,13 +229,19 @@ export function answerMatterQuestion(
       ? '一二三'.indexOf(number)
       : Number(number) - 1
     : 0
-  const topic = inbox.state.threadBindings?.find(
+  const available = (inbox.state.threadBindings ?? []).filter(
     (t) =>
-      t.id === pending.options[index] &&
+      pending.options.includes(t.id) &&
       (matterAvailable(t, route, job.message) ||
         (!pending.missingSession && sharedMatterSource(config, inbox, route, job.message, t)))
   )
-  if (!cancel && !topic) {
+  const topic = available.find((t) => t.id === pending.options[index])
+  if (!cancel && (!topic || (pending.missingSession && !confirm))) {
+    available.sort((a, b) => pending.options.indexOf(a.id) - pending.options.indexOf(b.id))
+    delete job.classification
+    restoreMatterRequest(job, pending)
+    askMatter(job, available, available.length ? pending.missingSession : undefined)
+    inbox.save()
     return
   }
   delete inbox.state.questions![questionKey(job.session, job.message)]
@@ -256,11 +263,11 @@ export function answerMatterQuestion(
       job.sharedMatter = topic.id
     }
     job.groupReply = true
-    job.questionRequest = pending.request
+    restoreMatterRequest(job, pending)
     if (confirm && pending.missingSession === topic.session) {
       delete topic.session
       topic.operationId = createStructuredAgentSessionOperationId(randomUUID)
-      job.questionRequest += `\n事项摘要：${cardText(topic)}`
+      job.recreationSummary = cardText(topic)
     }
     inbox.save()
   }
@@ -275,8 +282,16 @@ export function askMatter(job: FeishuJob, topics: TopicBinding[], missingSession
   job.part = 0
   delete job.firstAttempt
   delete job.topic
+  const labels = topics.map((t) => compact(t.card?.name ?? t.title).slice(0, 46))
   const options = topics
-    .map((t, i) => `${i + 1}. ${compact(t.card?.name ?? t.title).slice(0, 46)}`)
+    .map((t, i) => {
+      const label = labels[i]!
+      const detail =
+        labels.indexOf(label) === labels.lastIndexOf(label)
+          ? ''
+          : `（${t.route === job.session ? '本群' : '共享群'}：${compact(t.title).slice(0, 46)}）`
+      return `${i + 1}. ${label}${detail}`
+    })
     .join('；')
   job.replies = [
     missingSession
