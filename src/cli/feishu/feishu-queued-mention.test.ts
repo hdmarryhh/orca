@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { FeishuInbox } from './feishu-inbox'
-import { deliverQueuedMention } from './feishu-queued-mention'
+import { deliverMentionNotice } from './feishu-queued-mention'
 import { feishuConfig } from './feishu-routing'
 
 it('recovers a queued mention after a lost reply receipt using the original key and topic', async () => {
@@ -19,6 +19,12 @@ it('recovers a queued mention after a lost reply receipt using the original key 
           chat: 'oc_room',
           operators: ['ou_operator'],
           session: 'orca_session_id:route',
+          classifier: {
+            agent: 'codex',
+            model: 'model',
+            connection: 'fixture',
+            session: 'feishu-provider-00000000-0000-0000-0000-000000000001'
+          },
           autoTopics: { workspace: 'workspace', agent: 'codex' }
         }
       ]
@@ -30,35 +36,18 @@ it('recovers a queued mention after a lost reply receipt using the original key 
       chat_id: 'oc_room',
       chat_type: 'group',
       sender_type: 'user',
-      sender_id: 'ou_operator',
+      sender_id: 'ou_member',
       message_id: 'om_first',
       thread_id: 'thread',
       mentions: [{ id: 'ou_bot' }]
     }
     let inbox = new FeishuInbox(directory)
-    const first = inbox.receive(config, event)!
-    first.topic = 'topic'
-    first.phase = 'waiting'
-    inbox.state.threadBindings = [
-      {
-        id: 'topic',
-        route: first.session,
-        session: 'orca_session_id:topic',
-        operationId: 'launch',
-        aliases: ['thread'],
-        title: 'Question',
-        updated: first.received
-      }
-    ]
-    expect(
-      inbox.receive(config, { ...event, message_id: 'om_other', thread_id: 'other' })?.queuedBehind
-    ).toBeUndefined()
+    inbox.receive(config, event)
     const mention = { ...event, message_id: 'om_second' }
     const queued = inbox.receive(config, mention)!
-    expect(queued.queuedBehind).toBe(first.requestId)
     const sent: string[][] = []
     const controller = new AbortController()
-    await deliverQueuedMention(
+    await deliverMentionNotice(
       config,
       inbox,
       queued,
@@ -73,7 +62,14 @@ it('recovers a queued mention after a lost reply receipt using the original key 
     inbox = new FeishuInbox(directory)
     expect(inbox.receive(config, mention)).toBeUndefined()
     const pending = inbox.state.jobs.find((job) => job.message.message_id === 'om_second')!
-    await deliverQueuedMention(
+    config.routes[0]!.memberMentions = false
+    await deliverMentionNotice(config, inbox, pending, new AbortController().signal, async () => {
+      sent.push(['revoked member access'])
+      return { data: { message_id: 'om_revoked' } }
+    })
+    expect(sent).toHaveLength(1)
+    delete config.routes[0]!.memberMentions
+    await deliverMentionNotice(
       config,
       inbox,
       pending,
@@ -94,7 +90,7 @@ it('recovers a queued mention after a lost reply receipt using the original key 
       (job) => job.requestId === pending.requestId
     )
     expect(restored?.phase).toBe('received')
-    expect(restored?.queuedBehind).toBeUndefined()
+    expect(restored?.mentionNotice).toBeUndefined()
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }

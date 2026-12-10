@@ -1,7 +1,7 @@
 import { sharingDomain } from './feishu-default-groups'
 import { logMatterDecision } from './feishu-matter-recall'
 import { planGroupTurn } from './feishu-group-context'
-import { blockingFeishuTurn } from './feishu-queued-mention'
+import { blockingFeishuTurn, mentionNoticeText } from './feishu-queued-mention'
 import { observeAlert } from './feishu-alert-rules'
 import { findTopic } from './feishu-topics'
 import { randomUUID } from 'node:crypto'
@@ -168,9 +168,7 @@ export class FeishuInbox {
         phase: 'received',
         groupReply: !message.thread_id && !message.root_id
       }
-      this.state.jobs.push(job)
-      this.save()
-      return job
+      return this.enqueue(config, job, source)
     }
     if (destination.alertRules?.length) {
       observeAlert(this, destination, message, Date.now())
@@ -235,6 +233,7 @@ export class FeishuInbox {
       sharingDomain: sharingDomain(config, this, destination, message),
       queuedBehind:
         source === 'live' &&
+        message.chat_type !== 'group' &&
         !plan.classification &&
         message.sender_type === 'user' &&
         message.mentions?.some((m) => m.id === config.botOpenId)
@@ -253,6 +252,19 @@ export class FeishuInbox {
     }
     if (job.queuedBehind) {
       job.queuedMentionText = config.queuedMentionText || undefined
+    }
+    return this.enqueue(config, job, source)
+  }
+  private enqueue(config: FeishuConfig, job: FeishuJob, source: 'live' | 'history') {
+    const { message } = job
+    if (
+      source === 'live' &&
+      message.chat_type === 'group' &&
+      message.sender_type === 'user' &&
+      message.mentions?.some((m) => m.id === config.botOpenId)
+    ) {
+      const queued = this.state.jobs.some((j) => j.session === job.session && j.phase !== 'held')
+      job.mentionNotice = mentionNoticeText(job, queued, config.queuedMentionText)
     }
     this.state.jobs.push(job)
     this.save()

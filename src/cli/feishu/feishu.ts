@@ -1,7 +1,7 @@
 import { groupConfig, verifyTemplateTenant, receiveGroupEvent } from './feishu-default-groups'
 import { checkFeishuRoutes } from './feishu-check-routes'
 import { classifierReload, registerFeishuListener } from './feishu-classifier-reload'
-import { deliverQueuedMention, hasActiveFeishuTurn } from './feishu-queued-mention'
+import { createMentionNotices } from './feishu-queued-mention'
 import { retryStatusCleanup, endProcessing } from './feishu-processing'
 import { queueAlertReminders } from './feishu-alert-rules'
 import { feishuOperations } from './feishu-actions'
@@ -16,7 +16,7 @@ import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { feishuConfig, type FeishuConfig } from './feishu-routing'
 import { checkFeishuBot, listenFeishu } from './feishu-transport'
-import { FeishuInbox, type FeishuJob } from './feishu-inbox'
+import { FeishuInbox } from './feishu-inbox'
 import { registerTrackedTasks } from './feishu-tracking'
 import { recoverFeishuHistory } from './feishu-history'
 import { pollFeishuMeeting } from './feishu-meetings'
@@ -34,9 +34,8 @@ async function drain(
   client: RuntimeClient,
   inbox: FeishuInbox,
   signal: AbortSignal,
-  notices: Map<FeishuJob, Promise<void>>,
-  refresh: () => void,
-  resumeNotices: (job: FeishuJob) => void
+  notices: ReturnType<typeof createMentionNotices>,
+  refresh: () => void
 ): Promise<void> {
   const retries = new Map<string, { at: number; backoff: number }>()
   let nextScan = 0
@@ -83,14 +82,17 @@ async function drain(
     await Promise.all(
       next.map(async (job) => {
         try {
-          await notices.get(job)
+          await notices.notify(job)
+          if (signal.aborted) {
+            return
+          }
           await deliverFeishuJob(
             groupConfig(config, inbox, job.message.chat_id),
             inbox,
             job,
             client
           )
-          resumeNotices(job)
+          notices.resumeNotices(job)
           retries.delete(job.requestId)
         } catch (error) {
           if (error instanceof RuntimeClientError && error.code === 'retry_not_replayable') {
@@ -162,39 +164,13 @@ async function serve(config: FeishuConfig, client: RuntimeClient, file: string):
       client.environmentSelector ?? 'local',
       registration.acknowledge
     )
-    const notices = new Map<FeishuJob, Promise<void>>()
-    // A restored turn may already have finished while the listener was offline.
-    const unverified = new Set(
-      inbox.state.jobs.filter(hasActiveFeishuTurn).map((job) => job.requestId)
-    )
-    const notify = (job?: FeishuJob) => {
-      if (job?.queuedBehind && !unverified.has(job.queuedBehind)) {
-        const task = deliverQueuedMention(
-          groupConfig(config, inbox, job.message.chat_id),
-          inbox,
-          job,
-          controller.signal
-        )
-          .catch((error) => console.error('Feishu queue notice:', error.message))
-          .finally(() => notices.delete(job))
-        notices.set(job, task)
-      }
-    }
-    const resumeNotices = (previous: FeishuJob) => {
-      if (unverified.delete(previous.requestId) && hasActiveFeishuTurn(previous)) {
-        for (const job of inbox.state.jobs) {
-          if (job.queuedBehind === previous.requestId) {
-            notify(job)
-          }
-        }
-      }
-    }
+    const notices = createMentionNotices(config, inbox, controller.signal)
     let receiving = Promise.resolve()
     const receive = (event: unknown) => {
       receiving = receiving
         .then(async () => {
           refresh()
-          notify(await receiveGroupEvent(config, inbox, event))
+          void notices.notify(await receiveGroupEvent(config, inbox, event))
         })
         .catch((error) => console.error('Feishu event admission:', error.message))
       return receiving
@@ -240,17 +216,14 @@ async function serve(config: FeishuConfig, client: RuntimeClient, file: string):
         }
       }
     }
-    const tasks = [
-      listen(),
-      drain(config, client, inbox, controller.signal, notices, refresh, resumeNotices)
-    ]
+    const tasks = [listen(), drain(config, client, inbox, controller.signal, notices, refresh)]
     try {
       await Promise.all(tasks)
     } finally {
       stop()
       await Promise.allSettled(tasks)
       await receiving
-      await Promise.allSettled(notices.values())
+      await Promise.allSettled(notices.pending.values())
     }
   } finally {
     process.off('SIGTERM', stop)

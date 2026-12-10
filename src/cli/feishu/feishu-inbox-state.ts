@@ -16,6 +16,7 @@ export type FeishuJob = MatterJob & {
   mentionHistory?: MentionLine[]
   imagePaths?: string[]
   sharingDomain?: string
+  mentionNotice?: string
   queuedBehind?: string
   queuedMentionText?: string
   alertStage?: { anchor: string; rule: string; stage: number }
