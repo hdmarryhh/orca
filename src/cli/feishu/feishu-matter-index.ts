@@ -18,23 +18,31 @@ type Index = {
 }
 const indexes = new WeakMap<FeishuInbox, WeakMap<FeishuRoute, Index>>()
 
+// Short Chinese names can span dictionary word boundaries. Fragments only propose candidates.
+function titleFragments(text: string) {
+  return Array.from(text.matchAll(/(?=([\p{Script=Han}]{2}))/gu), (match) => `#${match[1]}`)
+}
+
 export async function recallMatters(
   inbox: FeishuInbox,
   route: FeishuRoute,
   message: FeishuMessage,
   options?: string[],
   config?: FeishuConfig,
-  scope: 'cold' | 'all' | 'shared' = 'cold'
+  scope: 'cold' | 'all' | 'shared' | 'review' = 'cold'
 ) {
   const query = message.content
     .replace(/<at\b[^>]*>[\s\S]*?<\/at>|@\S+\s+/gu, ' ')
     .normalize('NFKC')
     .toLowerCase()
   const terms = matterWords(query.slice(0, 600))
+  if (scope === 'review') {
+    terms.push(...new Set(titleFragments(query.slice(0, 600))))
+  }
   if (
     route.chat !== message.chat_id ||
     !route.operators.includes(message.sender_id) ||
-    !terms.length
+    (!terms.length && scope !== 'review')
   ) {
     return { topics: [], unique: undefined, named: false }
   }
@@ -53,10 +61,18 @@ export async function recallMatters(
     scope !== 'shared' && matterAvailable(topic, route, message)
   const foreign = (topic: TopicBinding) => sharedMatterSource(config, inbox, route, message, topic)
   const bindings = inbox.state.threadBindings ?? []
+  const scores = new Map<TopicBinding, number>()
   for (let i = 0; i < bindings.length; i++) {
     const topic = bindings[i]!
     if (!local(topic) && !foreign(topic)) {
       continue
+    }
+    const names = [topic.card?.name ?? topic.title, ...(topic.card?.aliases ?? [])]
+    if (
+      scope === 'review' &&
+      names.some((name) => name.length >= 2 && query.includes(name.normalize('NFKC').toLowerCase()))
+    ) {
+      scores.set(topic, 0)
     }
     const entry = index.entries.get(topic)
     if (entry && entry.card === topic.card && entry.title === topic.title) {
@@ -72,13 +88,13 @@ export async function recallMatters(
         index.postings.delete(term)
       }
     }
-    const names = [topic.card?.name ?? topic.title, ...(topic.card?.aliases ?? [])]
     const tokens = [
       ...new Set([
         ...matterWords(
           `${topic.title} ${cardText(topic)} ${(topic.exchanges ?? []).map((e) => `${e.request} ${e.answer}`).join(' ')}`
         ),
-        ...names.flatMap(matterWords)
+        ...names.flatMap(matterWords),
+        ...titleFragments(topic.title.normalize('NFKC'))
       ])
     ]
     for (const term of tokens) {
@@ -91,7 +107,6 @@ export async function recallMatters(
     }
     index.entries.set(topic, { card: topic.card, title: topic.title, terms: tokens })
   }
-  const scores = new Map<TopicBinding, number>()
   const busy = busyMatters(inbox, route)
   const now = Date.now()
   for (const term of terms) {
@@ -120,7 +135,7 @@ export async function recallMatters(
       (a, b) =>
         Number(b.named) - Number(a.named) || Number(b.alias) - Number(a.alias) || b.hits - a.hits
     )
-    .slice(0, 3)
+    .slice(0, scope === 'review' ? 6 : 3)
   const [first, next] = best
   const unique =
     first &&
@@ -130,7 +145,7 @@ export async function recallMatters(
         first.hits >= Math.max(2, Math.ceil(terms.length / 2)) &&
         (!next || first.hits >= next.hits + 2))
   return {
-    topics: best.filter((t) => !first?.named || t.named).map((t) => t.topic),
+    topics: best.filter((t) => scope === 'review' || !first?.named || t.named).map((t) => t.topic),
     unique: unique ? first.topic : undefined,
     named: !!first?.named
   }

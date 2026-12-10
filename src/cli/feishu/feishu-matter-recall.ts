@@ -16,6 +16,8 @@ export type MatterCard = {
 }
 
 export type MatterJob = {
+  matterContext?: 'selected' | 'history'
+  matterOptions?: string[]
   sharedMatter?: string
   boundedDecision?: boolean
   decisionStarted?: number
@@ -273,7 +275,12 @@ export function answerMatterQuestion(
   }
   return undefined
 }
-export function askMatter(job: FeishuJob, topics: TopicBinding[], missingSession?: string) {
+export function askMatter(
+  job: FeishuJob,
+  topics: TopicBinding[],
+  missingSession?: string,
+  question?: string
+) {
   job.questionOptions = topics.map((t) => t.id)
   job.missingSession = missingSession
   job.clarifying = true
@@ -296,6 +303,6 @@ export function askMatter(job: FeishuJob, topics: TopicBinding[], missingSession
   job.replies = [
     missingSession
       ? `「${compact(topics[0]!.card?.name ?? topics[0]!.title).slice(0, 46)}」的原会话已不存在。要根据事项摘要新开会话吗？请回复“确认新开”或“取消”。`
-      : `你是指哪件事？${options ? `${options}。请回复编号或事项名。` : '请带上事项名，或引用原回复。'}`
+      : `${question ?? '你是指哪件事？'}${options ? `\n${options}。请回复编号或事项名。` : question ? '' : '请带上事项名，或引用原回复。'}`
   ]
 }

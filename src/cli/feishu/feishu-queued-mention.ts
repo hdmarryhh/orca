@@ -75,7 +75,10 @@ function nextStep({ message, memberMention }: FeishuJob) {
   if (/[?？]$|^(?:为什么|怎么|如何|什么)/u.test(words)) {
     return '先看你的问题和相关上下文，再回答'
   }
-  return title ? `先看你提到的${title}和相关说明` : '先读这条消息，确认你指的是什么'
+  if (memberMention) {
+    return '先看这条消息和本群的相关讨论'
+  }
+  return title ? `先看你提到的${title}和相关说明` : '先核对这条消息涉及的事项，再查相关记录'
 }
 
 export function mentionNoticeText(job: FeishuJob, queued: boolean, custom?: string) {
