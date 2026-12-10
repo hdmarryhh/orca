@@ -31,6 +31,7 @@ export type FeishuJob = MatterJob & {
   mentions?: string[]
   published?: string
   classification?: {
+    halSourceTurns?: string[]
     stateless?: boolean
     session?: string
     id: string

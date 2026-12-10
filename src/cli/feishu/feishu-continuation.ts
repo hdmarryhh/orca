@@ -127,13 +127,17 @@ export async function acceptsContinuation(
       answer = result.reply.trim()
     }
     if (job.groupDecision === 'recipient') {
-      const addressed = answer === 'CONTINUE'
+      const sources = classification.halSourceTurns
+      const addressed = sources
+        ? answer === 'DIRECT' || sources.includes(answer)
+        : answer === 'CONTINUE'
+      const recognized = answer === 'IGNORE' || (sources && /^R(?:0|[1-9]\d?)$/u.test(answer))
       logMatterDecision(
         job,
         addressed ? 'native' : 'ignore',
         0,
         providerInputTokens,
-        addressed || answer === 'IGNORE' ? answer : 'invalid'
+        addressed || recognized ? answer : 'invalid'
       )
       if (!addressed) {
         inbox.finish(job, false)
