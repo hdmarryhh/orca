@@ -107,6 +107,23 @@ export async function readMentionHistory(
   )
 }
 
+function matchesReceivedEdit(trigger: HistoryMessage, message: FeishuMessage, received: number) {
+  // An update flag alone doesn't tell us whether the received text or its addressee changed.
+  return (
+    trigger.deleted === false &&
+    trigger.update_time !== undefined &&
+    trigger.update_time >= trigger.create_time &&
+    trigger.update_time <= received &&
+    trigger.msg_type === 'text' &&
+    message.message_type === 'text' &&
+    !trigger.mentions?.length &&
+    !message.mentions?.length &&
+    (!message.root_id || trigger.root_id === message.root_id) &&
+    (!message.reply_to || trigger.parent_id === message.reply_to) &&
+    readHistoryBody(trigger)?.text === message.content
+  )
+}
+
 export async function readConversationHistory(
   config: FeishuConfig,
   message: FeishuMessage,
@@ -145,7 +162,7 @@ export async function readConversationHistory(
       trigger.thread_id !== message.thread_id ||
       trigger.sender.sender_type !== 'user' ||
       trigger.sender.id !== message.sender_id ||
-      trigger.updated)
+      (trigger.updated && !matchesReceivedEdit(trigger, message, received)))
   ) {
     return
   }

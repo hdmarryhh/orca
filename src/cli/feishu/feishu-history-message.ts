@@ -8,6 +8,7 @@ export const historyMessageSchema = z.object({
   update_time: z.coerce.number().optional(),
   updated: z.boolean().optional(),
   deleted: z.boolean().optional(),
+  mentions: z.array(z.unknown()).nullish(),
   root_id: z.string().optional(),
   parent_id: z.string().optional(),
   thread_id: z.string().optional(),
