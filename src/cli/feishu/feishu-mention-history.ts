@@ -1,10 +1,6 @@
+import { isGroupMemberMention, isMemberFeedbackCandidate } from './feishu-members'
 import { z } from 'zod'
-import {
-  isGroupMemberMention,
-  selectFeishuRoute,
-  type FeishuConfig,
-  type FeishuMessage
-} from './feishu-routing'
+import { selectFeishuRoute, type FeishuConfig, type FeishuMessage } from './feishu-routing'
 import { FeishuApiError, larkRequest } from './feishu-transport'
 
 import {
@@ -107,13 +103,8 @@ export async function readMentionHistory(
   )
 }
 
-function matchesReceivedEdit(trigger: HistoryMessage, message: FeishuMessage, received: number) {
-  // An update flag alone doesn't tell us whether the received text or its addressee changed.
+function matchesReceivedText(trigger: HistoryMessage, message: FeishuMessage) {
   return (
-    trigger.deleted === false &&
-    trigger.update_time !== undefined &&
-    trigger.update_time >= trigger.create_time &&
-    trigger.update_time <= received &&
     trigger.msg_type === 'text' &&
     message.message_type === 'text' &&
     !trigger.mentions?.length &&
@@ -128,15 +119,18 @@ export async function readConversationHistory(
   config: FeishuConfig,
   message: FeishuMessage,
   received: number,
-  mode: 'mention' | { botReplies: string[] }
+  mode: 'mention' | { botReplies: string[]; memberFeedback?: true }
 ) {
   const { profile } = config
   const verifyThreadTrigger = mode !== 'mention'
+  const feedback = verifyThreadTrigger && mode.memberFeedback
   const limit = verifyThreadTrigger ? 30 : 8
   const route = selectFeishuRoute(config, message)
   if (
     !route ||
-    (!route.operators.includes(message.sender_id) && !isGroupMemberMention(config, route, message))
+    (!route.operators.includes(message.sender_id) &&
+      !isGroupMemberMention(config, route, message) &&
+      !(feedback && isMemberFeedbackCandidate(config, route, message)))
   ) {
     return
   }
@@ -162,7 +156,12 @@ export async function readConversationHistory(
       trigger.thread_id !== message.thread_id ||
       trigger.sender.sender_type !== 'user' ||
       trigger.sender.id !== message.sender_id ||
-      (trigger.updated && !matchesReceivedEdit(trigger, message, received)))
+      ((feedback || trigger.updated) && !matchesReceivedText(trigger, message)) ||
+      (trigger.updated &&
+        (trigger.deleted !== false ||
+          trigger.update_time === undefined ||
+          trigger.update_time < trigger.create_time ||
+          trigger.update_time > received)))
   ) {
     return
   }

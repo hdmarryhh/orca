@@ -1,3 +1,4 @@
+import { isGroupMemberMention } from './feishu-members'
 import { FEISHU_REPLY_CHUNK_BYTES } from '../../shared/feishu-message-text'
 import { isAbsolute } from 'node:path'
 import { alertRule } from './feishu-alert-policy'
@@ -198,28 +199,6 @@ export function memberMentionSession(config: FeishuConfig, route: FeishuRoute) {
     route.chat,
     route.session
   ])
-}
-
-export function isGroupMemberMention(
-  config: FeishuConfig,
-  route: FeishuRoute,
-  message: FeishuMessage
-) {
-  return (
-    route.kind === 'group' &&
-    !!route.autoTopics &&
-    !!route.classifier &&
-    !route.tracking &&
-    route.memberMentions !== false &&
-    message.chat_type === 'group' &&
-    message.sender_type === 'user' &&
-    message.sender_id !== config.botOpenId &&
-    !route.operators.includes(message.sender_id) &&
-    !!message.mentions?.some((mention) => mention.id === config.botOpenId) &&
-    (!config.defaultGroup ||
-      !message.tenant_key ||
-      message.tenant_key === config.defaultGroup.tenantKey)
-  )
 }
 
 export function routeFeishuMessage(

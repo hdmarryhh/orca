@@ -1,6 +1,7 @@
 import { prepareAgentReply, reconcileQueuedReply, requestNotice } from './feishu-request-reply'
 import { deliverItemChoice, feishuAskInstructions } from './feishu-item-questions'
 import { answerMemberMention } from './feishu-member-mention'
+import { deliverMemberFeedback } from './feishu-member-feedback'
 import { sharingDomain } from './feishu-default-groups'
 import { sharedGroupHistory } from './feishu-shared-history'
 import { recoverQuotedBot } from './feishu-quoted-reply'
@@ -43,6 +44,9 @@ export async function deliverFeishuJob(
   reply?: typeof sendFeishuReply
 ): Promise<void> {
   const { message, requestId } = job
+  if (job.memberFeedbackTarget) {
+    return deliverMemberFeedback(config, inbox, job, client)
+  }
   if (job.itemChoice) {
     return deliverItemChoice(config, inbox, job, client)
   }

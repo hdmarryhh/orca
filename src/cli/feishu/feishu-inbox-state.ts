@@ -15,6 +15,7 @@ import type { FeishuMessage } from './feishu-routing'
 export type FeishuJob = MatterJob & {
   itemChoice?: true
   memberMention?: true
+  memberFeedbackTarget?: string
   mentionHistory?: MentionLine[]
   imagePaths?: string[]
   sharingDomain?: string
