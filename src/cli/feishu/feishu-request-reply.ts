@@ -78,7 +78,7 @@ async function nativeRequestReply(
     '正在等待这条请求的处理结果。'
   ])
   const read = (suffix: string, params?: Record<string, unknown>) =>
-    readHistoryPage(config.profile, false, suffix, params)
+    readHistoryPage(config.profile, job.memberFeedbackTarget ? 'throw' : 'empty', suffix, params)
   let thread = message.thread_id
   if (!thread && message.chat_type === 'group') {
     const origin = (await read(`/${message.message_id}`)).rows.find(
@@ -94,7 +94,8 @@ async function nativeRequestReply(
   }
   for (const container of containers) {
     let cursor: string | undefined
-    for (let page = 0; page < 3; page++) {
+    const visited = new Set<string>()
+    for (let page = 0; job.memberFeedbackTarget || page < 3; page++) {
       const { rows, next } = await read('', {
         container_id_type: container === thread ? 'thread' : 'chat',
         container_id: container,
@@ -114,7 +115,8 @@ async function nativeRequestReply(
           (row.sender.open_bot_id ?? row.sender.id) !== config.botOpenId ||
           row.message_id === processing?.notice ||
           row.message_id === job.mentionReceipt ||
-          inbox.receipt(row.message_id, message.chat_id, job.session)?.sentTo
+          (!job.memberFeedbackTarget &&
+            inbox.receipt(row.message_id, message.chat_id, job.session)?.sentTo)
         ) {
           continue
         }
@@ -129,9 +131,16 @@ async function nativeRequestReply(
           return row.message_id
         }
       }
-      if (!next || next === cursor || rows.some((row) => row.message_id === message.message_id)) {
+      if (!next || rows.some((row) => row.message_id === message.message_id)) {
         break
       }
+      if (visited.has(next)) {
+        if (job.memberFeedbackTarget) {
+          throw new Error('Feishu returned a repeated cursor while checking for a member reply.')
+        }
+        break
+      }
+      visited.add(next)
       cursor = next
     }
   }
@@ -215,12 +224,17 @@ export async function reconcileQueuedReply(
   inbox: FeishuInbox,
   job: FeishuJob
 ) {
-  if (job.checkExistingReply && !job.nativeReply && !job.firstAttempt && !job.part) {
+  if (
+    job.checkExistingReply &&
+    !job.nativeReply &&
+    (!job.firstAttempt || job.memberFeedbackTarget) &&
+    !job.part
+  ) {
     job.nativeReply = await nativeRequestReply(
       config,
       inbox,
       job,
-      job.deliveryNotice ? undefined : job.replies?.join('')
+      job.deliveryNotice || job.memberFeedbackTarget ? undefined : job.replies?.join('')
     )
     if (job.nativeReply) {
       job.replies = []
