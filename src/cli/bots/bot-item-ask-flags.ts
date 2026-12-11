@@ -59,9 +59,11 @@ function option(value: string): { label: string; detail?: string } {
 export function botItemAskFromFlags(
   { flags, rawArgs }: Pick<HandlerContext, 'flags' | 'rawArgs'>,
   booleanFlags: readonly string[]
-): { questions: AskQuestion[] } | undefined {
+): BotItemAsk | undefined {
   const asks = getRepeatedStringFlag(flags, 'ask')
-  const strays = ['option', 'recommended', 'multi'].filter((name) => flags.has(name))
+  const strays = ['option', 'recommended', 'multi', 'feishu-request'].filter((name) =>
+    flags.has(name)
+  )
   if (asks.length === 0) {
     if (flags.has('ask')) {
       // `--ask ""`: a question with no words is no question, never a quiet plain comment.
@@ -101,16 +103,20 @@ export function botItemAskFromFlags(
   if (questions.map((question) => question.prompt).join('\0') !== asks.join('\0')) {
     fail('Could not read the --ask flags in order; pass each value right after its flag.')
   }
-  return { questions }
+  const request = flags.get('feishu-request')
+  if (request !== undefined && (typeof request !== 'string' || !/^[a-f0-9]{64}$/.test(request))) {
+    fail('--feishu-request requires the request reference supplied by the Feishu connector.')
+  }
+  return { questions, ...(request ? { feishuRequest: request } : {}) }
 }
 
 /** The set's `ask` and `comment`: the decisions with `--comment` as their context, and the same ask as
  *  readable text, which a host without asks keeps as a prose question instead of dropping it. */
 export function botItemAskParams(
-  ask: { questions: AskQuestion[] },
+  ask: BotItemAsk,
   context: string | undefined
 ): { ask: BotItemAsk; comment: string } {
   const trimmed = context?.trim()
-  const full: BotItemAsk = { ...(trimmed ? { context: trimmed } : {}), questions: ask.questions }
+  const full: BotItemAsk = { ...(trimmed ? { context: trimmed } : {}), ...ask }
   return { ask: full, comment: botItemAskText(full) }
 }

@@ -9,10 +9,10 @@ import { larkRequest, sendFeishuReply, sendFeishuTopicReply } from './feishu-tra
 import type { FeishuConfig, FeishuRoute } from './feishu-routing'
 import type { FeishuJob, FeishuInbox } from './feishu-inbox'
 
-export function confirmedMessage(job: FeishuJob, result: unknown) {
+export function confirmedFeishuMessage(chat: string, result: unknown) {
   const message = z.object({
     message_id: z.string().regex(/^om_[\w-]+$/),
-    chat_id: z.literal(job.message.chat_id).optional(),
+    chat_id: z.literal(chat).optional(),
     root_id: z.string().optional(),
     thread_id: z.string().optional()
   })
@@ -20,10 +20,15 @@ export function confirmedMessage(job: FeishuJob, result: unknown) {
   const receipt = parsed.success
     ? parsed.data
     : z.object({ data: z.object({ data: message }) }).parse(result).data
-  if (job.meetingId && !job.liveUntil) {
-    job.published ??= receipt.data.message_id
-  }
   return receipt.data
+}
+
+export function confirmedMessage(job: FeishuJob, result: unknown) {
+  const receipt = confirmedFeishuMessage(job.message.chat_id, result)
+  if (job.meetingId && !job.liveUntil) {
+    job.published ??= receipt.message_id
+  }
+  return receipt
 }
 
 async function sendMeetingPost(config: FeishuConfig, job: FeishuJob, text: string, key: string) {

@@ -1,3 +1,4 @@
+import { itemChoice, itemChoiceJob } from './feishu-item-questions'
 import { sharingDomain } from './feishu-default-groups'
 import { logMatterDecision } from './feishu-matter-recall'
 import { planGroupTurn } from './feishu-group-context'
@@ -137,7 +138,13 @@ export class FeishuInbox {
     raw: unknown,
     source: 'live' | 'history' = 'live'
   ): FeishuJob | undefined {
-    const admitted = routeFeishuMessage(config, raw, this.followed)
+    const choice = itemChoice(config, this, raw)
+    if (choice === null) {
+      return
+    }
+    const admitted = choice
+      ? { message: choice.message, destination: choice.route, ambient: false, memberMention: false }
+      : routeFeishuMessage(config, raw, this.followed)
     if (!admitted) {
       return
     }
@@ -153,6 +160,9 @@ export class FeishuInbox {
       )
     ) {
       return
+    }
+    if (choice) {
+      return this.enqueue(config, itemChoiceJob(message, destination.session), source)
     }
     if (admitted.memberMention) {
       if (source !== 'live') {
@@ -258,6 +268,7 @@ export class FeishuInbox {
   private enqueue(config: FeishuConfig, job: FeishuJob, source: 'live' | 'history') {
     const { message } = job
     if (
+      !job.itemChoice &&
       source === 'live' &&
       message.chat_type === 'group' &&
       message.sender_type === 'user' &&

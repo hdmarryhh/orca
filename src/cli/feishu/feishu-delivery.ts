@@ -1,3 +1,4 @@
+import { deliverItemChoice, feishuAskInstructions } from './feishu-item-questions'
 import { answerMemberMention } from './feishu-member-mention'
 import { sharingDomain } from './feishu-default-groups'
 import { sharedGroupHistory } from './feishu-shared-history'
@@ -45,6 +46,9 @@ export async function deliverFeishuJob(
   reply?: typeof sendFeishuReply
 ): Promise<void> {
   const { message, requestId } = job
+  if (job.itemChoice) {
+    return deliverItemChoice(config, inbox, job, client)
+  }
   const authorized = routeFeishuMessage(config, message, inbox.followed)
   if (job.memberMention) {
     return answerMemberMention(
@@ -192,6 +196,7 @@ export async function deliverFeishuJob(
     const replay = job.phase === 'sending'
     if (!job.prompt) {
       job.prompt = await feishuJobContext(config, authorized.destination, job, target, client)
+      job.prompt += feishuAskInstructions(inbox, job, target, authorized.destination, config)
       job.prompt += await sharedGroupHistory(config, inbox, authorized.destination, job)
       if (job.recreationSummary) {
         job.prompt += `\nPrior matter summary (background): ${JSON.stringify(job.recreationSummary)}`

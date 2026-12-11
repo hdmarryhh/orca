@@ -2,7 +2,10 @@ import { legacyRoutingRequest } from '../../../../feishu/feishu-legacy-provider'
 import { defineMethod, notShared } from '../../core'
 import { FeishuClassifyParams } from '../../../../../shared/rpc-contract/feishu-classify-params'
 import { routingProviderRequest } from '../../../../feishu/feishu-provider-accounts'
+import { FEISHU_QUESTION_METHODS } from './feishu-questions'
+
 export const FEISHU_CLASSIFY_METHODS = [
+  ...FEISHU_QUESTION_METHODS,
   defineMethod({
     name: 'feishu.classify',
     ...notShared('accounts-admin'),

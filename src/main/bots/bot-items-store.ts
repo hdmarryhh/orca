@@ -6,7 +6,7 @@ import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import { BotItemError } from './bot-item-error'
 import { ensureKeptWaitingAsks, hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { migrateBotItems } from './bot-items-schema'
-import { BotItemsOwner } from './bot-items-owner'
+import { BotItemsFeishu } from './bot-items-feishu'
 import {
   BotPrWatchTables,
   type BotPrWatchArmInput,
@@ -26,7 +26,7 @@ const OWED_ATTACHMENT_COMMENTS = `mail = 'owed' AND kind = 'commented'
   AND (json_array_length(data, '$.images') > 0
     OR instr(lower(json_extract(data, '$.text')), '${AGENT_SESSION_ATTACHMENTS_DIR_NAME}') > 0)`
 
-export class BotItemsStore extends BotItemsOwner {
+export class BotItemsStore extends BotItemsFeishu {
   private readonly needsYouCounts = new BotItemNeedsYouCounts(this.db)
   private readonly prWatches = new BotPrWatchTables(this.db, this.readOnly, (write) =>
     this.transaction(write)
@@ -40,7 +40,9 @@ export class BotItemsStore extends BotItemsOwner {
     const access = migrateBotItems(db)
     if (access === 'current') {
       ensureKeptWaitingAsks(db)
-      db.exec(`CREATE INDEX IF NOT EXISTS idx_item_events_comment_request
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_item_feishu_request
+        ON item_events(json_extract(data, '$.ask.feishuRequest')) WHERE json_extract(data, '$.ask.feishuRequest') IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_item_events_comment_request
         ON item_events(item_uid, json_extract(data, '$.requestId'))
         WHERE kind = 'commented' AND json_extract(data, '$.requestId') IS NOT NULL;
         CREATE INDEX IF NOT EXISTS idx_item_events_owed_attachment_comments
