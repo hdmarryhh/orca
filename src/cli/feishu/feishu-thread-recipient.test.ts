@@ -261,9 +261,13 @@ it('routes a verified thread decision to the existing chat once and keeps reject
     expect(
       inbox.receive(config, { ...message, message_id: 'om_peer', mentions: [{ id: 'ou_peer' }] })
     ).toBeUndefined()
-    expect(
-      inbox.receive(config, { ...message, message_id: 'om_visitor', sender_id: 'ou_visitor' })
-    ).toBeUndefined()
+    const visitor = inbox.receive(config, {
+      ...message,
+      message_id: 'om_visitor',
+      sender_id: 'ou_visitor'
+    })!
+    await deliverFeishuJob(config, inbox, visitor, client)
+    expect(inbox.receipt('om_visitor', route.chat, visitor.session)?.linked).toBe(false)
     expect(await run('om_direct', '请整理样稿。', 'om_confirmed')).toBe(true)
     const revoked = inbox.receive(config, { ...message, message_id: 'om_revoked' })!
     await deliverFeishuJob(

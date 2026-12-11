@@ -1,4 +1,5 @@
 import { itemChoice, itemChoiceJob } from './feishu-item-questions'
+import { memberFeedbackBinding } from './feishu-member-feedback'
 import { sharingDomain } from './feishu-default-groups'
 import { logMatterDecision } from './feishu-matter-recall'
 import { planGroupTurn } from './feishu-group-context'
@@ -144,7 +145,8 @@ export class FeishuInbox {
     }
     const admitted = choice
       ? { message: choice.message, destination: choice.route, ambient: false, memberMention: false }
-      : routeFeishuMessage(config, raw, this.followed)
+      : (routeFeishuMessage(config, raw, this.followed) ??
+        (source === 'live' ? memberFeedbackBinding(config, this, raw) : undefined))
     if (!admitted) {
       return
     }
@@ -164,19 +166,20 @@ export class FeishuInbox {
     if (choice) {
       return this.enqueue(config, itemChoiceJob(message, destination.session), source)
     }
-    if (admitted.memberMention) {
+    if ('feedback' in admitted || admitted.memberMention) {
       if (source !== 'live') {
         return
       }
       const job: FeishuJob = {
-        memberMention: true,
+        ...('feedback' in admitted
+          ? { topic: admitted.feedback.id, memberFeedbackTarget: admitted.feedback.session }
+          : { memberMention: true, groupReply: !message.thread_id && !message.root_id }),
         message,
         policy: routeFingerprint(destination),
         session: memberMentionSession(config, destination),
         requestId: randomUUID(),
         received: Date.now(),
-        phase: 'received',
-        groupReply: !message.thread_id && !message.root_id
+        phase: 'received'
       }
       return this.enqueue(config, job, source)
     }

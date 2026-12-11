@@ -1,10 +1,11 @@
+import { isGroupMemberMention } from './feishu-members'
 import { isProviderBinding } from '../../shared/feishu-classifier'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { FeishuInbox } from './feishu-inbox'
 import type { TopicBinding } from './feishu-topics'
+import { memberFeedbackBinding } from './feishu-member-feedback'
 import {
-  isGroupMemberMention,
   selectFeishuRoute,
   feishuEvent,
   type FeishuConfig,
@@ -108,9 +109,10 @@ export async function receiveGroupEvent(
   const destination = selectFeishuRoute(effective, message)
   if (
     destination &&
-    isGroupMemberMention(effective, destination, message) &&
     chat !== config.defaultGroup.templateChat &&
     !inbox.state.defaultGroups?.[groupKey(config, chat)] &&
+    (isGroupMemberMention(effective, destination, message) ||
+      memberFeedbackBinding(effective, inbox, message)) &&
     (await tenant(config.profile, chat).catch(() => undefined)) !== config.defaultGroup.tenantKey
   ) {
     return

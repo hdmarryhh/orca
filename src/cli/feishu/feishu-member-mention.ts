@@ -13,6 +13,25 @@ import {
 } from './feishu-routing'
 import type { sendFeishuReply } from './feishu-transport'
 
+export async function classifyMemberMessage(
+  classifier: NonNullable<FeishuRoute['classifier']>,
+  prompt: string,
+  client: Pick<RuntimeClient, 'call'>
+) {
+  const { session, agent, model, connection } = classifier
+  const binding = isProviderBinding(session)
+    ? { selection: { agent, model, connection } }
+    : { legacySession: session }
+  const { result } = await client.call<{ reply?: string; inputTokens?: number }>(
+    'feishu.classify',
+    { ...binding, inputBudget: FEISHU_ROUTING_TOKENS, prompt },
+    { timeoutMs: 120000 }
+  )
+  return result.inputTokens && result.inputTokens > 0 && result.inputTokens <= FEISHU_ROUTING_TOKENS
+    ? result.reply?.trim()
+    : undefined
+}
+
 export async function answerMemberMention(
   config: FeishuConfig,
   inbox: FeishuInbox,
@@ -44,22 +63,9 @@ export async function answerMemberMention(
           topics: []
         }
       )
-      const { session, agent, model, connection } = route.classifier
-      const binding = isProviderBinding(session)
-        ? { selection: { agent, model, connection } }
-        : { legacySession: session }
-      const response = await client
-        .call<{ reply?: string; inputTokens?: number }>(
-          'feishu.classify',
-          { ...binding, inputBudget: FEISHU_ROUTING_TOKENS, prompt },
-          { timeoutMs: 120000 }
-        )
-        .catch(() => undefined)
-      const result = response?.result
       text =
-        result?.inputTokens && result.inputTokens <= FEISHU_ROUTING_TOKENS && result.reply?.trim()
-          ? result.reply.trim()
-          : '暂时无法使用本群配置的模型，请稍后重新 @ 我。'
+        (await classifyMemberMessage(route.classifier, prompt, client).catch(() => undefined)) ||
+        '暂时无法使用本群配置的模型，请稍后重新 @ 我。'
     }
     queueReply(inbox, job, text)
   }
