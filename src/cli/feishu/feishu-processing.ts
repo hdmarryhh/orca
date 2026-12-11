@@ -9,6 +9,7 @@ export type Processing = {
   reaction?: string
   notice?: string
   attempted?: number
+  noticeText?: string
   failed?: boolean
 }
 const reaction = z.object({ reaction_id: z.string().min(1) })
@@ -53,6 +54,9 @@ export async function processingNotice(profile: string, inbox: FeishuInbox, job:
   ) {
     return
   }
+  if (!status.attempted && /\p{Script=Han}/u.test(job.questionRequest ?? job.message.content)) {
+    status.noticeText = '正在等待这条请求的处理结果。'
+  }
   status.attempted ??= Date.now()
   inbox.save()
   try {
@@ -64,7 +68,7 @@ export async function processingNotice(profile: string, inbox: FeishuInbox, job:
       profile,
       job.message.message_id,
       job.message.chat_type === 'group' && (!!job.message.thread_id || !job.groupReply),
-      'Orca is still working on this request.',
+      status.noticeText ?? 'Orca is still working on this request.',
       key
     )
     status.notice = z

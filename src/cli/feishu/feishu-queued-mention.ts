@@ -126,15 +126,16 @@ export async function deliverMentionNotice(
         ? !!(message.thread_id || message.root_id || route.thread)
         : message.chat_type === 'group'
       const send = reply ?? (notice && threaded ? sendFeishuTopicReply : sendFeishuReply)
+      // Keep the original payload for an unconfirmed send, including across a restart.
+      job.attemptedNotice ??= notice ?? job.queuedMentionText ?? '正在处理别的消息，请稍等。'
       const result = await send(
         config.profile,
         message.message_id,
         threaded,
-        // Older journals used this exact fallback with the same delivery key.
-        notice ?? job.queuedMentionText ?? '正在处理别的消息，请稍等。',
+        job.attemptedNotice,
         key
       )
-      confirmedMessage(job, result)
+      job.mentionReceipt = confirmedMessage(job, result).message_id
       break
     } catch {
       if (notice && ++attempts >= 2) {
