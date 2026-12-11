@@ -21,7 +21,7 @@ export type MentionLine = {
 
 export async function readHistoryPage(
   profile: string,
-  retryTransportErrors: boolean,
+  onError: 'empty' | 'retry-transport' | 'throw',
   suffix: string,
   params?: Record<string, unknown>
 ) {
@@ -36,7 +36,11 @@ export async function readHistoryPage(
     `/open-apis/im/v1/messages${suffix}`,
     ...(params ? ['--params', JSON.stringify(params)] : [])
   ]).catch((error) => {
-    if (retryTransportErrors && !(error instanceof FeishuApiError && error.apiCode !== undefined)) {
+    if (
+      onError === 'throw' ||
+      (onError === 'retry-transport' &&
+        !(error instanceof FeishuApiError && error.apiCode !== undefined))
+    ) {
       throw error
     }
     return undefined
@@ -45,12 +49,21 @@ export async function readHistoryPage(
     .union([z.object({ data }), z.object({ data: z.object({ data }) })])
     .safeParse(raw)
   if (!result.success) {
+    if (onError === 'throw') {
+      throw new Error('Feishu returned an unreadable message history page.')
+    }
     return { rows: [] }
   }
   const envelope = result.data.data
   const page = 'items' in envelope ? envelope : envelope.data
+  if (onError === 'throw' && page.has_more && !page.page_token) {
+    throw new Error('Feishu returned an incomplete message history page.')
+  }
   const rows = page.items.flatMap((item) => {
     const row = historyMessageSchema.safeParse(item)
+    if (!row.success && onError === 'throw') {
+      throw new Error('Feishu returned an unreadable message while checking for replies.')
+    }
     return row.success ? [row.data] : []
   })
   return { rows, next: page.has_more ? page.page_token : undefined }
@@ -135,7 +148,7 @@ export async function readConversationHistory(
     return
   }
   const read = (suffix: string, params?: Record<string, unknown>) =>
-    readHistoryPage(profile, verifyThreadTrigger, suffix, params)
+    readHistoryPage(profile, verifyThreadTrigger ? 'retry-transport' : 'empty', suffix, params)
   const one = async (id?: string) => {
     if (!id || !historyMessageId.test(id)) {
       return

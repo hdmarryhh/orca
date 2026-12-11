@@ -128,9 +128,13 @@ export async function publishFeishuReply(
               key
             )
       const receipt = confirmedMessage(job, response)
+      const memberReply = job.memberMention || !!job.memberFeedbackTarget
+      if (job.memberFeedbackTarget) {
+        job.nativeReply = receipt.message_id
+      }
       if (
         message.chat_type === 'group' &&
-        !job.memberMention &&
+        !memberReply &&
         !job.deliveryNotice &&
         usesGroupContext(route) &&
         !job.meetingId &&
@@ -222,7 +226,7 @@ export async function publishFeishuReply(
       inbox.recordReply(receipt.message_id, {
         sentTo: message.chat_type,
         requestId,
-        linked: job.memberMention || job.deliveryNotice ? false : undefined,
+        linked: memberReply || job.deliveryNotice ? false : undefined,
         thread: receipt.thread_id || message.thread_id || message.root_id || message.message_id,
         root: receipt.root_id || message.root_id,
         chat: message.chat_id,

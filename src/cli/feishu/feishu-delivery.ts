@@ -45,7 +45,7 @@ export async function deliverFeishuJob(
 ): Promise<void> {
   const { message, requestId } = job
   if (job.memberFeedbackTarget) {
-    return deliverMemberFeedback(config, inbox, job, client)
+    return deliverMemberFeedback(config, inbox, job, client, reply)
   }
   if (job.itemChoice) {
     return deliverItemChoice(config, inbox, job, client)

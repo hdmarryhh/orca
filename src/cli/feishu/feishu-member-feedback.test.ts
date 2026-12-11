@@ -3,12 +3,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import { runProcess } from '@orca/process-host'
 import { RuntimeClient } from '../runtime/client'
 import { receiveGroupEvent } from './feishu-default-groups'
 import { deliverFeishuJob } from './feishu-delivery'
 import { FeishuInbox } from './feishu-inbox'
 import { feishuConfig, type FeishuMessage } from './feishu-routing'
-import * as transport from './feishu-transport'
+
+vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
 
 it('delivers a member report only for a verified HAL request in its original bound session', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'feishu-feedback-'))
@@ -41,7 +43,7 @@ it('delivers a member report only for a verified HAL request in its original bou
     sender_id: 'ou_reader',
     message_id: 'om_report',
     thread_id: 'omt_book',
-    content: '看过了。'
+    content: '牛肉'
   }
   const at = Date.UTC(2025, 0, 2)
   const row = {
@@ -62,28 +64,73 @@ it('delivers a member report only for a verified HAL request in its original bou
     parent_id: 'om_opening',
     create_time: at - 60000,
     sender: { sender_type: 'app', id: config.botOpenId },
-    body: { content: JSON.stringify({ text: '请负责印样的同事看完样稿后告诉我。' }) }
+    body: { content: JSON.stringify({ text: '大家想给书签起什么名字？' }) }
   }
   const root = {
     ...row,
     message_id: 'om_opening',
     create_time: at - 120000,
     sender: { sender_type: 'user', id: 'ou_host' },
-    body: { content: JSON.stringify({ text: '请帮我问问纸样。' }) }
+    body: { content: JSON.stringify({ text: '请帮我征集书签名。' }) }
   }
   const client = new RuntimeClient(dir)
   const sent: { id: string; text: string }[] = []
-  let source = request
+  let prior = [request]
   let verdict = 'R1'
   let duringClassification = () => {}
-  vi.spyOn(transport, 'larkRequest').mockImplementation(async (_, args) => {
-    if (args[1] !== 'GET') {
-      throw new Error('Unexpected write')
+  const existing = {
+    ...request,
+    message_id: 'om_existing',
+    parent_id: 'om_report',
+    create_time: at + 1,
+    deleted: false,
+    body: { content: JSON.stringify({ text: '谢谢你的点子！' }) }
+  }
+  const published = new Set<string>()
+  let loseReceipt = true
+  let historyUnavailable = true
+  vi.mocked(runProcess).mockImplementation(async ({ args = [], input }) => {
+    expect(args.slice(-2)).toEqual(['--as', 'bot'])
+    let data
+    if (args.includes('POST')) {
+      expect(args).toContain('/open-apis/im/v1/messages/om_first_member/reply')
+      const { uuid, content, msg_type, reply_in_thread } = JSON.parse(String(input))
+      expect(reply_in_thread).toBe(true)
+      expect(msg_type).toBe('text')
+      expect(JSON.parse(content).text.trim()).toBeTruthy()
+      expect(JSON.parse(content).text).not.toBe('NO_REPLY')
+      expect(uuid).toMatch(/^[a-f0-9]{40}$/)
+      published.add(uuid)
+      if (loseReceipt) {
+        loseReceipt = false
+        throw new Error('Lost reply receipt')
+      }
+      data = { message_id: 'om_ack', chat_id: event.chat_id, thread_id: event.thread_id }
+    } else {
+      expect(args).toContain('GET')
+      if (args.includes('/open-apis/im/v1/messages')) {
+        const params = JSON.parse(args[args.indexOf('--params') + 1]!)
+        expect(params.container_id).toBe('omt_book')
+        if (params.page_size === 50 && row.message_id === 'om_first_member' && historyUnavailable) {
+          historyUnavailable = false
+          throw new Error('History unavailable')
+        }
+        data = { items: [existing, ...prior] }
+      } else {
+        data = {
+          items: [row, root].filter((item) =>
+            args.includes(`/open-apis/im/v1/messages/${item.message_id}`)
+          )
+        }
+      }
     }
-    const items = args[2]?.endsWith('/messages')
-      ? [source]
-      : [row, root].filter((item) => args[2]?.endsWith(`/${item.message_id}`))
-    return { data: { items } }
+    return {
+      code: 0,
+      signal: null,
+      timedOut: false,
+      stderr: '',
+      stdout: JSON.stringify({ ok: true, data })
+    }
   })
   vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
     if (method === 'agent.send') {
@@ -111,7 +158,7 @@ it('delivers a member report only for a verified HAL request in its original bou
       session: 'orca_session_id:book',
       answered: true,
       aliases: ['omt_book'],
-      title: '样稿',
+      title: '书签',
       updated: at,
       operationId: 'fixture'
     }
@@ -139,13 +186,16 @@ it('delivers a member report only for a verified HAL request in its original bou
       thread: 'omt_book',
       message: 'om_report',
       inResponseTo: 'om_question',
-      report: '看过了。'
+      report: '牛肉'
     })
     expect(inbox.state.askSources).toBeUndefined()
     expect(inbox.state.threadBindings).toEqual([topic])
     inbox = new FeishuInbox(dir)
     expect(await receiveGroupEvent(config, inbox, event)).toBeUndefined()
-    expect(inbox.receipt(event.message_id, event.chat_id, admitted!.session)?.linked).toBe(true)
+    expect(inbox.receipt(event.message_id, event.chat_id, admitted!.session)).toMatchObject({
+      linked: true,
+      nativeReply: 'om_existing'
+    })
     expect(inbox.receipt(event.message_id, event.chat_id, topic.route)).toBeUndefined()
     // A directly posted HAL invitation can leave only the original group message in the binding.
     inbox.state.threadBindings = [{ ...topic, aliases: ['om_opening'], answered: undefined }]
@@ -161,7 +211,20 @@ it('delivers a member report only for a verified HAL request in its original bou
     verdict = 'R2'
     const firstMember = await receiveGroupEvent(config, inbox, rootReply)
     expect(firstMember).toBeDefined()
-    await deliverFeishuJob(config, inbox, firstMember!, client)
+    await expect(deliverFeishuJob(config, inbox, firstMember!, client)).rejects.toThrow(
+      'History unavailable'
+    )
+    expect(published.size).toBe(0)
+    await expect(deliverFeishuJob(config, inbox, firstMember!, client)).rejects.toThrow(
+      'Lost reply receipt'
+    )
+    inbox = new FeishuInbox(dir)
+    expect(await receiveGroupEvent(config, inbox, rootReply)).toBeUndefined()
+    await deliverFeishuJob(config, inbox, inbox.state.jobs[0]!, client)
+    expect(
+      inbox.receipt(rootReply.message_id, event.chat_id, firstMember!.session)?.nativeReply
+    ).toBe('om_ack')
+    expect(inbox.receipt('om_ack', event.chat_id, firstMember!.session)?.linked).toBe(false)
     expect(sent.map((s) => s.id)).toEqual(['orca_session_id:book', 'orca_session_id:book'])
     expect(await receiveGroupEvent(config, new FeishuInbox(dir), rootReply)).toBeUndefined()
     // The same parent in a different native root cannot establish the audience.
@@ -177,16 +240,28 @@ it('delivers a member report only for a verified HAL request in its original bou
     row.root_id = ''
     row.parent_id = ''
     inbox.state.threadBindings![0]!.aliases = ['omt_book']
-    const deliver = async (id: string) => {
+    const deliver = async (id: string, content = event.content) => {
       row.message_id = id
-      const job = await receiveGroupEvent(config, inbox, { ...event, message_id: id })
+      row.body.content = JSON.stringify({ text: content })
+      const job = await receiveGroupEvent(config, inbox, { ...event, message_id: id, content })
       await deliverFeishuJob(config, inbox, job!, client)
     }
-    source = { ...request, sender: { sender_type: 'user', id: 'ou_other' } }
-    await deliver('om_human_question')
-    source = request
+    prior = [
+      request,
+      {
+        ...request,
+        message_id: 'om_peer_question',
+        create_time: at - 1000,
+        sender: { sender_type: 'user', id: 'ou_other' },
+        body: { content: JSON.stringify({ text: '中午你想吃什么？' }) }
+      }
+    ]
+    verdict = 'R2'
+    await deliver('om_human_question', '我想吃牛肉')
+    prior = [request]
     verdict = 'IGNORE'
-    await deliver('om_chatter')
+    await deliver('om_chatter', '今天真热')
+    await deliver('om_decision', '我批准，可以发布')
     verdict = 'R1'
     row.sender.id = 'ou_other'
     await deliver('om_identity_mismatch')
@@ -196,6 +271,7 @@ it('delivers a member report only for a verified HAL request in its original bou
     }
     await deliver('om_rebound')
     expect(sent).toHaveLength(2)
+    expect(published.size).toBe(1)
     expect(inbox.state.jobs).toHaveLength(0)
   } finally {
     vi.restoreAllMocks()
