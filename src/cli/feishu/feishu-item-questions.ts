@@ -80,6 +80,14 @@ function active(config: FeishuConfig, inbox: FeishuInbox, source: FeishuAskSourc
     source.expires > Date.now() &&
     route &&
     route.session === source.route &&
+    (source.proof.session === route.session ||
+      inbox.state.threadBindings?.some(
+        (binding) =>
+          binding.route === source.route &&
+          binding.session === source.proof.session &&
+          !binding.meeting &&
+          (!binding.chat || binding.chat === source.origin.chat_id)
+      )) &&
     routeFingerprint(route) === source.policy &&
     route.operators.includes(source.proof.sender) &&
     (!config.defaultGroup ||
