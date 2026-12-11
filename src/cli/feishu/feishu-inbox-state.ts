@@ -1,3 +1,4 @@
+import type { FeishuAskSource } from './feishu-item-questions'
 import type { MentionLine } from './feishu-mention-history'
 import type { MatterQuestion, MatterJob } from './feishu-matter-recall'
 import type { GroupContext } from './feishu-group-context'
@@ -12,6 +13,7 @@ import type { FollowUp } from './feishu-follow-up'
 import type { FeishuMessage } from './feishu-routing'
 
 export type FeishuJob = MatterJob & {
+  itemChoice?: true
   memberMention?: true
   mentionHistory?: MentionLine[]
   imagePaths?: string[]
@@ -67,6 +69,7 @@ export type Receipt = {
 }
 export type Inbox = {
   version: 1
+  askSources?: Record<string, FeishuAskSource>
   questions?: Record<string, MatterQuestion>
   host?: string
   profile?: string

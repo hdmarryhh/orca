@@ -1,3 +1,4 @@
+import { publishItemQuestions } from './feishu-item-questions'
 import { groupConfig, verifyTemplateTenant, receiveGroupEvent } from './feishu-default-groups'
 import { checkFeishuRoutes } from './feishu-check-routes'
 import { classifierReload, registerFeishuListener } from './feishu-classifier-reload'
@@ -60,6 +61,9 @@ async function drain(
       nextScan = Date.now() + 60_000
     }
     if (Date.now() >= nextFollowUp) {
+      await publishItemQuestions(config, inbox, client).catch(() =>
+        console.error('Feishu could not read pending item questions.')
+      )
       queueAlertReminders(config, inbox, Date.now())
       await sendDueFollowUps(config, inbox).catch((error) =>
         console.error('Feishu reminder delivery:', error.message)
@@ -73,10 +77,11 @@ async function drain(
     }
     const sessions = new Set<string>()
     const next = inbox.state.jobs.filter((job) => {
-      if (job.phase === 'held' || sessions.has(job.session)) {
+      const lane = job.itemChoice ? `choice:${job.session}` : job.session
+      if (job.phase === 'held' || sessions.has(lane)) {
         return false
       }
-      sessions.add(job.session)
+      sessions.add(lane)
       return (retries.get(job.requestId)?.at ?? 0) <= Date.now()
     })
     await Promise.all(
