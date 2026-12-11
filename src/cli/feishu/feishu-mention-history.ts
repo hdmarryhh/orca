@@ -17,7 +17,10 @@ export type MentionLine = {
   text: string
   images: string[]
   minutesBefore?: number
+  mentions?: 'trigger' | 'others'
 }
+
+const openIdMention = z.object({ id_type: z.literal('open_id'), id: z.string() })
 
 export async function readHistoryPage(
   profile: string,
@@ -283,10 +286,16 @@ export async function readConversationHistory(
     const label =
       speakers.get(key) ?? `${sender.sender_type === 'user' ? 'member' : 'bot'}${speakers.size}`
     speakers.set(key, label)
+    const mentionsTrigger = row.mentions?.some(
+      (mention) => openIdMention.safeParse(mention).data?.id === message.sender_id
+    )
     lines.push({
       relation: row.message_id === root ? 'root' : row.message_id === quote ? 'quote' : 'previous',
       id: row.message_id,
       speaker: own ? 'HAL' : label,
+      ...(feedback && row.mentions?.length
+        ? { mentions: mentionsTrigger ? 'trigger' : 'others' }
+        : {}),
       ...(verifyThreadTrigger
         ? { minutesBefore: Math.floor((cutoff - row.create_time) / 60_000) }
         : {}),

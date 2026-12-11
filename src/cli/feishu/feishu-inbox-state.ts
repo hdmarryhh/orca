@@ -16,6 +16,7 @@ export type FeishuJob = MatterJob & {
   itemChoice?: true
   memberMention?: true
   memberFeedbackTarget?: string
+  memberClarification?: true
   mentionHistory?: MentionLine[]
   imagePaths?: string[]
   sharingDomain?: string

@@ -1,4 +1,5 @@
 import { AgentSendParams } from '../../shared/rpc-contract/agent-conversation-params'
+import { FeishuClassifyParams } from '../../shared/rpc-contract/feishu-classify-params'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,39 +13,40 @@ import { feishuConfig, type FeishuMessage } from './feishu-routing'
 
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
 
+const config = feishuConfig.parse({
+  botOpenId: 'ou_hal',
+  profile: 'fixture',
+  defaultGroup: { templateChat: 'oc_club', tenantKey: 'club' },
+  routes: [
+    {
+      kind: 'group',
+      chat: 'oc_club',
+      operators: ['ou_host'],
+      session: 'orca_session_id:club',
+      autoTopics: { workspace: 'fixture', agent: 'codex' },
+      classifier: {
+        agent: 'codex',
+        model: 'fixture',
+        connection: 'fixture',
+        session: 'feishu-provider-00000000-0000-0000-0000-000000000001'
+      }
+    }
+  ]
+})
+const event: FeishuMessage = {
+  type: 'im.message.receive_v1',
+  chat_id: 'oc_club',
+  chat_type: 'group',
+  message_type: 'text',
+  sender_type: 'user',
+  sender_id: 'ou_reader',
+  message_id: 'om_report',
+  thread_id: 'omt_book',
+  content: '牛肉'
+}
+
 it('delivers a member report only for a verified HAL request in its original bound session', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'feishu-feedback-'))
-  const config = feishuConfig.parse({
-    botOpenId: 'ou_hal',
-    profile: 'fixture',
-    defaultGroup: { templateChat: 'oc_club', tenantKey: 'club' },
-    routes: [
-      {
-        kind: 'group',
-        chat: 'oc_club',
-        operators: ['ou_host'],
-        session: 'orca_session_id:club',
-        autoTopics: { workspace: 'fixture', agent: 'codex' },
-        classifier: {
-          agent: 'codex',
-          model: 'fixture',
-          connection: 'fixture',
-          session: 'feishu-provider-00000000-0000-0000-0000-000000000001'
-        }
-      }
-    ]
-  })
-  const event: FeishuMessage = {
-    type: 'im.message.receive_v1',
-    chat_id: 'oc_club',
-    chat_type: 'group',
-    message_type: 'text',
-    sender_type: 'user',
-    sender_id: 'ou_reader',
-    message_id: 'om_report',
-    thread_id: 'omt_book',
-    content: '牛肉'
-  }
   const at = Date.UTC(2025, 0, 2)
   const row = {
     chat_id: event.chat_id,
@@ -272,6 +274,169 @@ it('delivers a member report only for a verified HAL request in its original bou
     await deliver('om_rebound')
     expect(sent).toHaveLength(2)
     expect(published.size).toBe(1)
+    expect(inbox.state.jobs).toHaveLength(0)
+  } finally {
+    vi.restoreAllMocks()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('answers the invited member from the public post once without opening a business turn', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'feishu-clarification-'))
+  const at = Date.UTC(2025, 0, 2)
+  const member = {
+    ...event,
+    message_id: 'om_clarify',
+    root_id: 'om_book',
+    reply_to: 'om_book',
+    content: '啊？你要干啥？'
+  }
+  const row = {
+    message_id: member.message_id,
+    chat_id: member.chat_id,
+    thread_id: member.thread_id,
+    root_id: member.root_id,
+    parent_id: member.reply_to,
+    create_time: at,
+    msg_type: 'text',
+    sender: { sender_type: 'user', id: member.sender_id },
+    body: { content: JSON.stringify({ text: member.content }) }
+  }
+  const invitation = {
+    ...row,
+    message_id: 'om_invitation',
+    msg_type: 'post',
+    create_time: at - 21 * 60_000,
+    sender: { sender_type: 'app', id_type: 'app_id', id: 'cli_club', open_bot_id: 'ou_hal' },
+    mentions: [{ id_type: 'open_id', id: 'ou_reader', key: '@_user_1' }],
+    body: {
+      content: JSON.stringify({
+        title: '周末读书会',
+        content: [
+          [
+            { tag: 'at', user_id: '@_user_1', user_name: '小林' },
+            { tag: 'text', text: '，麻烦确认图书馆周六最晚几点可以入馆。' }
+          ],
+          [{ tag: 'text', text: '我们要把截止时间印在读书会通知上。' }]
+        ]
+      })
+    }
+  }
+  const peer = {
+    ...row,
+    message_id: 'om_peer',
+    create_time: at - 1000,
+    sender: { sender_type: 'user', id: 'ou_peer' },
+    body: { content: JSON.stringify({ text: '小林，你能帮我看看外套的尺码吗？' }) }
+  }
+  const answer = '我想确认图书馆周六最晚几点可以入馆，好把时间印在读书会通知上。'
+  const posted = new Map<string, string>()
+  let peers: (typeof peer)[] = []
+  let verdict = 'CLARIFY R1'
+  const client = new RuntimeClient(dir)
+  vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
+    if (method !== 'feishu.classify') {
+      throw new Error('Unexpected business RPC')
+    }
+    const prompt = FeishuClassifyParams.parse(params).prompt!
+    const context = JSON.parse(prompt.split('\n').at(-1)!)
+    if (context.question) {
+      expect(context.question).toBe(member.content)
+      expect(context.message.text).toContain('印在读书会通知上')
+      expect(prompt).not.toContain('外套')
+      expect(prompt).not.toContain('PRIVATE')
+    } else {
+      expect(context.recent[0]).toMatchObject({
+        speaker: 'HAL',
+        mentions: invitation.mentions[0]!.id === member.sender_id ? 'trigger' : 'others',
+        minutesBefore: 21
+      })
+      expect(prompt).not.toContain(member.sender_id)
+    }
+    return {
+      id: 'fixture',
+      ok: true,
+      _meta: { runtimeId: 'fixture' },
+      result: { reply: context.question ? answer : verdict, inputTokens: 180 }
+    }
+  })
+  vi.mocked(runProcess).mockImplementation(async ({ args = [], input }) => {
+    expect(args.slice(-2)).toEqual(['--as', 'bot'])
+    let data
+    if (args.includes('POST')) {
+      expect(args).toContain('/open-apis/im/v1/messages/om_clarify/reply')
+      const post = JSON.parse(String(input))
+      expect(post.reply_in_thread).toBe(true)
+      posted.set(post.uuid, JSON.parse(post.content).text)
+      throw new Error('Lost send receipt')
+    }
+    expect(args).toContain('GET')
+    if (args.includes('/open-apis/im/v1/messages')) {
+      const existing = {
+        ...invitation,
+        msg_type: 'text',
+        message_id: 'om_answer',
+        parent_id: 'om_clarify',
+        create_time: at + 1,
+        deleted: false,
+        body: { content: JSON.stringify({ text: answer }) }
+      }
+      data = { items: [...(posted.size ? [existing] : []), ...peers, invitation] }
+    } else {
+      data = { items: args.includes(`/open-apis/im/v1/messages/${row.message_id}`) ? [row] : [] }
+    }
+    return {
+      code: 0,
+      signal: null,
+      timedOut: false,
+      stderr: '',
+      stdout: JSON.stringify({ ok: true, data })
+    }
+  })
+  try {
+    let inbox = new FeishuInbox(dir)
+    const topic = {
+      id: 'book',
+      route: 'orca_session_id:club',
+      chat: member.chat_id,
+      operator: 'ou_host',
+      session: 'orca_session_id:book',
+      aliases: ['om_book'],
+      title: 'PRIVATE',
+      updated: at,
+      operationId: 'fixture'
+    }
+    inbox.state.threadBindings = [topic]
+    const receive = async (id: string) => {
+      row.message_id = id
+      return (await receiveGroupEvent(config, inbox, {
+        ...member,
+        message_id: id,
+        reply_to: row.parent_id
+      }))!
+    }
+    const job = await receive(member.message_id)
+    await expect(deliverFeishuJob(config, inbox, job, client)).rejects.toThrow('Lost send receipt')
+    expect([...posted.values()]).toEqual([answer])
+    inbox = new FeishuInbox(dir)
+    await deliverFeishuJob(config, inbox, inbox.state.jobs[0]!, client)
+    expect(inbox.receipt(member.message_id, member.chat_id, job.session)).toMatchObject({
+      linked: false,
+      nativeReply: 'om_answer'
+    })
+    expect(await receive(member.message_id)).toBeUndefined()
+    invitation.mentions[0]!.id = 'ou_namesake'
+    await deliverFeishuJob(config, inbox, await receive('om_namesake'), client)
+    invitation.mentions[0]!.id = member.sender_id
+    peers = [peer]
+    verdict = 'CLARIFY R2'
+    await deliverFeishuJob(config, inbox, await receive('om_peer_question'), client)
+    verdict = 'CLARIFY R1'
+    row.parent_id = peer.message_id
+    await deliverFeishuJob(config, inbox, await receive('om_quoted_peer'), client)
+    expect([...posted.values()]).toEqual([answer])
+    expect(inbox.state.threadBindings).toEqual([topic])
+    expect(inbox.state.askSources).toBeUndefined()
     expect(inbox.state.jobs).toHaveLength(0)
   } finally {
     vi.restoreAllMocks()
