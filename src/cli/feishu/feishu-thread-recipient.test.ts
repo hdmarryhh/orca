@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest'
 import { RuntimeClient } from '../runtime/client'
 import { groupConfig, receiveGroupEvent } from './feishu-default-groups'
 import { deliverFeishuJob } from './feishu-delivery'
+import type { HistoryMessage } from './feishu-history-message'
 import { FeishuInbox } from './feishu-inbox'
 import { feishuConfig } from './feishu-routing'
 import * as transport from './feishu-transport'
@@ -73,6 +74,7 @@ it('routes a verified thread decision to the existing chat once and keeps reject
   const asRow = (id: string, minutes: number, sender: typeof root.sender, text: string) => ({
     ...root,
     message_id: id,
+    msg_type: 'text',
     create_time: later - minutes * 60_000,
     sender,
     body: { content: JSON.stringify({ text }) }
@@ -92,6 +94,7 @@ it('routes a verified thread decision to the existing chat once and keeps reject
     asRow('om_question', 62, root.sender, '也请列一下准备情况。')
   ]
   let additional: typeof delayed = []
+  let nativeFields: Partial<HistoryMessage> = {}
   let trigger = {
     ...root,
     message_id: message.message_id,
@@ -115,7 +118,14 @@ it('routes a verified thread decision to the existing chat once and keeps reject
       }
     }
     return {
-      data: { items: id === root.message_id ? [root] : id === trigger.message_id ? [trigger] : [] }
+      data: {
+        items:
+          id === root.message_id
+            ? [root]
+            : id === trigger.message_id
+              ? [{ ...trigger, ...nativeFields }]
+              : []
+      }
     }
   })
   try {
@@ -157,6 +167,7 @@ it('routes a verified thread decision to the existing chat once and keeps reject
     const targets: string[] = []
     const prompts: string[] = []
     let verdict = 'CONTINUE'
+    let businessReply = 'NO_REPLY'
     vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
       const row = JSON.parse(JSON.stringify(params))
       if (method === 'feishu.classify') {
@@ -175,7 +186,7 @@ it('routes a verified thread decision to the existing chat once and keeps reject
             ? { reply: verdict, inputTokens: 400 }
             : method === 'agent.send'
               ? { status: 'accepted' }
-              : { status: 'done', turn: 'own', outcome: 'success', reply: 'NO_REPLY' }
+              : { status: 'done', turn: 'own', outcome: 'success', reply: businessReply }
       }
     })
     const run = async (
@@ -206,10 +217,14 @@ it('routes a verified thread decision to the existing chat once and keeps reject
         )
         expect(inbox.receipt(id, route.chat, route.session)).toBeUndefined()
       }
-      await deliverFeishuJob(config, inbox, job, client)
+      await deliverFeishuJob(config, inbox, job, client, async (_profile, anchor) => ({
+        data: { message_id: `om_reply_${anchor}`, chat_id: chat, thread_id: message.thread_id }
+      }))
       inbox = new FeishuInbox(dir)
       expect(inbox.receive(config, event)).toBeUndefined()
-      return inbox.receipt(id, route.chat, route.session)?.linked
+      const receipt = inbox.receipt(id, route.chat, route.session)
+      expect(receipt?.requestId).toBe(job.requestId)
+      return receipt?.linked
     }
     expect(await run(message.message_id, message.content)).toBe(true)
     const snapshot = JSON.parse(prompts[0]!.split('\n').at(-1)!)
@@ -293,6 +308,55 @@ it('routes a verified thread decision to the existing chat once and keeps reject
     expect(await run('om_echo', request)).toBe(false)
     expect(prompts).toHaveLength(10)
     expect(targets).toEqual(Array(3).fill('orca_session_id:booklet'))
+
+    root.sender = { sender_type: 'user', id: 'ou_colleague' }
+    root.create_time = later - 11 * 3600_000
+    root.msg_type = 'image'
+    root.body.content = JSON.stringify({ image_key: 'img_fixture' })
+    const status = 'MR 已经合并，继续'
+    const authors = { ...app, open_bot_id: config.botOpenId }
+    additional = [
+      asRow('om_progress', 70, authors, '已安排核对重复寄送。最终签收数量还有待实测。'),
+      asRow('om_confirmed', 192, authors, '我在实现按清单补寄，会在这个话题报告验证结果。'),
+      asRow('om_task', 193, trigger.sender, '按这个方案做，避免重复寄送。')
+    ]
+    vi.setSystemTime(later + 631)
+    nativeFields = { updated: true, update_time: later + 169 }
+    businessReply = '我继续核对签收结果。'
+    verdict = 'R3'
+    expect(await run('om_merge_update', status)).toBe(true)
+    expect(targets.slice(3)).toEqual(['orca_session_id:booklet'])
+    const recipients = JSON.parse(prompts.at(-1)!.split('\n').at(-1)!)
+    expect(recipients.recent.at(-1)).toMatchObject({ turn: 'R3', sender: 'HAL' })
+    expect(
+      inbox.state.threadBindings?.find((topic) => topic.session === 'orca_session_id:booklet')
+        ?.exchanges
+    ).toEqual([
+      {
+        request: status,
+        answer: businessReply,
+        message: 'om_merge_update',
+        reply: 'om_reply_om_merge_update'
+      }
+    ])
+
+    const decisions = prompts.length
+    const rejected: Partial<HistoryMessage>[] = [
+      { body: { content: JSON.stringify({ text: '小林，请继续' }) } },
+      { update_time: later + 632 },
+      { update_time: undefined },
+      { mentions: [{ id: 'ou_colleague' }] },
+      { parent_id: 'om_changed_parent' },
+      { thread_id: 'omt_else' },
+      { sender: { sender_type: 'user', id: 'ou_else' } },
+      { deleted: true }
+    ]
+    for (const [i, fields] of rejected.entries()) {
+      nativeFields = { updated: true, update_time: later + 169, ...fields }
+      expect(await run(`om_mismatch_${i}`, status)).toBe(false)
+    }
+    expect(prompts).toHaveLength(decisions)
+    expect(targets).toHaveLength(4)
   } finally {
     vi.useRealTimers()
     transportCall.mockRestore()

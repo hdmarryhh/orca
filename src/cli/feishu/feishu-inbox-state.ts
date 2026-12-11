@@ -59,6 +59,7 @@ export type FeishuJob = MatterJob & {
   firstAttempt?: number
 }
 export type Receipt = {
+  requestId?: string
   sentTo?: 'group' | 'p2p'
   thread?: string
   root?: string
