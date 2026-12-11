@@ -47,6 +47,8 @@ it('delivers a member report only for a verified HAL request in its original bou
   const row = {
     chat_id: event.chat_id,
     thread_id: event.thread_id,
+    root_id: '',
+    parent_id: '',
     message_id: event.message_id,
     msg_type: 'text',
     create_time: at,
@@ -56,9 +58,18 @@ it('delivers a member report only for a verified HAL request in its original bou
   const request = {
     ...row,
     message_id: 'om_question',
+    root_id: 'om_opening',
+    parent_id: 'om_opening',
     create_time: at - 60000,
     sender: { sender_type: 'app', id: config.botOpenId },
     body: { content: JSON.stringify({ text: '请负责印样的同事看完样稿后告诉我。' }) }
+  }
+  const root = {
+    ...row,
+    message_id: 'om_opening',
+    create_time: at - 120000,
+    sender: { sender_type: 'user', id: 'ou_host' },
+    body: { content: JSON.stringify({ text: '请帮我问问纸样。' }) }
   }
   const client = new RuntimeClient(dir)
   const sent: { id: string; text: string }[] = []
@@ -69,7 +80,10 @@ it('delivers a member report only for a verified HAL request in its original bou
     if (args[1] !== 'GET') {
       throw new Error('Unexpected write')
     }
-    return { data: { items: args[2]?.endsWith('/messages') ? [source] : [row] } }
+    const items = args[2]?.endsWith('/messages')
+      ? [source]
+      : [row, root].filter((item) => args[2]?.endsWith(`/${item.message_id}`))
+    return { data: { items } }
   })
   vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
     if (method === 'agent.send') {
@@ -133,6 +147,36 @@ it('delivers a member report only for a verified HAL request in its original bou
     expect(await receiveGroupEvent(config, inbox, event)).toBeUndefined()
     expect(inbox.receipt(event.message_id, event.chat_id, admitted!.session)?.linked).toBe(true)
     expect(inbox.receipt(event.message_id, event.chat_id, topic.route)).toBeUndefined()
+    // A directly posted HAL invitation can leave only the original group message in the binding.
+    inbox.state.threadBindings = [{ ...topic, aliases: ['om_opening'], answered: undefined }]
+    const rootReply = {
+      ...event,
+      message_id: 'om_first_member',
+      root_id: 'om_opening',
+      reply_to: 'om_opening'
+    }
+    row.message_id = rootReply.message_id
+    row.root_id = root.message_id
+    row.parent_id = root.message_id
+    verdict = 'R2'
+    const firstMember = await receiveGroupEvent(config, inbox, rootReply)
+    expect(firstMember).toBeDefined()
+    await deliverFeishuJob(config, inbox, firstMember!, client)
+    expect(sent.map((s) => s.id)).toEqual(['orca_session_id:book', 'orca_session_id:book'])
+    expect(await receiveGroupEvent(config, new FeishuInbox(dir), rootReply)).toBeUndefined()
+    // The same parent in a different native root cannot establish the audience.
+    row.message_id = 'om_other_root'
+    row.root_id = 'om_unbound'
+    const parentOnly = await receiveGroupEvent(config, inbox, {
+      ...rootReply,
+      root_id: undefined,
+      message_id: row.message_id
+    })
+    await deliverFeishuJob(config, inbox, parentOnly!, client)
+    expect(inbox.receipt(row.message_id, event.chat_id, parentOnly!.session)?.linked).toBe(false)
+    row.root_id = ''
+    row.parent_id = ''
+    inbox.state.threadBindings![0]!.aliases = ['omt_book']
     const deliver = async (id: string) => {
       row.message_id = id
       const job = await receiveGroupEvent(config, inbox, { ...event, message_id: id })
@@ -151,7 +195,7 @@ it('delivers a member report only for a verified HAL request in its original bou
       inbox.state.threadBindings![0]!.session = 'orca_session_id:replacement'
     }
     await deliver('om_rebound')
-    expect(sent).toHaveLength(1)
+    expect(sent).toHaveLength(2)
     expect(inbox.state.jobs).toHaveLength(0)
   } finally {
     vi.restoreAllMocks()

@@ -99,7 +99,7 @@ export async function readMentionHistory(
   received: number
 ) {
   return boundedMentionHistory(
-    (await readConversationHistory(config, message, received, 'mention')) ?? []
+    (await readConversationHistory(config, message, received, 'mention'))?.lines ?? []
   )
 }
 
@@ -154,6 +154,7 @@ export async function readConversationHistory(
     (!message.thread_id ||
       !trigger ||
       trigger.thread_id !== message.thread_id ||
+      (feedback && selectFeishuRoute(config, { ...message, root_id: trigger.root_id }) !== route) ||
       trigger.sender.sender_type !== 'user' ||
       trigger.sender.id !== message.sender_id ||
       ((feedback || trigger.updated) && !matchesReceivedText(trigger, message)) ||
@@ -282,5 +283,5 @@ export async function readConversationHistory(
       break
     }
   }
-  return lines
+  return { lines, anchors: { root_id: trigger?.root_id, reply_to: trigger?.parent_id } }
 }

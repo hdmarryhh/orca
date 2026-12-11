@@ -10,21 +10,30 @@ import {
   memberMentionSession,
   routeFingerprint,
   selectFeishuRoute,
-  type FeishuConfig
+  type FeishuConfig,
+  type FeishuMessage
 } from './feishu-routing'
 import { matchingTopics } from './feishu-topics'
 
-export function memberFeedbackBinding(config: FeishuConfig, inbox: FeishuInbox, raw: unknown) {
-  const message = feishuEvent.safeParse(raw).data
-  if (!message?.thread_id) {
+export function memberFeedbackBinding(
+  config: FeishuConfig,
+  inbox: FeishuInbox,
+  raw: unknown,
+  native?: Pick<FeishuMessage, 'root_id' | 'reply_to'>
+) {
+  const event = feishuEvent.safeParse(raw).data
+  if (!event?.thread_id) {
     return
   }
+  const message = native ? { ...event, root_id: native.root_id, reply_to: native.reply_to } : event
   const destination = selectFeishuRoute(config, message)
   if (!destination || !isMemberFeedbackCandidate(config, destination, message)) {
     return
   }
   const matches = matchingTopics(inbox, destination.session, message)
   const topic = matches[0]
+  // A live parent can nominate a root-only binding until Feishu supplies the canonical root.
+  const root = message.root_id || (!native && message.reply_to)
   if (
     matches.length === 1 &&
     topic?.session &&
@@ -35,7 +44,7 @@ export function memberFeedbackBinding(config: FeishuConfig, inbox: FeishuInbox, 
           JSON.stringify([message.chat_id, null]))) &&
     topic.operator &&
     destination.operators.includes(topic.operator) &&
-    topic.aliases.includes(message.thread_id)
+    (topic.aliases.includes(event.thread_id) || (root && topic.aliases.includes(root)))
   ) {
     return {
       message,
@@ -53,8 +62,8 @@ export async function deliverMemberFeedback(
   client: Pick<RuntimeClient, 'call'>
 ) {
   const { message } = job
-  const current = () => {
-    const match = memberFeedbackBinding(config, inbox, message)
+  const current = (native?: Pick<FeishuMessage, 'root_id' | 'reply_to'>) => {
+    const match = memberFeedbackBinding(config, inbox, message, native)
     return match &&
       match.feedback.id === job.topic &&
       match.feedback.session === job.memberFeedbackTarget &&
@@ -63,20 +72,20 @@ export async function deliverMemberFeedback(
       ? match
       : undefined
   }
-  const bound = current()
+  const replay = job.phase === 'sending'
+  const bound = current(replay ? message : undefined)
   if (!bound?.destination.classifier) {
     return inbox.finish(job, false)
   }
-  const replay = job.phase === 'sending'
   if (!replay) {
     const history = await readConversationHistory(config, message, job.received, {
       botReplies: bound.feedback.botReplies,
       memberFeedback: true
     })
-    if (!history?.some((line) => line.speaker === 'HAL') || !current()) {
+    if (!history?.lines.some((line) => line.speaker === 'HAL') || !current(history.anchors)) {
       return inbox.finish(job, false)
     }
-    const recent = history
+    const recent = history.lines
       .toReversed()
       .sort((a, b) => (b.minutesBefore ?? 0) - (a.minutesBefore ?? 0))
       .map((line, index) => ({
@@ -98,7 +107,11 @@ export async function deliverMemberFeedback(
     )
     const answer = await classifyMemberMessage(bound.destination.classifier, prompt, client)
     const request = recent.find((line) => line.turn === answer && line.speaker === 'HAL')
-    if (!request || !snapshot.recent.some((line) => line.turn === answer) || !current()) {
+    if (
+      !request ||
+      !snapshot.recent.some((line) => line.turn === answer) ||
+      !current(history.anchors)
+    ) {
       return inbox.finish(job, false)
     }
     job.prompt = [
@@ -114,6 +127,7 @@ export async function deliverMemberFeedback(
         excerpted: snapshot.message.text !== message.content || undefined
       })
     ].join('\n')
+    job.message = { ...message, ...history.anchors }
     job.phase = 'sending'
     inbox.save()
   }
