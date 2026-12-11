@@ -19,6 +19,8 @@ export type FeishuJob = MatterJob & {
   imagePaths?: string[]
   sharingDomain?: string
   mentionNotice?: string
+  mentionReceipt?: string
+  attemptedNotice?: string
   queuedBehind?: string
   queuedMentionText?: string
   alertStage?: { anchor: string; rule: string; stage: number }
@@ -53,12 +55,17 @@ export type FeishuJob = MatterJob & {
   session: string
   requestId: string
   received: number
-  phase: 'received' | 'sending' | 'waiting' | 'replying' | 'held'
+  phase: 'received' | 'sending' | 'waiting' | 'checking' | 'replying' | 'held'
+  replyCheck?: { after: number; reason: 'shared' | 'empty' | 'unconfirmed' }
+  nativeReply?: string
+  checkExistingReply?: boolean
+  deliveryNotice?: boolean
   replies?: string[]
   part?: number
   firstAttempt?: number
 }
 export type Receipt = {
+  nativeReply?: string
   requestId?: string
   sentTo?: 'group' | 'p2p'
   thread?: string

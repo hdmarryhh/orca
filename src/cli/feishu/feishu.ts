@@ -77,6 +77,9 @@ async function drain(
     }
     const sessions = new Set<string>()
     const next = inbox.state.jobs.filter((job) => {
+      if (job.phase === 'checking' && job.replyCheck && job.replyCheck.after > Date.now()) {
+        return false
+      }
       const lane = job.itemChoice ? `choice:${job.session}` : job.session
       if (job.phase === 'held' || sessions.has(lane)) {
         return false

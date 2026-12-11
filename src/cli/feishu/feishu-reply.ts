@@ -131,6 +131,7 @@ export async function publishFeishuReply(
       if (
         message.chat_type === 'group' &&
         !job.memberMention &&
+        !job.deliveryNotice &&
         usesGroupContext(route) &&
         !job.meetingId &&
         !job.eventKey &&
@@ -185,7 +186,7 @@ export async function publishFeishuReply(
       const topic = inbox.state.threadBindings?.find(
         (t) => t.id === job.topic && t.route === job.session
       )
-      if (topic) {
+      if (topic && !job.deliveryNotice) {
         topic.answered = true
         topic.chat ??= message.chat_id
         topic.operator ??= message.sender_id
@@ -220,7 +221,8 @@ export async function publishFeishuReply(
       }
       inbox.recordReply(receipt.message_id, {
         sentTo: message.chat_type,
-        linked: job.memberMention ? false : undefined,
+        requestId,
+        linked: job.memberMention || job.deliveryNotice ? false : undefined,
         thread: receipt.thread_id || message.thread_id || message.root_id || message.message_id,
         root: receipt.root_id || message.root_id,
         chat: message.chat_id,

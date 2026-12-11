@@ -1,3 +1,4 @@
+import { prepareAgentReply, reconcileQueuedReply, requestNotice } from './feishu-request-reply'
 import { deliverItemChoice, feishuAskInstructions } from './feishu-item-questions'
 import { answerMemberMention } from './feishu-member-mention'
 import { sharingDomain } from './feishu-default-groups'
@@ -10,22 +11,18 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { answerMatterQuestion, askMatter } from './feishu-matter-recall'
 import { currentAlertStage } from './feishu-alert-rules'
 import { advanceMinutes } from './feishu-meeting-minutes'
-import { startProcessing, endProcessing, processingNotice } from './feishu-processing'
+import { startProcessing, endProcessing } from './feishu-processing'
 import { resolveTopicSession } from './feishu-topics'
 import { feishuAlertCommand } from './feishu-alerts'
 import { meetingDocumentContext } from './feishu-meeting-documents'
 import { acceptsContinuation, rememberContinuation } from './feishu-continuation'
-import { trackingPrompt, applyTrackingAnswer } from './feishu-tracking'
+import { trackingPrompt } from './feishu-tracking'
 import { meetingCommand } from './feishu-meetings'
 import type { sendFeishuReply } from './feishu-transport'
 import { feishuActionPlan, executeFeishuAction } from './feishu-actions'
 import { followUpCommand } from './feishu-follow-up'
 import { publishFeishuReply, queueReply } from './feishu-reply'
-import { quietBotResultText } from '../../shared/bot-quiet-result'
-import type {
-  AgentSendResult,
-  AgentWaitResult
-} from '../../shared/agent-conversations/agent-conversation-contracts'
+import type { AgentSendResult } from '../../shared/agent-conversations/agent-conversation-contracts'
 import type { RuntimeClient } from '../runtime/client'
 import { feishuJobContext } from './feishu-context'
 import {
@@ -247,40 +244,12 @@ export async function deliverFeishuJob(
       if (job.processing) {
         job.processing.failed = true
       }
-      queueReply(inbox, job, 'Orca declined this request. Check the dedicated chat in Orca.')
+      job.deliveryNotice = true
+      queueReply(inbox, job, requestNotice(job, 'refused'))
     }
   }
-  if (job.phase === 'waiting') {
-    const { result } = await client.call<AgentWaitResult>(
-      'agent.wait',
-      { requestId, timeoutMs: 4000, includeReply: true },
-      { timeoutMs: 14000 }
-    )
-    if (result.status === 'timed_out') {
-      await processingNotice(config.profile, inbox, job)
-      return
-    }
-    if (job.processing) {
-      job.processing.failed = result.status === 'done' && result.outcome === 'failure'
-    }
-    const text =
-      result.status === 'done' &&
-      result.turn === 'own' &&
-      result.outcome === 'success' &&
-      result.reply !== undefined
-        ? quietBotResultText(
-            authorized.destination.tracking && !job.liveUntil
-              ? applyTrackingAnswer(
-                  config,
-                  inbox,
-                  job,
-                  authorized.destination.tracking,
-                  result.reply
-                )
-              : result.reply
-          )
-        : 'Orca could not return a separate answer for this request. Check the dedicated chat in Orca.'
-    queueReply(inbox, job, text)
+  if (job.phase === 'checking' || job.phase === 'waiting') {
+    await prepareAgentReply(config, authorized.destination, inbox, job, client)
   }
   if (job.phase !== 'replying') {
     return
@@ -291,11 +260,14 @@ export async function deliverFeishuJob(
     inbox.finish(job, false)
     return
   }
+  await reconcileQueuedReply(config, inbox, job)
   await endProcessing(config.profile, inbox, job)
   await publishFeishuReply(config, authorized.destination, inbox, job, reply)
   if (incident) {
     incident.stage++
   }
-  rememberContinuation(inbox, authorized.destination, job)
+  if (!job.deliveryNotice) {
+    rememberContinuation(inbox, authorized.destination, job)
+  }
   inbox.finish(job, !job.clarifying)
 }

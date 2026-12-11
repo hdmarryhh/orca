@@ -285,6 +285,7 @@ export class FeishuInbox {
     this.state.receipts[
       job.eventKey ?? this.receiptKey(job.message.message_id, job.message.chat_id, job.session)
     ] = {
+      nativeReply: job.nativeReply,
       requestId: job.requestId,
       linked,
       chat: job.message.chat_id,

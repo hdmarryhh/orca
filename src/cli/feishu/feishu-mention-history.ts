@@ -23,7 +23,7 @@ export type MentionLine = {
   minutesBefore?: number
 }
 
-async function messages(
+export async function readHistoryPage(
   profile: string,
   retryTransportErrors: boolean,
   suffix: string,
@@ -61,7 +61,7 @@ async function messages(
 }
 
 async function precedingPage(
-  read: (suffix: string, params?: Record<string, unknown>) => ReturnType<typeof messages>,
+  read: (suffix: string, params?: Record<string, unknown>) => ReturnType<typeof readHistoryPage>,
   container: Record<string, unknown>,
   cutoff: number,
   limit: number
@@ -141,7 +141,7 @@ export async function readConversationHistory(
     return
   }
   const read = (suffix: string, params?: Record<string, unknown>) =>
-    messages(profile, verifyThreadTrigger, suffix, params)
+    readHistoryPage(profile, verifyThreadTrigger, suffix, params)
   const one = async (id?: string) => {
     if (!id || !historyMessageId.test(id)) {
       return
