@@ -84,9 +84,11 @@ export async function prepareThreadRecipient(
     return true
   }
   const terms = matterWords(message.content.slice(0, 480)).sort((a, b) => b.length - a.length)
-  const history = await readConversationHistory(config, message, job.received, {
-    botReplies: topic.botReplies ?? []
-  })
+  const history = (
+    await readConversationHistory(config, message, job.received, {
+      botReplies: topic.botReplies ?? []
+    })
+  )?.lines
   if (!history) {
     logMatterDecision(job, 'unverified-thread', 0, 0)
     inbox.finish(job, false)
