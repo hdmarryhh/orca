@@ -281,7 +281,7 @@ it('delivers a member report only for a verified HAL request in its original bou
   }
 })
 
-it('answers the invited member from the public post once without opening a business turn', async () => {
+it('records only the confirmed public clarification in its bound session across lost receipts', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'feishu-clarification-'))
   const at = Date.UTC(2025, 0, 2)
   const member = {
@@ -330,11 +330,37 @@ it('answers the invited member from the public post once without opening a busin
     body: { content: JSON.stringify({ text: '小林，你能帮我看看外套的尺码吗？' }) }
   }
   const answer = '我想确认图书馆周六最晚几点可以入馆，好把时间印在读书会通知上。'
+  const earlierAnswer = '想把周六最后入馆时间写进通知，你只需要告诉我几点截止。'
+  const nativeReplies = new Map([['om_already_answered', earlierAnswer]])
   const posted = new Map<string, string>()
+  const records = new Map<string, { id: string; text: string }>()
+  let afterPost = () => {}
   let peers: (typeof peer)[] = []
   let verdict = 'CLARIFY R1'
   const client = new RuntimeClient(dir)
-  vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
+  vi.spyOn(client, 'call').mockImplementation(async (method, params, options) => {
+    if (method === 'agent.send') {
+      const id = options?.orchestrationRequestId
+      if (!id) {
+        throw new Error('Missing feedback request ID')
+      }
+      const record = AgentSendParams.parse(params)
+      if (options?.orchestrationReplayOnly) {
+        expect(records.get(id)).toEqual(record)
+      } else {
+        expect(records.has(id)).toBe(false)
+        records.set(id, record)
+        if (row.message_id === 'om_clarify') {
+          throw new Error('Lost context receipt')
+        }
+      }
+      return {
+        id: 'fixture',
+        ok: true,
+        _meta: { runtimeId: 'fixture' },
+        result: { status: 'accepted' }
+      }
+    }
     if (method !== 'feishu.classify') {
       throw new Error('Unexpected business RPC')
     }
@@ -364,25 +390,37 @@ it('answers the invited member from the public post once without opening a busin
     expect(args.slice(-2)).toEqual(['--as', 'bot'])
     let data
     if (args.includes('POST')) {
-      expect(args).toContain('/open-apis/im/v1/messages/om_clarify/reply')
+      expect(['om_clarify', 'om_fresh_question', 'om_rebound_question']).toContain(row.message_id)
+      expect(args).toContain(`/open-apis/im/v1/messages/${row.message_id}/reply`)
       const post = JSON.parse(String(input))
       expect(post.reply_in_thread).toBe(true)
-      posted.set(post.uuid, JSON.parse(post.content).text)
-      throw new Error('Lost send receipt')
-    }
-    expect(args).toContain('GET')
-    if (args.includes('/open-apis/im/v1/messages')) {
-      const existing = {
+      expect(posted.has(post.uuid)).toBe(false)
+      const text = JSON.parse(post.content).text
+      posted.set(post.uuid, text)
+      nativeReplies.set(row.message_id, text)
+      if (row.message_id === 'om_clarify') {
+        throw new Error('Lost send receipt')
+      }
+      afterPost()
+      data = {
+        message_id: `${row.message_id}_answer`,
+        chat_id: row.chat_id,
+        thread_id: row.thread_id
+      }
+    } else if (args.includes('/open-apis/im/v1/messages')) {
+      expect(args).toContain('GET')
+      const existing = Array.from(nativeReplies, ([parent, text]) => ({
         ...invitation,
         msg_type: 'text',
-        message_id: 'om_answer',
-        parent_id: 'om_clarify',
+        message_id: parent === 'om_clarify' ? 'om_answer' : 'om_existing',
+        parent_id: parent,
         create_time: at + 1,
         deleted: false,
-        body: { content: JSON.stringify({ text: answer }) }
-      }
-      data = { items: [...(posted.size ? [existing] : []), ...peers, invitation] }
+        body: { content: JSON.stringify({ text }) }
+      }))
+      data = { items: [...existing, ...peers, invitation] }
     } else {
+      expect(args).toContain('GET')
       data = { items: args.includes(`/open-apis/im/v1/messages/${row.message_id}`) ? [row] : [] }
     }
     return {
@@ -418,13 +456,42 @@ it('answers the invited member from the public post once without opening a busin
     const job = await receive(member.message_id)
     await expect(deliverFeishuJob(config, inbox, job, client)).rejects.toThrow('Lost send receipt')
     expect([...posted.values()]).toEqual([answer])
+    expect(records.size).toBe(0)
+    inbox = new FeishuInbox(dir)
+    await expect(deliverFeishuJob(config, inbox, inbox.state.jobs[0]!, client)).rejects.toThrow(
+      'Lost context receipt'
+    )
     inbox = new FeishuInbox(dir)
     await deliverFeishuJob(config, inbox, inbox.state.jobs[0]!, client)
     expect(inbox.receipt(member.message_id, member.chat_id, job.session)).toMatchObject({
-      linked: false,
+      linked: true,
       nativeReply: 'om_answer'
     })
     expect(await receive(member.message_id)).toBeUndefined()
+    const cases = [
+      ['om_clarify', 'om_answer', answer],
+      ['om_fresh_question', 'om_fresh_question_answer', answer],
+      ['om_already_answered', 'om_existing', earlierAnswer]
+    ] as const
+    for (const [id, replyId, text] of cases) {
+      const entry = id === 'om_clarify' ? job : await receive(id)
+      if (entry !== job) {
+        await deliverFeishuJob(config, inbox, entry, client)
+      }
+      const record = records.get(entry.requestId)
+      expect(record?.id).toBe('orca_session_id:book')
+      expect(JSON.parse(record!.text.split('\n').at(-1)!)).toEqual({
+        kind: 'unverified_member_clarification',
+        authority: 'none',
+        sender: 'ou_reader',
+        chat: 'oc_club',
+        thread: 'omt_book',
+        message: entry.message.message_id,
+        inResponseTo: 'om_invitation',
+        question: '啊？你要干啥？',
+        publicReply: { sender: 'ou_hal', message: replyId, type: 'text', text }
+      })
+    }
     invitation.mentions[0]!.id = 'ou_namesake'
     await deliverFeishuJob(config, inbox, await receive('om_namesake'), client)
     invitation.mentions[0]!.id = member.sender_id
@@ -434,8 +501,16 @@ it('answers the invited member from the public post once without opening a busin
     verdict = 'CLARIFY R1'
     row.parent_id = peer.message_id
     await deliverFeishuJob(config, inbox, await receive('om_quoted_peer'), client)
-    expect([...posted.values()]).toEqual([answer])
+    expect([...posted.values()]).toEqual([answer, answer])
+    expect(records.size).toBe(3)
     expect(inbox.state.threadBindings).toEqual([topic])
+    row.parent_id = member.root_id
+    peers = []
+    afterPost = () => {
+      inbox.state.threadBindings![0]!.session = 'orca_session_id:replacement'
+    }
+    await deliverFeishuJob(config, inbox, await receive('om_rebound_question'), client)
+    expect(records.size).toBe(3)
     expect(inbox.state.askSources).toBeUndefined()
     expect(inbox.state.jobs).toHaveLength(0)
   } finally {

@@ -120,15 +120,16 @@ async function nativeRequestReply(
         ) {
           continue
         }
-        const text = readHistoryBody(row)?.text.trim()
+        const body = readHistoryBody(row)
+        const text = body?.text.trim()
         if (text && !ignored.has(text) && (expected === undefined || text === expected.trim())) {
-          return row.message_id
+          return { id: row.message_id, type: row.msg_type, text: body?.text }
         }
         if (
           expected === undefined &&
           ['file', 'audio', 'media', 'interactive', 'image'].includes(row.msg_type)
         ) {
-          return row.message_id
+          return { id: row.message_id, type: row.msg_type }
         }
       }
       if (!next || rows.some((row) => row.message_id === message.message_id)) {
@@ -230,13 +231,17 @@ export async function reconcileQueuedReply(
     (!job.firstAttempt || job.memberFeedbackTarget) &&
     !job.part
   ) {
-    job.nativeReply = await nativeRequestReply(
+    const existing = await nativeRequestReply(
       config,
       inbox,
       job,
       job.deliveryNotice || job.memberFeedbackTarget ? undefined : job.replies?.join('')
     )
-    if (job.nativeReply) {
+    if (existing) {
+      job.nativeReply = existing.id
+      if (job.memberClarification?.invitation) {
+        job.memberClarification.existingReply = { type: existing.type, text: existing.text }
+      }
       job.replies = []
       delete job.deliveryNotice
       inbox.save()
