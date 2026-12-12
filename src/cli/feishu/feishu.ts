@@ -1,4 +1,5 @@
 import { publishItemQuestions } from './feishu-item-questions'
+import { syncFeishuChatNames } from './feishu-chat-names'
 import { groupConfig, verifyTemplateTenant, receiveGroupEvent } from './feishu-default-groups'
 import { checkFeishuRoutes } from './feishu-check-routes'
 import { classifierReload, registerFeishuListener } from './feishu-classifier-reload'
@@ -224,7 +225,11 @@ async function serve(config: FeishuConfig, client: RuntimeClient, file: string):
         }
       }
     }
-    const tasks = [listen(), drain(config, client, inbox, controller.signal, notices, refresh)]
+    const tasks = [
+      listen(),
+      drain(config, client, inbox, controller.signal, notices, refresh),
+      syncFeishuChatNames(config, inbox, client, controller.signal)
+    ]
     try {
       await Promise.all(tasks)
     } finally {

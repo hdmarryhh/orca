@@ -19,6 +19,8 @@ export type TopicBinding = {
   aliases: string[]
   operationId: string
   session?: string
+  chatName?: string | null // null relinquishes this session to a manual rename.
+  pendingChatName?: string
   answered?: boolean
   title: string
   updated: number
@@ -125,6 +127,8 @@ export async function resolveTopicSession(
       throw new Error('This workspace cannot create an isolated Orca chat.')
     }
     topic.session = `orca_session_id:${result.outcome.sessionId}`
+    delete topic.chatName
+    delete topic.pendingChatName
     inbox.save()
   }
   return topic.session
