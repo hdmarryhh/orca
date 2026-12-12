@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { normalizeAgentSessionConversationName } from '../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type { RuntimeClient } from '../runtime/client'
+import { RuntimeClientError } from '../runtime/connection/types'
 import { groupConfig } from './feishu-default-groups'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
 import { matterMessage } from './feishu-matter-request'
@@ -145,7 +146,12 @@ export async function syncFeishuChatNames(
         continue
       }
       if (!response) {
-        retry.set(session, Date.now() + 300_000)
+        // Keep a deleted chat's routing history. Recreating it gives it a fresh session ID.
+        const missing = await client.call('agent.show', { id: session }, { timeoutMs: 5000 }).then(
+          () => false,
+          (error) => error instanceof RuntimeClientError && error.code === 'agent_unknown'
+        )
+        retry.set(session, missing ? Infinity : Date.now() + 300_000)
         continue
       }
       retry.delete(session)
