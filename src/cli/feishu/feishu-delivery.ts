@@ -14,6 +14,7 @@ import { currentAlertStage } from './feishu-alert-rules'
 import { advanceMinutes } from './feishu-meeting-minutes'
 import { startProcessing, endProcessing } from './feishu-processing'
 import { resolveTopicSession } from './feishu-topics'
+import { queueFeishuChatName } from './feishu-chat-names'
 import { feishuAlertCommand } from './feishu-alerts'
 import { meetingDocumentContext } from './feishu-meeting-documents'
 import { acceptsContinuation, rememberContinuation } from './feishu-continuation'
@@ -243,6 +244,7 @@ export async function deliverFeishuJob(
       })
     if (response?.result.status === 'accepted') {
       job.phase = 'waiting'
+      queueFeishuChatName(inbox, job, target)
       inbox.save()
     } else if (response) {
       if (job.processing) {
