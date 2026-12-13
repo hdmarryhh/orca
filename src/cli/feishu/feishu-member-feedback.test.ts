@@ -289,7 +289,7 @@ it('records only the confirmed public clarification in its bound session across 
     message_id: 'om_clarify',
     root_id: 'om_book',
     reply_to: 'om_book',
-    content: '啊？你要干啥？'
+    content: '啊？你说的啥？'
   }
   const row = {
     message_id: member.message_id,
@@ -331,12 +331,54 @@ it('records only the confirmed public clarification in its bound session across 
   }
   const answer = '我想确认图书馆周六最晚几点可以入馆，好把时间印在读书会通知上。'
   const earlierAnswer = '想把周六最后入馆时间写进通知，你只需要告诉我几点截止。'
+  const confirmedAnswer = '我刚才是谢谢你确认周六最晚四点半入馆，我们会把这个时间写进读书会通知。'
+  const invitedAt = at - (36 * 60 + 12) * 60_000
+  const root = {
+    ...row,
+    message_id: member.root_id,
+    parent_id: '',
+    root_id: '',
+    create_time: invitedAt - 60_000,
+    sender: { sender_type: 'user', id: 'ou_host' },
+    body: { content: JSON.stringify({ text: '帮忙问一下本周六的入馆截止时间。' }) }
+  }
+  const exchangeRow = (
+    id: string,
+    parent: string,
+    offset: number,
+    sender: typeof row.sender,
+    text: string
+  ) => ({
+    ...row,
+    message_id: id,
+    parent_id: parent,
+    create_time: invitedAt + offset,
+    sender,
+    body: { content: JSON.stringify({ text }) }
+  })
+  const conversation = [
+    {
+      ...exchangeRow('om_time', member.root_id, 62000, row.sender, '下午四点半 @_user_1'),
+      mentions: [{ id_type: 'open_id', id: 'ou_hal', key: '@_user_1' }]
+    },
+    exchangeRow('om_notice', 'om_time', 65000, invitation.sender, '收到，我会先看看。'),
+    exchangeRow(
+      'om_confirmation',
+      'om_time',
+      77000,
+      invitation.sender,
+      '所以最晚四点半入馆，对吗？确认后印到通知上。'
+    ),
+    exchangeRow('om_yes', member.root_id, 127000, row.sender, '是的'),
+    exchangeRow('om_thanks', 'om_yes', 149000, invitation.sender, '收到，谢谢你告诉我！')
+  ]
+  let delayed = true
   const nativeReplies = new Map([['om_already_answered', earlierAnswer]])
   const posted = new Map<string, string>()
   const records = new Map<string, { id: string; text: string }>()
   let afterPost = () => {}
   let peers: (typeof peer)[] = []
-  let verdict = 'CLARIFY R1'
+  let verdict = 'CLARIFY R7'
   const client = new RuntimeClient(dir)
   vi.spyOn(client, 'call').mockImplementation(async (method, params, options) => {
     if (method === 'agent.send') {
@@ -369,21 +411,37 @@ it('records only the confirmed public clarification in its bound session across 
     if (context.question) {
       expect(context.question).toBe(member.content)
       expect(context.message.text).toContain('印在读书会通知上')
+      if (delayed) {
+        expect(context.recent).toContainEqual({ speaker: 'trigger', text: '是的' })
+        expect(context.recent).toContainEqual({
+          speaker: 'HAL',
+          text: '所以最晚四点半入馆，对吗？确认后印到通知上。'
+        })
+      }
       expect(prompt).not.toContain('外套')
       expect(prompt).not.toContain('PRIVATE')
     } else {
-      expect(context.recent[0]).toMatchObject({
+      expect(context.recent[delayed ? 1 : 0]).toMatchObject({
         speaker: 'HAL',
         mentions: invitation.mentions[0]!.id === member.sender_id ? 'trigger' : 'others',
-        minutesBefore: 21
+        minutesBefore: delayed ? 2172 : 21
       })
+      if (delayed) {
+        expect(context.recent[2]).toMatchObject({ turn: 'R3', mentions: 'HAL' })
+        if (row.message_id === 'om_clarify') {
+          expect(context.recent[6]).toMatchObject({ turn: 'R7', replyTo: 'R6', speaker: 'HAL' })
+        }
+      }
       expect(prompt).not.toContain(member.sender_id)
     }
     return {
       id: 'fixture',
       ok: true,
       _meta: { runtimeId: 'fixture' },
-      result: { reply: context.question ? answer : verdict, inputTokens: 180 }
+      result: {
+        reply: context.question ? (delayed ? confirmedAnswer : answer) : verdict,
+        inputTokens: 180
+      }
     }
   })
   vi.mocked(runProcess).mockImplementation(async ({ args = [], input }) => {
@@ -418,10 +476,20 @@ it('records only the confirmed public clarification in its bound session across 
         deleted: false,
         body: { content: JSON.stringify({ text }) }
       }))
-      data = { items: [...existing, ...peers, invitation] }
+      data = {
+        items: [
+          ...existing,
+          ...peers,
+          ...(delayed ? [...conversation, { ...invitation, create_time: invitedAt }] : [invitation])
+        ]
+      }
     } else {
       expect(args).toContain('GET')
-      data = { items: args.includes(`/open-apis/im/v1/messages/${row.message_id}`) ? [row] : [] }
+      data = {
+        items: (delayed ? [row, root] : [row]).filter((item) =>
+          args.includes(`/open-apis/im/v1/messages/${item.message_id}`)
+        )
+      }
     }
     return {
       code: 0,
@@ -455,7 +523,7 @@ it('records only the confirmed public clarification in its bound session across 
     }
     const job = await receive(member.message_id)
     await expect(deliverFeishuJob(config, inbox, job, client)).rejects.toThrow('Lost send receipt')
-    expect([...posted.values()]).toEqual([answer])
+    expect([...posted.values()]).toEqual([confirmedAnswer])
     expect(records.size).toBe(0)
     inbox = new FeishuInbox(dir)
     await expect(deliverFeishuJob(config, inbox, inbox.state.jobs[0]!, client)).rejects.toThrow(
@@ -468,8 +536,15 @@ it('records only the confirmed public clarification in its bound session across 
       nativeReply: 'om_answer'
     })
     expect(await receive(member.message_id)).toBeUndefined()
+    peers = [peer]
+    await deliverFeishuJob(config, inbox, await receive('om_intervening_peer'), client)
+    peers = []
+    conversation[4]!.parent_id = 'om_colleague'
+    await deliverFeishuJob(config, inbox, await receive('om_thanks_to_colleague'), client)
+    delayed = false
+    verdict = 'CLARIFY R1'
     const cases = [
-      ['om_clarify', 'om_answer', answer],
+      ['om_clarify', 'om_answer', confirmedAnswer],
       ['om_fresh_question', 'om_fresh_question_answer', answer],
       ['om_already_answered', 'om_existing', earlierAnswer]
     ] as const
@@ -488,7 +563,7 @@ it('records only the confirmed public clarification in its bound session across 
         thread: 'omt_book',
         message: entry.message.message_id,
         inResponseTo: 'om_invitation',
-        question: '啊？你要干啥？',
+        question: '啊？你说的啥？',
         publicReply: { sender: 'ou_hal', message: replyId, type: 'text', text }
       })
     }
@@ -501,7 +576,7 @@ it('records only the confirmed public clarification in its bound session across 
     verdict = 'CLARIFY R1'
     row.parent_id = peer.message_id
     await deliverFeishuJob(config, inbox, await receive('om_quoted_peer'), client)
-    expect([...posted.values()]).toEqual([answer, answer])
+    expect([...posted.values()]).toEqual([confirmedAnswer, answer])
     expect(records.size).toBe(3)
     expect(inbox.state.threadBindings).toEqual([topic])
     row.parent_id = member.root_id
