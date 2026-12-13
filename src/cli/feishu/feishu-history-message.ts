@@ -23,6 +23,19 @@ export const historyMessageSchema = z.object({
 })
 export type HistoryMessage = z.infer<typeof historyMessageSchema>
 
+const openIdMention = z.object({ id_type: z.literal('open_id'), id: z.string() })
+
+export function historyAddressee(row: HistoryMessage, member: string, bot: string) {
+  if (!row.mentions?.length) {
+    return
+  }
+  const ids = row.mentions.map((mention) => openIdMention.safeParse(mention).data?.id)
+  if (ids.includes(member)) {
+    return 'trigger'
+  }
+  return ids.every((id) => id === bot) ? 'HAL' : 'others'
+}
+
 const post = z.object({
   title: z.string().optional(),
   content: z.array(

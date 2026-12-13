@@ -4,6 +4,7 @@ import { selectFeishuRoute, type FeishuConfig, type FeishuMessage } from './feis
 import { FeishuApiError, larkRequest } from './feishu-transport'
 
 import {
+  historyAddressee,
   historyMessageId,
   historyMessageSchema,
   readHistoryBody,
@@ -17,10 +18,10 @@ export type MentionLine = {
   text: string
   images: string[]
   minutesBefore?: number
-  mentions?: 'trigger' | 'others'
+  mentions?: 'trigger' | 'HAL' | 'others'
+  parentId?: string
+  createdAt?: number
 }
-
-const openIdMention = z.object({ id_type: z.literal('open_id'), id: z.string() })
 
 export async function readHistoryPage(
   profile: string,
@@ -269,7 +270,7 @@ export async function readConversationHistory(
   const speakers = new Map([[`user:${message.sender_id}`, 'trigger']])
   const lines: MentionLine[] = []
   for (const row of eligible) {
-    const body = readHistoryBody(row)
+    const body = readHistoryBody(row) ?? (feedback ? { text: '', images: [] } : undefined)
     if (!body) {
       continue
     }
@@ -286,15 +287,16 @@ export async function readConversationHistory(
     const label =
       speakers.get(key) ?? `${sender.sender_type === 'user' ? 'member' : 'bot'}${speakers.size}`
     speakers.set(key, label)
-    const mentionsTrigger = row.mentions?.some(
-      (mention) => openIdMention.safeParse(mention).data?.id === message.sender_id
-    )
     lines.push({
       relation: row.message_id === root ? 'root' : row.message_id === quote ? 'quote' : 'previous',
       id: row.message_id,
       speaker: own ? 'HAL' : label,
-      ...(feedback && row.mentions?.length
-        ? { mentions: mentionsTrigger ? 'trigger' : 'others' }
+      ...(feedback
+        ? {
+            parentId: row.parent_id,
+            createdAt: row.create_time,
+            mentions: historyAddressee(row, message.sender_id, config.botOpenId)
+          }
         : {}),
       ...(verifyThreadTrigger
         ? { minutesBefore: Math.floor((cutoff - row.create_time) / 60_000) }
