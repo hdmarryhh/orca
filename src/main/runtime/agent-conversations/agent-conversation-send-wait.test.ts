@@ -5,10 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { AgentJournalTurnLifecycleState } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
-import {
-  agentJournalItemKey,
-  agentJournalSubmissionKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { structuredAgentSessionMessageSendMutation } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
@@ -42,7 +39,12 @@ import {
 } from '../rpc/server/runtime-rpc-long-poll'
 import { MAX_RUNTIME_RPC_CONNECTIONS } from '../rpc/transports/unix-socket-transport'
 import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts/mutation-receipt-capacity'
-import { CHAT, liveTurn, writeTurn } from './agent-conversation-send-wait-turns.test-fixture'
+import {
+  CHAT,
+  liveTurn,
+  respond,
+  writeTurn
+} from './agent-conversation-send-wait-turns.test-fixture'
 
 const ADDRESS = `orca_session_id:${CHAT}`
 const h = createOrchestrationRpcHarness()
@@ -256,28 +258,10 @@ it('returns only the requested turn’s reply after another turn has answered', 
     [REQUEST_B, 'turn-b', 'Answer B']
   ] as const) {
     const sent = receiptOf(await send(id, 'same question'))
-    await current.settleAccepted(sent.chat.operationId, turnId)
-    await writeTurn(current, sent.chat.operationId, turnId, 'running')
-    const root = { provider: 'codex' as const, threadId: HOST_TEST_THREAD, turnId, ordinal: 0 }
-    current.providerEvents().appendLifecycleBatch!(
-      `${turnId}-answer`,
-      [
-        {
-          kind: 'item',
-          identity: { ...root, ordinal: 1 },
-          turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(root) },
-          body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: answer }] }
-        }
-      ],
-      { lifecycle: true }
-    )
-    await writeTurn(current, sent.chat.operationId, turnId, 'completed', 'success')
+    await respond(current, sent.chat.operationId, turnId, answer)
   }
-  expect(
-    resultOf<AgentWaitResult>(
-      await dispatch('agent.wait', { requestId: REQUEST_A, includeReply: true })
-    )
-  ).toMatchObject({ status: 'done', turn: 'own', reply: 'Answer A' })
+  const reply = await dispatch('agent.wait', { requestId: REQUEST_A, includeReply: true })
+  expect(resultOf(reply)).toMatchObject({ status: 'done', turn: 'own', reply: 'Answer A' })
 })
 
 it('an edited card never completes as the message that was sent', async () => {

@@ -17,7 +17,7 @@ import {
 } from '../../mcp-servers/agent-configs/agent-config-file-write'
 import { linkWithoutReplacing } from '../../filesystem/link-without-replacing'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { isTrustedUIRenderer } from '../ui'
+import { isFullTrustUIRenderer } from '../ui'
 import { editConfiguration, projectConfiguration } from './feishu-configuration'
 import { listener } from './feishu-listener'
 import { FeishuFailure, runLark, runOrca } from './feishu-process'
@@ -43,7 +43,7 @@ export function registerFeishuHandlers(ipc: IpcHandleRegistrar, runtime: OrcaRun
   let writing = false
   ipc.handle('feishu:request', async (event, raw: unknown): Promise<FeishuResponse> => {
     if (
-      !isTrustedUIRenderer(event.sender) ||
+      !isFullTrustUIRenderer(event.sender) ||
       !event.senderFrame ||
       event.senderFrame !== event.sender.mainFrame
     ) {
@@ -51,7 +51,7 @@ export function registerFeishuHandlers(ipc: IpcHandleRegistrar, runtime: OrcaRun
     }
     const sender = event.sender
     listener.notify = (status) => {
-      if (isTrustedUIRenderer(sender)) {
+      if (isFullTrustUIRenderer(sender)) {
         sender.send('feishu:status', status)
       }
     }

@@ -31,6 +31,7 @@ import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotsRevealRequest } from './bots-sidebar-reveal-context'
 import { BotSidebarOlderToggle } from './BotSidebarOlderChats'
 import {
+  olderRowView,
   useBotHomeFrontTab,
   useBotSidebarOlderChats,
   useListHold
@@ -285,19 +286,6 @@ export function BotSidebarChats({
       ) : null}
     </div>
   )
-}
-
-/** An older chat's row with nothing under it: no fold, no workspace lines, its time at the edge. */
-function olderRowView(chatView: BotSidebarChatView<Worktree>): BotSidebarChatView<Worktree> {
-  const at = chatView.chat.lastActiveAt
-  return {
-    ...chatView,
-    foldable: false,
-    open: false,
-    lines: [],
-    paging: null,
-    trailing: at > 0 ? { kind: 'time', at } : null
-  }
 }
 
 function trailingText(

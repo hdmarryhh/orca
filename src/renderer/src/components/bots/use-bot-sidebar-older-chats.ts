@@ -290,3 +290,16 @@ export function useListHold(): {
   )
   return { held: !mounted || pointerIn || focusIn, ref, handlers }
 }
+
+/** An older chat's row with nothing under it: no fold, no workspace lines, its time at the edge. */
+export function olderRowView(chatView: BotSidebarChatView<Worktree>): BotSidebarChatView<Worktree> {
+  const at = chatView.chat.lastActiveAt
+  return {
+    ...chatView,
+    foldable: false,
+    open: false,
+    lines: [],
+    paging: null,
+    trailing: at > 0 ? { kind: 'time', at } : null
+  }
+}
