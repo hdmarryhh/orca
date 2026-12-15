@@ -116,7 +116,7 @@ export async function registerCoreHandlers(
     registerBunAotRuntimeHandlers(store)
     registerWslDistroUnregisteredHandler()
     registerLazyRareIpcHandlers(store)
-    registerLazySetupIpcHandlers(store, codexAccounts, keybindings)
+    registerLazySetupIpcHandlers(store, codexAccounts, runtime, keybindings)
     registerLazyCodexAccountHandlers(codexAccounts, () => store.getSettings())
     registerAgentHookHandlers(runtime, { getPtyIdForPaneKey })
     registerLazyClaudeAccountHandlers(claudeAccounts, (change, held) =>

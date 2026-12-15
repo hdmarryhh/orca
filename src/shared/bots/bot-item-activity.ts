@@ -15,6 +15,7 @@ import {
 } from './bot-items'
 import {
   botItemQuestionPairing,
+  isFeishuRequester,
   type BotItemAskEnd,
   type BotItemQuestionPairing
 } from './bot-item-question-answers'
@@ -53,7 +54,7 @@ export function botItemWorkerStopReason(link: DispatchLink): string | null {
 /** The question an owner's comment answers (`answers`), or null for any other event. */
 function answeredQuestion(event: BotItemEvent): string | null {
   return event.kind === 'commented' &&
-    event.actor.kind === 'owner' &&
+    (event.actor.kind === 'owner' || isFeishuRequester(event.actor)) &&
     typeof event.data.answers === 'string'
     ? event.data.answers
     : null

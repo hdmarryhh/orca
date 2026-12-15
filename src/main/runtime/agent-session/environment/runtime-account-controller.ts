@@ -129,6 +129,10 @@ export class RuntimeAccountController {
     return this.services?.claudeAccounts.listAccountsAsync()
   }
 
+  getCodexAccountsSnapshot(): Promise<CodexRateLimitAccountsState> {
+    return this.requireServices().codexAccounts.listAccounts()
+  }
+
   async getSnapshot(): Promise<AccountsSnapshot> {
     const { snapshot } = await readRuntimeAccountsSnapshot(this.requireServices(), () =>
       this.dataAccountsSnapshot()

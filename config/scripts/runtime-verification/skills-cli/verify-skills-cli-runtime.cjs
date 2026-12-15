@@ -11,7 +11,7 @@ function artifactPath(outDir, file) {
   return relative(outDir, file).split(sep).join('/')
 }
 
-function runtimeImportSpecifiers(source, file) {
+function visitRuntimeImports(source, file, visit) {
   const sourceFile = ts.createSourceFile(
     file,
     source,
@@ -19,11 +19,12 @@ function runtimeImportSpecifiers(source, file) {
     false,
     ts.ScriptKind.JS
   )
-  const specifiers = []
 
   // Minified bundles can contain expressions deeper than the JavaScript call stack.
   ts.forEachChildRecursively(sourceFile, (node) => {
-    if (ts.isCallExpression(node) && node.arguments.length > 0) {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
+      visit(node.moduleSpecifier.text, 'import')
+    } else if (ts.isCallExpression(node) && node.arguments.length > 0) {
       const [argument] = node.arguments
       const expression = node.expression
       const isRequire = ts.isIdentifier(expression) && expression.text === 'require'
@@ -35,10 +36,15 @@ function runtimeImportSpecifiers(source, file) {
       const isDynamicImport = expression.kind === ts.SyntaxKind.ImportKeyword
 
       if ((isRequire || isRequireResolve || isDynamicImport) && ts.isStringLiteralLike(argument)) {
-        specifiers.push(argument.text)
+        visit(argument.text, isDynamicImport ? 'import' : 'require')
       }
     }
   })
+}
+
+function runtimeImportSpecifiers(source, file) {
+  const specifiers = []
+  visitRuntimeImports(source, file, (specifier) => specifiers.push(specifier))
   return specifiers
 }
 
@@ -266,4 +272,10 @@ if (require.main === module) {
   }
 }
 
-module.exports = { collectRuntimeClosure, runCli, runtimeImportSpecifiers, verifySkillsCliRuntime }
+module.exports = {
+  collectRuntimeClosure,
+  runCli,
+  runtimeImportSpecifiers,
+  verifySkillsCliRuntime,
+  visitRuntimeImports
+}

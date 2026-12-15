@@ -1,5 +1,6 @@
 // What item mail tells the bot (Orca's voice, workflow only). The owner's and other chats' words are
 // fenced, so a comment can't pose as Orca's instructions; each mail names its event for `show --after`.
+import { isFeishuRequester } from '../../shared/bots/bot-item-question-answers'
 import { fenceQuotedText, inlineUntrusted } from '../../shared/quoted-text-fence'
 import { agentSessionAttachmentUploadIdOfPath } from '../../shared/agent-session/agent-session-attachments'
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
@@ -72,7 +73,9 @@ export function botItemChangeMail(
           ? 'Your other chat'
           : (reassignedFromName(lead?.event, actor.botId) ?? 'Another agent')
         : actor?.kind === 'orca'
-          ? 'Orca'
+          ? isFeishuRequester(actor)
+            ? 'The Feishu requester'
+            : 'Orca'
           : null
   const lines = changes.flatMap((change) => {
     const what = changeWords(change.event)
@@ -108,7 +111,7 @@ export function botItemChangeMail(
   const answeredOn = commentedOn(true)
   // The owner's answer or other comment on a Needs you item moves it to In progress with it.
   const movedWith = (on: Set<string>, event: BotItemEventRecord, item: BotItemRecord) =>
-    event.actor.kind === 'owner' &&
+    (event.actor.kind === 'owner' || isFeishuRequester(event.actor)) &&
     on.has(item.uid) &&
     event.kind === 'status' &&
     statusOf(event.data.from) === 'needs_you' &&

@@ -52,6 +52,10 @@ const QuestionSchema = lazyZodSchema(() =>
 
 export const BotItemAskSchema = lazyZodSchema(() =>
   z.object({
+    feishuRequest: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
     /** The agent's own words around the decisions (`--comment`). */
     context: z.string().trim().max(BOT_ITEM_LIMITS.text).optional(),
     questions: z

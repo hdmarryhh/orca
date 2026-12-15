@@ -29,6 +29,7 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   list: 'none',
   chatsHoldingItems: 'none',
   openInChats: 'none',
+  feishuQuestions: 'none',
   needsYou: 'none',
   markFacts: 'none',
   viewRows: 'none',
@@ -62,6 +63,7 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   ownerStatus: 'ownerStatus',
   ownerSnooze: 'ownerSnooze',
   // Writes to whichever items link an automation or wait past 3 days: not known until the worker reads them.
+  answerFeishuQuestion: 'all',
   waitEnded: 'all',
   waitingCheckBacks: 'all',
   forgetBot: 'all'

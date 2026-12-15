@@ -124,6 +124,8 @@ export type AgentWaitVerdict =
       /** `shared`: the message joined a turn another message opened; its answer is not only this one's. */
       turn: 'own' | 'shared'
       outcome: 'success' | 'failure' | 'cancellation'
+      /** Requested final prose from a successful, exclusively attributed turn. */
+      reply?: string
     }
   | { status: 'unproven'; reason: string }
   | {

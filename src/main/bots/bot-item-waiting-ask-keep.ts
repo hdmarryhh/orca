@@ -6,6 +6,7 @@ import type { SqliteRow } from '../sqlite/sqlite-statement'
 import type SyncDatabase from '../sqlite/sync-database'
 import {
   botItemQuestionPairing,
+  isFeishuRequester,
   botItemWaitingAsk
 } from '../../shared/bots/bot-item-question-answers'
 import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/bot-item-ask'
@@ -15,7 +16,7 @@ import { eventRecordOf, eventViewOf, optionalInteger } from './bot-items-rows'
 /** The pairing rules a kept ask was worked out by; bump it with any change to what
  *  `botItemQuestionPairing` pairs. Kept asks are also keyed by the build (its commit, or on the server,
  *  whose bundle names none, its version), so any other build's are worked out again. */
-export const WAITING_ASK_RULES = 8
+export const WAITING_ASK_RULES = 9
 
 let keptBy: string | null = null
 
@@ -39,7 +40,7 @@ export function waitingAskChange(
   data: Record<string, unknown>
 ): 'asks' | 'answers' | null {
   if (kind === 'commented') {
-    if (actor.kind === 'owner') {
+    if (actor.kind === 'owner' || isFeishuRequester(actor)) {
       return 'answers'
     }
     return botItemQuestionShape(data).decisions.length > 0 ? 'asks' : null

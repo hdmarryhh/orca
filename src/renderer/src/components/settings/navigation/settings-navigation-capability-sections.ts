@@ -237,7 +237,9 @@ export function buildSetupSettingsSections(
         'Connect GitHub, GitLab, Linear, and source-hosting services.'
       ),
       icon: Blocks,
-      searchEntries: getIntegrationsPaneSearchEntries(),
+      searchEntries: getIntegrationsPaneSearchEntries().filter(
+        (entry) => showDesktopOnlySettings || entry.targetSectionId !== 'integrations-feishu'
+      ),
       group: 'setup'
     },
     ...(showDesktopOnlySettings
