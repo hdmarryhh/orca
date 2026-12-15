@@ -48,7 +48,7 @@ export function useFeishuMatterActivity(hostId: ExecutionHostId, sessionIds: str
       !ids.length ||
       !selector ||
       isPairedWebClientWindow() ||
-      !window.api.feishu?.listMatterActivity
+      !window.api?.feishu?.listMatterActivity
     ) {
       setActivity(empty)
       return
