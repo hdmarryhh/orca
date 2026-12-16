@@ -2,6 +2,10 @@ import { prefixRpcMethodGroup, type LazyRpcMethodGroup } from '../lazy-rpc-metho
 
 export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   prefixRpcMethodGroup(
+    ['feishu.'],
+    async () => (await import('./integrations/feishu-classify')).FEISHU_CLASSIFY_METHODS
+  ),
+  prefixRpcMethodGroup(
     ['bots.', 'botShare.', 'sharedBots.', 'mcpServers.', 'webhooks.'],
     async () => (await import('./bot-rpc-methods')).BOT_RPC_METHODS,
     { exactNames: ['worktree.releaseBotHome'] }

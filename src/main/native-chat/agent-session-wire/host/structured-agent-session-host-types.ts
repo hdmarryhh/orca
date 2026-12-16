@@ -312,6 +312,7 @@ export type StructuredAgentSessionHostDeps = {
   modelCatalog?: AgentModelCatalogService
   /** A bot's look-around or tidy-up launches and runs its turns asking, whatever its chat chose. */
   isReadOnlySession?: (sessionId: string) => boolean
+  toolFreeSession?: (sessionId: string) => boolean
   /** An ephemeral session saves no provider history on disk, so usage-limit auto-continue skips it. */
   ephemeralSession?: (sessionId: string) => boolean
   /** True when the session may fall back to Ask after failing only Auto's CLI version gate. */

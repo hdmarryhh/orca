@@ -86,7 +86,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   }
 
   /** Apply the host-owning desktop's account overlay to configured agent environment. */
-  protected structuredAgentLaunchEnv(
+  structuredAgentLaunchEnv(
     agent: StructuredAgentId,
     settings: Partial<StructuredAgentLaunchEnvSettings>
   ) {

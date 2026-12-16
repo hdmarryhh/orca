@@ -1,0 +1,414 @@
+{
+  "chat.list": {
+    "chats": [
+      {
+        "chat_id": "oc_fixture",
+        "name": "Sample room"
+      }
+    ],
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "chat.history": {
+    "messages": [
+      {
+        "message_id": "om_sample",
+        "content": "Synthetic message"
+      }
+    ],
+    "total": 1,
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "chat.search": {
+    "messages": [
+      {
+        "message_id": "om_sample",
+        "content": "Synthetic message"
+      }
+    ],
+    "total": 1,
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "chat.members": {
+    "users": [
+      {
+        "member_id": "ou_sample"
+      }
+    ],
+    "bots": [],
+    "chat_id": "oc_fixture",
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "chat.send": {
+    "message_id": "om_sample",
+    "chat_id": "oc_fixture"
+  },
+  "chat.dm": {
+    "message_id": "om_sample",
+    "chat_id": "oc_fixture"
+  },
+  "chat.message": {
+    "messages": [
+      {
+        "message_id": "om_sample",
+        "content": "Synthetic message"
+      }
+    ],
+    "total": 1
+  },
+  "chat.reply": {
+    "message_id": "om_sample",
+    "chat_id": "oc_fixture"
+  },
+  "chat.recall": {},
+  "attendance.read": {
+    "group_list": [
+      {
+        "group_id": "123",
+        "group_name": "Fixture"
+      }
+    ],
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "approval.read": {
+    "instance_code": "sample",
+    "status": "PENDING"
+  },
+  "recruitment.read": {
+    "items": [
+      {
+        "id": "123",
+        "name": "Fixture"
+      }
+    ],
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "attendance.timesheets": {
+    "user_task_results": [
+      {
+        "user_id": "sample_employee"
+      }
+    ]
+  },
+  "attendance.adjustments": {
+    "user_remedys": [
+      {
+        "user_id": "sample_employee"
+      }
+    ]
+  },
+  "attendance.shifts": {
+    "user_daily_shifts": [
+      {
+        "user_id": "sample_employee"
+      }
+    ]
+  },
+  "approval.search": {
+    "approvals": [
+      {
+        "approval_code": "sample",
+        "approval_name": "Fixture"
+      }
+    ],
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "recruitment.tests": {
+    "items": [
+      {
+        "test_id": "123",
+        "application_id": "456"
+      }
+    ],
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "attendance.flows": {
+    "user_flow_results": [
+      {
+        "user_id": "sample_employee"
+      }
+    ]
+  },
+  "attendance.groups": {
+    "group_list": [
+      {
+        "group_id": "123",
+        "group_name": "Fixture"
+      }
+    ],
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "approval.instances": {
+    "instance_list": [
+      {
+        "approval": {
+          "code": "fixture"
+        }
+      }
+    ],
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "approval.tasks": {
+    "tasks": [
+      {
+        "task_id": "123",
+        "topic": "1",
+        "user_id": "ou_operator",
+        "title": "Review"
+      }
+    ],
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "recruitment.jobs": {
+    "items": [
+      {
+        "id": "123",
+        "name": "Fixture"
+      }
+    ],
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "recruitment.requirements": {
+    "items": [
+      {
+        "id": "123"
+      }
+    ],
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "chat.thread": {
+    "messages": [
+      {
+        "message_id": "om_sample",
+        "content": "Synthetic message"
+      }
+    ],
+    "total": 1,
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "chat.resolve": {
+    "chats": [
+      {
+        "chat_id": "oc_fixture",
+        "name": "Sample room"
+      }
+    ],
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "chat.react": {
+    "reaction_id": "sample",
+    "reaction_type": {
+      "emoji_type": "OK"
+    }
+  },
+  "chat.unreact": {},
+  "doc.create": {
+    "document": {
+      "document_id": "DocFixture",
+      "revision_id": 2
+    }
+  },
+  "drive.members": {
+    "items": [
+      {
+        "member_id": "ou_operator",
+        "member_type": "openid",
+        "perm": "view"
+      }
+    ]
+  },
+  "drive.grant": {
+    "resource_token": "DocFixture",
+    "resource_type": "docx",
+    "member_id": "ou_operator",
+    "perm": "view"
+  },
+  "drive.revoke": {
+    "resource_token": "DocFixture",
+    "resource_type": "docx",
+    "member_id": "ou_operator",
+    "removed": true
+  },
+  "wiki.node": {
+    "node_token": "WikiFixture",
+    "obj_token": "DocFixture",
+    "obj_type": "docx"
+  },
+  "doc.read": {
+    "document": {
+      "document_id": "DocFixture",
+      "revision_id": 2,
+      "content": "Notes"
+    }
+  },
+  "doc.append": {
+    "document": {
+      "document_id": "DocFixture",
+      "revision_id": 2
+    }
+  },
+  "doc.replace": {
+    "document": {
+      "document_id": "DocFixture",
+      "revision_id": 2
+    }
+  },
+  "sheet.tabs": {
+    "sheets": [
+      {
+        "sheet_id": "Sheet1",
+        "title": "Fixture"
+      }
+    ]
+  },
+  "sheet.read": {
+    "ranges": [
+      {
+        "range": "A1",
+        "actual_range": "A1",
+        "cells": [
+          [
+            {
+              "value": "Fixture"
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  "sheet.write": {
+    "updated_cells": 1
+  },
+  "base.tables": {
+    "tables": [
+      {
+        "table_id": "fixture"
+      }
+    ],
+    "total": 1
+  },
+  "base.fields": {
+    "fields": [
+      {
+        "field_id": "fixture"
+      }
+    ],
+    "total": 1
+  },
+  "base.records": {
+    "field_id_list": ["fldTitle"],
+    "record_id_list": ["recFixture"],
+    "data": [["Fixture"]]
+  },
+  "base.record": {
+    "field_id_list": ["fldTitle"],
+    "record_id_list": ["recFixture"],
+    "data": [["Fixture"]]
+  },
+  "base.create": {
+    "record": {
+      "record_id": "recFixture"
+    },
+    "created": true
+  },
+  "base.update": {
+    "record": {
+      "record_id": "recFixture"
+    },
+    "updated": true
+  },
+  "contact.find": {
+    "users": [
+      {
+        "open_id": "ou_operator",
+        "name": "Fixture"
+      }
+    ],
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "meeting.detail": {
+    "meetings": [
+      {
+        "meeting_id": "12345678901",
+        "topic": "Fixture",
+        "minute_token": "obcfixture"
+      }
+    ]
+  },
+  "minutes.summary": {
+    "minutes": [
+      {
+        "minute_token": "obcfixture",
+        "artifacts": {
+          "summary": "Fixture",
+          "todos": []
+        }
+      }
+    ]
+  },
+  "task.create": {
+    "guid": "12345678-1111-4222-8333-123456789abc",
+    "summary": "Review notes"
+  },
+  "task.create-assigned": {
+    "guid": "12345678-1111-4222-8333-123456789abc",
+    "summary": "Review notes"
+  },
+  "task.update": {
+    "updated_fields": ["summary"],
+    "tasks": [
+      {
+        "guid": "12345678-1111-4222-8333-123456789abc"
+      }
+    ]
+  },
+  "task.remind": {
+    "guid": "12345678-1111-4222-8333-123456789abc",
+    "summary": "Review notes"
+  },
+  "mail.search": {
+    "messages": [
+      {
+        "message_id": "mail_fixture",
+        "subject": "Fixture"
+      }
+    ],
+    "has_more": true,
+    "page_token": "next_page"
+  },
+  "mail.message": {
+    "message_id": "mail_fixture",
+    "thread_id": "thread_fixture"
+  },
+  "mail.thread": {
+    "thread_id": "thread_fixture",
+    "message_count": 1,
+    "messages": [
+      {
+        "message_id": "mail_fixture"
+      }
+    ]
+  },
+  "mail.draft": {
+    "draft_id": "draft_fixture"
+  },
+  "mail.send": {
+    "message_id": "mail_fixture",
+    "thread_id": "thread_fixture"
+  }
+}

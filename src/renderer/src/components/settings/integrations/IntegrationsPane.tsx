@@ -19,6 +19,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useIntegrationProviderStatusRefresh } from '../../../runtime/hosts/observations/use-integration-provider-status-refresh'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { INTEGRATION_SETTING_TARGET_IDS } from './integrations-search'
+import { FeishuSettings } from './FeishuSettings'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
@@ -85,10 +86,12 @@ export function IntegrationsHostBadge({
 }
 
 export function IntegrationsPane({
-  hostScope
+  hostScope,
+  desktop
 }: {
   /** The host the Settings Host menu names; the cards that follow it read and change that host. */
   hostScope: SettingsHostScope
+  desktop?: boolean
 }): React.JSX.Element {
   const [expanded, setExpanded] = useState<string | null>(null)
   const directory = { expanded, setExpanded }
@@ -103,6 +106,7 @@ export function IntegrationsPane({
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
       <div className="space-y-10">
+        {desktop && <FeishuSettings />}
         <SettingsGroup
           title={t('auto.components.settings.IntegrationsPane.298c65ecac', 'Review providers')}
           description={t(

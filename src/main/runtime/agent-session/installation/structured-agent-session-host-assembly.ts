@@ -40,12 +40,20 @@ import type { CatalogOwner } from '../model-catalog/structured-agent-model-catal
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
+import { FEISHU_CLASSIFIER_PREFIX } from '../../../../shared/feishu-classifier'
+import { toolFreeSession } from '../../../bots/bot-look-around-policy'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
   { journalDatabase, store }: OpenedAgentSessionRecordStore,
   catalogOwner: CatalogOwner
 ): Promise<InstalledRuntime> {
+  const readOnlySession = deps.readOnlySession
+  deps = {
+    ...deps,
+    readOnlySession: (id) =>
+      id.startsWith(FEISHU_CLASSIFIER_PREFIX) ? 'reply-only' : (readOnlySession?.(id) ?? null)
+  }
   const envResolvers = catalogOwner.environment
   let host: StructuredAgentSessionHost | null = null
   let chatFileCleanup: ChatFileCleanup | null = null
@@ -155,6 +163,7 @@ export async function installOnJournal(
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
     isReadOnlySession: isReadOnly,
+    toolFreeSession: (id) => toolFreeSession(deps.readOnlySession?.(id) ?? null),
     ephemeralSession: isReadOnly,
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})
