@@ -6,7 +6,7 @@ import {
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
 import type { Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 type Activity = 'cold' | 'active'
 const empty: ReadonlyMap<string, Activity> = new Map()
@@ -28,11 +28,10 @@ export function useFeishuMatterActivity(hostId: ExecutionHostId, sessionIds: str
   const host = parseExecutionHostId(hostId)
   const selector =
     host?.kind === 'runtime' ? host.environmentId : host?.kind === 'local' ? 'local' : null
-  const name = useAppStore((s) => {
+  const name = useAppStoreKey('runtimeEnvironments', (environments) => {
     if (host?.kind !== 'runtime') {
       return undefined
     }
-    const environments = s.runtimeEnvironments ?? []
     const alias = environments.find((e) => e.id === selector)?.name
     return alias &&
       !environments.some((e) => e.id !== selector && (e.name === alias || e.id === alias))
