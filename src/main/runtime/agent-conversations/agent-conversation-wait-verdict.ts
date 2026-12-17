@@ -4,6 +4,7 @@ import type {
 } from '../../../shared/agent-conversations/agent-conversation-contracts'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { readAgentJournalTurnOutcome } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { structuredAgentSessionTurnReply } from '../../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { structuredAgentSessionSendTurn } from '../../../shared/structured-agent-session-send-turn'
 import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -68,14 +69,15 @@ export async function readAgentSendVerdict(
   host: StructuredSendObservationHost,
   chat: AgentSendChatTarget,
   final = true,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  includeReply = false
 ): Promise<WaitVerdict> {
   const { sessionId, operationId, fingerprint } = chat
   // Only the rows that say who opened and ran each turn: the turn's tool output never matters here.
   const observed = await observeStructuredSend(
     host,
     { sessionId, clientMessageId: operationId },
-    { throughAnchoredTurns: true, withoutToolOutput: true, sendTurnEvidence: true },
+    { throughAnchoredTurns: true, withoutToolOutput: true, sendTurnEvidence: !includeReply },
     signal ? { signal } : undefined
   )
   if (observed.journal.cursor.epoch !== chat.epoch) {
@@ -136,6 +138,11 @@ export async function readAgentSendVerdict(
   }
   switch (outcome) {
     case 'success':
+      if (includeReply && placed.kind === 'turn') {
+        const { botProse } = structuredAgentSessionTurnReply(observed.journal.items, sent.itemId)
+        return { status: 'done', turn: 'own', outcome, reply: botProse }
+      }
+      return { status: 'done', turn: placed.kind === 'turn' ? 'own' : 'shared', outcome }
     case 'failure':
     case 'cancellation':
       return { status: 'done', turn: placed.kind === 'turn' ? 'own' : 'shared', outcome }

@@ -21,6 +21,11 @@ export type HandlerGroup = {
 export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   JIRA_HANDLER_GROUP,
   LINEAR_HANDLER_GROUP,
+  {
+    name: 'feishu',
+    keys: ['feishu actions', 'feishu check', 'feishu listen'],
+    load: async () => (await import('../feishu/feishu.js')).FEISHU_HANDLERS
+  },
   REFERENCE_HANDLER_GROUP,
   {
     name: 'core',

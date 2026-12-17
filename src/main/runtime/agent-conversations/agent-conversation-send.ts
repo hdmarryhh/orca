@@ -1,3 +1,4 @@
+import { requireConversationImages } from './agent-conversation-images'
 import { createHash } from 'node:crypto'
 import {
   AGENT_CONVERSATION_REFUSAL_CODES as CODES,
@@ -27,7 +28,7 @@ import { OrchestrationError } from '../orchestration/orchestration-error'
 import { resolveAgentConversation } from './agent-conversation-address'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
 
-type SendRequest = { id: string; text: string; now?: boolean }
+type SendRequest = { id: string; text: string; now?: boolean; imagePaths?: string[] }
 
 /** `orca agent send`: one message into the chat an Orca session ID names, on this host, answered
  *  at admission with a receipt `agent wait` judges. Terminals are refused before any wake or write. */
@@ -52,12 +53,29 @@ export async function sendToAgentConversation(
     throw unknownOutcome(mutation.requestId)
   }
   const { target, body } = resumed
-    ? { target: resumed, body: resumedBody(resumed.chat, request.text) }
+    ? { target: resumed, body: resumedBody(resumed.chat, request) }
     : await admitTarget(ctx, request)
   const { sessionId } = target.chat
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   if (!body) {
     throw unknownOutcome(mutation.requestId)
+  }
+  if (!resumed && request.imagePaths?.length) {
+    await requireConversationImages(request.imagePaths, sessionId, target.orcaSessionId)
+  }
+  if (request.id.startsWith('orca_session_id:feishu-router-')) {
+    const { classifierReady } = await import('../agent-session/feishu-classifier-model')
+    if (
+      request.id !== `orca_session_id:${sessionId}` ||
+      !host.deps.toolFreeSession?.(sessionId) ||
+      !(await classifierReady(ctx.runtime, sessionId))
+    ) {
+      return {
+        status: 'refused',
+        code: CODES.unavailable,
+        message: 'The selected Feishu classifier model or connection is unavailable.'
+      }
+    }
   }
   if (!resumed) {
     checkpoint(target)
@@ -120,25 +138,36 @@ function unknownOutcome(requestId: string): OrchestrationError {
   )
 }
 
-function textBody(text: string): AgentJournalMessageItem {
-  return { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
+function textBody({ text, imagePaths }: SendRequest): AgentJournalMessageItem {
+  return {
+    kind: 'message',
+    role: 'user',
+    blocks: [
+      { type: 'text', text },
+      ...(imagePaths ?? []).map((path) => ({ type: 'image-ref' as const, path }))
+    ]
+  }
 }
 
 /** A lone `/compact` runs the chat's compaction, as the composer's does; `--now` still steers it in as text. */
 function agentSendBody(canCompact: boolean, request: SendRequest): AgentJournalMessageItem {
-  return canCompact && !request.now && isBareStructuredAgentSessionCompactCommand(request.text)
+  return canCompact &&
+    !request.imagePaths?.length &&
+    !request.now &&
+    isBareStructuredAgentSessionCompactCommand(request.text)
     ? structuredAgentSessionCompactBody()
-    : textBody(request.text)
+    : textBody(request)
 }
 
 /** The body the checkpoint's fingerprint names, so a `/compact` admitted as text replays as text. */
 function resumedBody(
   chat: AgentSendCheckpoint['chat'],
-  text: string
+  request: SendRequest
 ): AgentJournalMessageItem | undefined {
-  const bodies = isBareStructuredAgentSessionCompactCommand(text)
-    ? [textBody(text), structuredAgentSessionCompactBody()]
-    : [textBody(text)]
+  const bodies =
+    !request.imagePaths?.length && isBareStructuredAgentSessionCompactCommand(request.text)
+      ? [textBody(request), structuredAgentSessionCompactBody()]
+      : [textBody(request)]
   return bodies.find(
     (body) => agentSessionSendBodyFingerprint(chat.sessionId, body) === chat.fingerprint
   )

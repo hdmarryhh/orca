@@ -25,6 +25,10 @@ const inventory = prefixRpcMethodGroup(
 export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   inventory,
   prefixRpcMethodGroup(
+    ['feishu.'],
+    async () => (await import('./integrations/feishu-classify')).FEISHU_CLASSIFY_METHODS
+  ),
+  prefixRpcMethodGroup(
     ['bots.', 'botShare.', 'sharedBots.', 'mcpServers.', 'webhooks.'],
     async () => {
       // Bot writes may create the orchestration DB synchronously; connector hosts install with bot subsystems.
