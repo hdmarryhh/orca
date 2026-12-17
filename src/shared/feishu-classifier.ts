@@ -2,6 +2,11 @@ import { z } from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 
 export const FEISHU_CLASSIFIER_PREFIX = 'feishu-router-'
+export function withFeishuClassifierPolicy<T>(resolve?: (id: string) => T | null) {
+  return (id: string): T | 'reply-only' | null =>
+    id.startsWith(FEISHU_CLASSIFIER_PREFIX) ? 'reply-only' : (resolve?.(id) ?? null)
+}
+
 export const providerSelection = lazyZodSchema(() =>
   z
     .object({
