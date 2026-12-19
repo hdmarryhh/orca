@@ -1,7 +1,10 @@
 import type { AgentJournalTurnLifecycleState } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { QueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
@@ -48,4 +51,28 @@ export async function liveTurn(current: QueuedMessageTestRig, turnId: string): P
   await current.settleAccepted(id, turnId)
   await writeTurn(current, id, turnId, 'running')
   return id
+}
+
+export async function respond(
+  current: QueuedMessageTestRig,
+  operationId: string,
+  turnId: string,
+  answer: string
+): Promise<void> {
+  await current.settleAccepted(operationId, turnId)
+  await writeTurn(current, operationId, turnId, 'running')
+  const root = { provider: 'codex' as const, threadId: HOST_TEST_THREAD, turnId, ordinal: 0 }
+  current.providerEvents().appendLifecycleBatch!(
+    `${turnId}-answer`,
+    [
+      {
+        kind: 'item',
+        identity: { ...root, ordinal: 1 },
+        turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(root) },
+        body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: answer }] }
+      }
+    ],
+    { lifecycle: true }
+  )
+  await writeTurn(current, operationId, turnId, 'completed', 'success')
 }

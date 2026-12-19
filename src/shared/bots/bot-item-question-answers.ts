@@ -17,6 +17,10 @@ import {
 import { parseBotItemEventId, type BotItem, type BotItemEvent } from './bot-items'
 import { IMAGE_PROMPT_MARKER } from '../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
+export function isFeishuRequester(actor: BotItemEvent['actor']): boolean {
+  return actor.kind === 'orca' && actor.why === 'feishu_requester'
+}
+
 export type BotItemQuestionAnswers = {
   shape: BotItemQuestionShape
   /** Per question line, the owner comment that answered it. */
@@ -160,7 +164,7 @@ export function botItemQuestionPairing(
     if (event.kind !== 'commented') {
       continue
     }
-    if (event.actor.kind !== 'owner') {
+    if (event.actor.kind !== 'owner' && !isFeishuRequester(event.actor)) {
       const shape = botItemQuestionShape(event.data)
       if (shape.decisions.length > 0) {
         const entry: BotItemQuestionAnswers = {
