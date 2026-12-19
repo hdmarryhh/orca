@@ -88,8 +88,7 @@ export async function installOnJournal(
     adapter,
     logger: deps.logger
   })
-  const isReadOnly = (sessionId: string): boolean =>
-    (deps.readOnlySession?.(sessionId) ?? null) !== null
+  const isReadOnly = (id: string): boolean => (deps.readOnlySession?.(id) ?? null) !== null
   const nameProvider = (record: AgentSessionRecord): void => {
     if (!isReadOnly(record.sessionId)) {
       void providerNaming.push(record)
