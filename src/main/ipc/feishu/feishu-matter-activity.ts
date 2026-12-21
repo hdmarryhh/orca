@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { isFullTrustUIRendererMainFrame } from '../ui'
-import { FeishuMatterJournals } from './feishu-matter-journals'
+import { FeishuMatterJournals } from '../../feishu/feishu-matter-journals'
 
 export function registerFeishuMatterActivity(ipc: IpcHandleRegistrar) {
   const journals = new FeishuMatterJournals(join(app.getPath('userData'), 'feishu'))

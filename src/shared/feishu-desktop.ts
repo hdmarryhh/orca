@@ -82,6 +82,7 @@ export type FeishuResponse = {
 }
 
 export type FeishuDesktopApi = {
+  onMatterChanged: (callback: (sessionId: string) => void) => () => void
   listMatterActivity: (
     hosts: string[],
     sessionIds: string[]

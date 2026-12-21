@@ -40,6 +40,19 @@ export function useFeishuMatterActivity(hostId: ExecutionHostId, sessionIds: str
   })
   const scope = JSON.stringify([...new Set(sessionIds)].sort())
   const [activity, setActivity] = useState(empty)
+  const [revision, refresh] = useState(0)
+
+  useEffect(() => {
+    if (selector !== 'local' || isPairedWebClientWindow()) {
+      return
+    }
+    const ids = new Set<string>(JSON.parse(scope))
+    return window.api?.feishu?.onMatterChanged?.((id) => {
+      if (ids.has(id)) {
+        refresh((n) => n + 1)
+      }
+    })
+  }, [scope, selector])
 
   useEffect(() => {
     const ids: string[] = JSON.parse(scope)
@@ -82,6 +95,6 @@ export function useFeishuMatterActivity(hostId: ExecutionHostId, sessionIds: str
       active = false
       stop()
     }
-  }, [scope, selector, name])
+  }, [scope, selector, name, revision])
   return activity
 }

@@ -9,6 +9,91 @@ import { RuntimeClient } from '../runtime/client'
 import { FeishuInbox } from './feishu-inbox'
 import { deliverFeishuJob } from './feishu-delivery'
 import { feishuConfig } from './feishu-routing'
+import { busyMatters, coldMatter } from './feishu-matter-recall'
+
+it('only revives the original cold topic after delivery, including a quiet reply', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'orca-topic-'))
+  try {
+    const config = feishuConfig.parse({
+      profile: 'fixture',
+      botOpenId: 'ou_bot',
+      routes: [
+        {
+          kind: 'group',
+          chat: 'oc_room',
+          operators: ['ou_owner'],
+          session: 'orca_session_id:route',
+          autoTopics: { workspace: 'folder', agent: 'codex' }
+        }
+      ]
+    })
+    const route = config.routes[0]!
+    const inbox = new FeishuInbox(directory)
+    inbox.state.threadBindings = [
+      {
+        id: 'old',
+        route: route.session,
+        session: 'orca_session_id:original',
+        aliases: ['om_first'],
+        operator: 'ou_owner',
+        operationId: 'op',
+        title: 'Original',
+        chatName: null,
+        updated: 1,
+        answered: true
+      }
+    ]
+    const client = new RuntimeClient(directory)
+    const ingest = (id: string) =>
+      inbox.receive(config, {
+        type: 'im.message.receive_v1',
+        chat_type: 'group',
+        chat_id: route.chat,
+        message_id: id,
+        sender_type: 'user',
+        sender_id: 'ou_owner',
+        message_type: 'text',
+        content: 'Follow up',
+        reply_to: 'om_first',
+        mentions: [{ id: config.botOpenId }]
+      })!
+    const cold = () => {
+      const saved = new FeishuInbox(directory)
+      return coldMatter(saved.state.threadBindings![0]!, Date.now(), busyMatters(saved, route))
+    }
+    let refused = true
+    vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
+      if (method === 'agent.send') {
+        expect(params).toMatchObject({ id: 'orca_session_id:original' })
+      }
+      return {
+        id: 'fixture',
+        ok: true,
+        _meta: { runtimeId: 'fixture' },
+        result:
+          method === 'agent.send'
+            ? { status: refused ? 'refused' : 'accepted' }
+            : { status: 'done', outcome: 'success', turn: 'own', reply: 'NO_REPLY' }
+      }
+    })
+    const reply = async () => ({ data: { message_id: 'om_notice' } })
+    await deliverFeishuJob(config, inbox, ingest('om_refused'), client, reply)
+    expect(cold()).toBe(true)
+    refused = false
+    await deliverFeishuJob(config, inbox, ingest('om_continue'), client, reply)
+    expect(cold()).toBe(false)
+    expect(new FeishuInbox(directory).state.threadBindings).toMatchObject([
+      {
+        session: 'orca_session_id:original',
+        chatName: null,
+        title: 'Original',
+        aliases: expect.arrayContaining(['om_first', 'om_continue'])
+      }
+    ])
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
 
 vi.mock('@orca/process-host', async (original) => ({
   ...(await original<typeof ProcessHost>()),

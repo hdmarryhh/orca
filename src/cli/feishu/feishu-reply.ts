@@ -194,7 +194,7 @@ export async function publishFeishuReply(
         topic.answered = true
         topic.chat ??= message.chat_id
         topic.operator ??= message.sender_id
-        topic.updated = Date.now()
+        topic.updated = Math.max(topic.updated, Date.now())
         topic.botReplies = [...new Set([...(topic.botReplies ?? []), receipt.message_id])]
         if (!topic.meeting && message.sender_type === 'user') {
           const request = matterMessage(job)

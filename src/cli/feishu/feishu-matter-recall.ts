@@ -4,7 +4,7 @@ import { createStructuredAgentSessionOperationId } from '../../shared/agent-sess
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
 import { sharedMatterSource } from './feishu-default-groups'
 import type { FeishuConfig, FeishuMessage, FeishuRoute } from './feishu-routing'
-import type { TopicBinding } from './feishu-topics'
+import { mergeMatterSends, type TopicBinding } from './feishu-topics'
 import { matterChoice, restoreMatterRequest, type RequestOrigin } from './feishu-matter-request'
 
 export type MatterCard = {
@@ -122,6 +122,7 @@ export function matterAvailable(t: TopicBinding, route: FeishuRoute, message: Fe
 }
 
 export function busyMatters(inbox: FeishuInbox, route: FeishuRoute) {
+  mergeMatterSends(inbox)
   return busyMatterIds(inbox.state, route.session, route.chat)
 }
 

@@ -168,6 +168,19 @@ export async function prepareAgentReply(
       { requestId: job.requestId, timeoutMs: 4000, includeReply: true },
       { timeoutMs: 14000 }
     )
+    if (
+      job.topic &&
+      (result.status === 'done' ||
+        (result.status === 'timed_out' && result.stage === 'turn_running'))
+    ) {
+      const topic = inbox.state.threadBindings?.find(
+        (t) => t.route === job.session && t.id === job.topic && !t.meeting
+      )
+      if (topic && topic.updated < job.received) {
+        topic.updated = Math.max(job.received, Date.now())
+        inbox.save()
+      }
+    }
     if (result.status === 'timed_out') {
       if (job.replyCheck) {
         delete job.replyCheck

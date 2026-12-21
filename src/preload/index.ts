@@ -183,6 +183,11 @@ const api = {
   googleSetup: googleSetupApi,
   oauthLoopback: oauthLoopbackApi,
   feishu: {
+    onMatterChanged: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, id: string) => callback(id)
+      ipcRenderer.on('feishu:matterChanged', listener)
+      return () => ipcRenderer.removeListener('feishu:matterChanged', listener)
+    },
     listMatterActivity: (hosts, sessionIds) =>
       ipcRenderer.invoke('feishu:matterActivity', hosts, sessionIds),
     request: (request) => ipcRenderer.invoke('feishu:request', request),

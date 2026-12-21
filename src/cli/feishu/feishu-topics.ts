@@ -1,4 +1,11 @@
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import {
+  applyMatterSends,
+  MATTER_SENDS_FILE,
+  parseMatterSends
+} from '../../shared/feishu-matter-activity'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { callAgentLaunch, getAgentLaunchCapabilities } from '../agents/agent-launch-request'
 import type { RuntimeClient } from '../runtime/client'
@@ -109,7 +116,9 @@ export async function resolveTopicSession(
     bindings.push(topic)
   }
   job.topic = topic.id
-  topic.updated = Math.max(topic.updated, job.received)
+  if (topic.meeting) {
+    topic.updated = Math.max(topic.updated, job.received)
+  }
   topic.aliases = [...new Set([...topic.aliases, ...ids])]
   inbox.save()
   if (!topic.session) {
@@ -132,4 +141,18 @@ export async function resolveTopicSession(
     inbox.save()
   }
   return topic.session
+}
+
+export function mergeMatterSends(inbox: FeishuInbox): void {
+  if ((inbox.state.host ?? 'local') !== 'local' || !inbox.state.threadBindings?.length) {
+    return
+  }
+  try {
+    const sends = parseMatterSends(
+      readFileSync(join(dirname(inbox.file), MATTER_SENDS_FILE), 'utf8')
+    )
+    applyMatterSends(inbox.state.threadBindings, sends)
+  } catch {
+    // No desktop sends yet, or the optional projection is unavailable.
+  }
 }

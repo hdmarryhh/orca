@@ -5,7 +5,7 @@ import { logMatterDecision } from './feishu-matter-recall'
 import { planGroupTurn } from './feishu-group-context'
 import { blockingFeishuTurn, mentionNoticeText } from './feishu-queued-mention'
 import { observeAlert } from './feishu-alert-rules'
-import { findTopic } from './feishu-topics'
+import { findTopic, mergeMatterSends } from './feishu-topics'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -35,6 +35,7 @@ export class FeishuInbox {
     if (this.state.version !== 1 || !Array.isArray(this.state.jobs) || !this.state.receipts) {
       throw new Error('Unreadable Feishu inbox.')
     }
+    mergeMatterSends(this)
     const cutoff = Date.now() - 30 * 86400000
     for (const [id, receipt] of Object.entries(this.state.receipts)) {
       if (receipt.at < cutoff) {
