@@ -6,8 +6,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { feishuMatterLabel, useFeishuMatterActivity } from './use-feishu-matter-activity'
+import { useFeishuMatterFilter } from './FeishuMatterFilter'
+import { feishuMatterLabel } from './use-feishu-matter-activity'
 import { Input } from '@/components/ui/input'
 import { useMeasuredWidth } from '@/components/right-sidebar/layout/right-sidebar-measured-width'
 import { useTranslate } from '@/i18n/use-translate'
@@ -178,20 +178,12 @@ export function BotChatsTab({
     [hostId, botId, person]
   )
   const search = useBotChatSearch(ask, chats, query)
-  const [filter, setFilter] = useState<'all' | 'active' | 'cold'>('all')
-  const activity = useFeishuMatterActivity(hostId, [
-    ...chats.map((chat) => chat.chatId),
-    ...(search?.hits.map(({ chat }) => chat.chatId) ?? [])
-  ])
-  const shownChats =
-    filter === 'all' ? chats : chats.filter((chat) => activity.get(chat.chatId) === filter)
-  const shownSearch =
-    filter === 'all' || !search
-      ? search
-      : {
-          ...search,
-          hits: search.hits.filter(({ chat }) => activity.get(chat.chatId) === filter)
-        }
+  const { filter, activity, shownChats, shownSearch, control } = useFeishuMatterFilter(
+    hostId,
+    chats,
+    search,
+    setSteps
+  )
   const { found, older, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
     botChatListView(shownChats, { steps, query, search: shownSearch, pick })
   const searchLabel = own
@@ -297,30 +289,7 @@ export function BotChatsTab({
             ) : null}
           </div>
         </div>
-        {activity.size > 0 || filter !== 'all' ? (
-          <ToggleGroup
-            type="single"
-            variant="segmented-pill"
-            size="xs"
-            className="mb-2 ml-0.5"
-            value={filter}
-            aria-label={t('bots.chats.matterFilter', 'Filter chats by matter status')}
-            onValueChange={(value) => {
-              if (value === 'all' || value === 'active' || value === 'cold') {
-                setFilter(value)
-                setSteps(0)
-              }
-            }}
-          >
-            <ToggleGroupItem value="all">{t('bots.chats.all', 'All')}</ToggleGroupItem>
-            <ToggleGroupItem value="active">
-              {t('bots.chats.activeMatters', 'Active matters')}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="cold">
-              {t('bots.chats.coldMatters', 'Cold matters')}
-            </ToggleGroupItem>
-          </ToggleGroup>
-        ) : null}
+        {control}
         <div
           ref={scroller}
           className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-2 pt-0.5 pb-3"

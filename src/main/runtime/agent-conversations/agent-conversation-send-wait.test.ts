@@ -39,13 +39,9 @@ import {
 } from '../rpc/server/runtime-rpc-long-poll'
 import { MAX_RUNTIME_RPC_CONNECTIONS } from '../rpc/transports/unix-socket-transport'
 import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts/mutation-receipt-capacity'
-import {
-  CHAT,
-  liveTurn,
-  respond,
-  writeTurn
-} from './agent-conversation-send-wait-turns.test-fixture'
+import * as turns from './agent-conversation-send-wait-turns.test-fixture'
 
+const { CHAT, liveTurn, respond, writeTurn } = turns
 const ADDRESS = `orca_session_id:${CHAT}`
 const h = createOrchestrationRpcHarness()
 let rig: QueuedMessageTestRig | undefined

@@ -1,3 +1,4 @@
+import type { RuntimeAccountSettings } from './runtime-account-settings'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
@@ -146,7 +147,7 @@ export type RuntimeStore = {
   removeSparsePreset?: Store['removeSparsePreset']
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
-  getSettings(): {
+  getSettings(): RuntimeAccountSettings & {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
@@ -157,26 +158,6 @@ export type RuntimeStore = {
     antigravityChatNaming?: GlobalSettings['antigravityChatNaming']
     nativeChatResumeWorkOnRestart?: GlobalSettings['nativeChatResumeWorkOnRestart']
     notifications?: GlobalSettings['notifications']
-    claudeManagedAccounts?: GlobalSettings['claudeManagedAccounts']
-    claudeOAuthUsageEnabled?: GlobalSettings['claudeOAuthUsageEnabled']
-    httpProxyUrl?: GlobalSettings['httpProxyUrl']
-    httpProxyBypassRules?: GlobalSettings['httpProxyBypassRules']
-    activeClaudeManagedAccountId?: GlobalSettings['activeClaudeManagedAccountId']
-    activeClaudeManagedAccountIdsByRuntime?: GlobalSettings['activeClaudeManagedAccountIdsByRuntime']
-    activeCodexManagedAccountId?: GlobalSettings['activeCodexManagedAccountId']
-    activeCodexManagedAccountIdsByRuntime?: GlobalSettings['activeCodexManagedAccountIdsByRuntime']
-    agentWorkspaceTrustEnabled?: GlobalSettings['agentWorkspaceTrustEnabled']
-    opencodeSessionCookie?: GlobalSettings['opencodeSessionCookie']
-    geminiCliOAuthEnabled?: GlobalSettings['geminiCliOAuthEnabled']
-    codexManagedAccounts?: GlobalSettings['codexManagedAccounts']
-    codexShareHistoryAcrossAccounts?: GlobalSettings['codexShareHistoryAcrossAccounts']
-    providerAccountOrder?: GlobalSettings['providerAccountOrder']
-    automaticAccountSwitching?: GlobalSettings['automaticAccountSwitching']
-    pausedAccounts?: GlobalSettings['pausedAccounts']
-    automaticAccountSwitchHistory?: GlobalSettings['automaticAccountSwitchHistory']
-    automaticAccountSwitchFloors?: GlobalSettings['automaticAccountSwitchFloors']
-    managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
-    codexSessionSourceHome?: GlobalSettings['codexSessionSourceHome']
     deleteChatHistoryWithWorkspace?: GlobalSettings['deleteChatHistoryWithWorkspace']
     deleteOrcaChatsWithWorkspace?: GlobalSettings['deleteOrcaChatsWithWorkspace']
     deleteAgentTranscriptsWithWorkspace?: GlobalSettings['deleteAgentTranscriptsWithWorkspace']

@@ -2,10 +2,10 @@ import { mkdtemp, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { FeishuMatterJournals } from '../../feishu/feishu-matter-journals'
-import { FeishuInbox } from '../../../cli/feishu/feishu-inbox'
-import { mergeMatterSends } from '../../../cli/feishu/feishu-topics'
-import { coldMatter } from '../../../cli/feishu/feishu-matter-recall'
+import { FeishuMatterJournals } from '../main/feishu/feishu-matter-journals'
+import { FeishuInbox } from '../cli/feishu/feishu-inbox'
+import { mergeMatterSends } from '../cli/feishu/feishu-topics'
+import { coldMatter } from '../cli/feishu/feishu-matter-recall'
 
 it('keeps accepted sends across stale listener saves, cached reads and restarts', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-feishu-sends-'))

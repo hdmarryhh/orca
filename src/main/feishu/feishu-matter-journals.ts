@@ -10,7 +10,7 @@ import {
   parseMatterSends
 } from '../../shared/feishu-matter-activity'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { writeOwnerOnlyFileDurable } from '../filesystem/owner-only-durable-file-write'
+import { stageCredentialFile } from '../credentials/credential-file-io'
 import { broadcastToFullWindowsOrFallback } from '../host/full-window-broadcast-port'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 
@@ -170,7 +170,11 @@ export class FeishuMatterJournals {
           continue
         }
         sends.set(address, at)
-        await writeOwnerOnlyFileDurable(match.sendsFile, JSON.stringify([...sends]))
+        await stageCredentialFile(match.sendsFile, JSON.stringify([...sends]), {
+          createDirectory: true,
+          durable: true,
+          requirePrivateWindowsFile: true
+        })
         broadcastToFullWindowsOrFallback(null, 'feishu:matterChanged', sessionId)
       }
     })

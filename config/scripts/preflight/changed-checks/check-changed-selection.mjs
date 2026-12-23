@@ -402,6 +402,10 @@ const TYPECHECK_INPUTS = [
     inputs: ['src/cli/', 'src/shared/', 'src/main/', 'cloud/packages/connector-contract/']
   },
   {
+    config: 'config/tsconfig.tc.feishu.json',
+    inputs: ['src/feishu-integration/', 'src/cli/', 'src/main/', 'src/shared/', 'cloud/packages/']
+  },
+  {
     config: 'src/packages/process-host/tsconfig.test.json',
     inputs: ['src/packages/process-host/']
   }

@@ -1,0 +1,9 @@
+{
+  "extends": "@electron-toolkit/tsconfig/tsconfig.node.json",
+  // The round trips load both the desktop RPC handlers and the standalone listener.
+  "include": ["../src/feishu-integration/**/*.test.ts", "../src/types/**/*"],
+  "compilerOptions": {
+    "rewriteRelativeImportExtensions": true,
+    "types": ["electron-vite/node"]
+  }
+}
