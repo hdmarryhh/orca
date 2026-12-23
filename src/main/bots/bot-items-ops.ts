@@ -32,6 +32,8 @@ export const BOT_ITEMS_OPS = [
   'chatsHoldingItems',
   'openInChats',
   'needsYou',
+  'feishuQuestions',
+  'answerFeishuQuestion',
   'markFacts',
   'ownerStatusTargets',
   'viewRows',

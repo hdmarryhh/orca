@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallow } from '@/store/shallow'
+import { Badge } from '@/components/ui/badge'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
@@ -24,6 +25,7 @@ import { BotChatPaging, botChatTrailingText, useBotChatPress } from './BotChatRo
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import type { BotChatTree } from './use-bot-chat-tree'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
+import { feishuMatterLabel, useFeishuMatterActivity } from './use-feishu-matter-activity'
 import { openBotSession } from './bot-session-open'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import {
@@ -33,6 +35,7 @@ import {
 } from './bots-sidebar-reveal-context'
 import { BotSidebarOlderToggle } from './BotSidebarOlderChats'
 import {
+  olderRowView,
   useBotHomeFrontTab,
   useBotSidebarOlderChats,
   useListHold
@@ -84,6 +87,10 @@ export function BotSidebarChats({
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
   const listed = useMemo(() => botSidebarListedChats(chats), [chats])
+  const activity = useFeishuMatterActivity(
+    bot.hostId,
+    listed.map((chat) => chat.chatId)
+  )
   const foldKeys = useMemo(
     () => listed.map((chat) => botChatFoldKey(bot.hostId, bot.id, chat.chatId)),
     [listed, bot.hostId, bot.id]
@@ -223,6 +230,7 @@ export function BotSidebarChats({
       folded={folded}
       // The list's one front-tab read marks the current row, so no row subscribes to the tabs itself.
       active={front?.entityId === chatView.chat.chatId}
+      matterLabel={feishuMatterLabel(t, activity.get(chatView.chat.chatId))}
       onOlderFocus={setOlderFocused}
       workerLines={workerLines}
       lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
@@ -289,6 +297,7 @@ function olderRowView(chatView: BotSidebarChatView<Worktree>): BotSidebarChatVie
 function BotSidebarChat({
   bot,
   view,
+  matterLabel,
   folded,
   active,
   onOlderFocus,
@@ -299,6 +308,7 @@ function BotSidebarChat({
 }: {
   bot: Bot
   view: BotSidebarChatView<Worktree>
+  matterLabel?: string
   /** Listed under "Hide older". */
   folded: boolean
   /** The chat's tab is the one in front of the bot's home. */
@@ -345,7 +355,7 @@ function BotSidebarChat({
         <div
           role="button"
           data-bot-sidebar-chat={chat.chatId}
-          aria-label={[label, trailing].filter(Boolean).join(' · ')}
+          aria-label={[label, matterLabel, trailing].filter(Boolean).join(' · ')}
           // The chat whose tab is in front reads as the current row, as the open workspace's does.
           aria-current={active ? 'true' : undefined}
           tabIndex={0}
@@ -387,6 +397,7 @@ function BotSidebarChat({
             >
               {title}
             </span>
+            {matterLabel ? <Badge variant="compactMuted">{matterLabel}</Badge> : null}
           </BotRowText>
         </div>
       </BotChatContextMenu>

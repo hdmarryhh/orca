@@ -1,3 +1,6 @@
+import { sessionCallerOf } from '../../../../../orchestration/addressing/orchestration-caller-identity'
+import { runtimeChatHost } from '../../../../../../external-conversations/external-conversation-chat'
+import { feishuWorkerStamp } from '../../../../../agent-conversations/feishu-worker-stamp'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
@@ -41,6 +44,15 @@ import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
 export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<unknown> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
   const recordStart = await prepareWorkerStartCard(runtime, callerSession)
+  const creator = sessionCallerOf(callerSession)
+  const work =
+    creator && args.params.origin
+      ? await runtimeChatHost(runtime)
+          .current()
+          ?.currentWork(creator.sessionId)
+          .catch(() => null)
+      : null
+  const stamp = feishuWorkerStamp(work?.activeTurnOpener())
   // `--terminal` names a party: a chat by its `/clear` root address, as its Dispatch does.
   const terminal = args.params.terminal && resolveDispatchAssigneeParty(args.params.terminal, db)
   const params = terminal ? { ...args.params, terminal: terminal.address } : args.params
@@ -103,6 +115,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     await runtime.ensureStructuredAgentSessionHost()
   }
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
+    answerDeliveryId: stamp.answerDeliveryId,
     params,
     requestedWorktree,
     createsWorktree,

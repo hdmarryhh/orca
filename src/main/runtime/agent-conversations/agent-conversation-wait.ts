@@ -1,3 +1,4 @@
+import { feishuWorkerReply } from './feishu-worker-reply'
 import { randomUUID } from 'node:crypto'
 import {
   AGENT_WAIT_DEFAULT_MS,
@@ -40,7 +41,7 @@ const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
  *  stored receipt for this caller and the accepting chat's own journal, never a later one. */
 export async function waitForAgentSend(
   ctx: RpcContext,
-  request: { requestId: string; timeoutMs?: number }
+  request: { requestId: string; timeoutMs?: number; includeReply?: boolean; feishuRequest?: string }
 ): Promise<AgentWaitResult> {
   const { requestId } = request
   const timeoutMs = Math.min(request.timeoutMs ?? AGENT_WAIT_DEFAULT_MS, AGENT_WAIT_MAX_MS)
@@ -83,6 +84,35 @@ export async function waitForAgentSend(
     Math.max(0, deadline - Date.now()),
     ctx.signal
   )
+  if (
+    request.includeReply &&
+    request.feishuRequest &&
+    verdict.status === 'done' &&
+    verdict.outcome === 'success'
+  ) {
+    const { botItems } = ctx.runtime
+    const feishuReply = await feishuWorkerReply(
+      db,
+      host,
+      chat,
+      request.feishuRequest,
+      botItems.chatRootOf(chat.sessionId),
+      () => botItems.store(),
+      ctx.signal
+    )
+    if (feishuReply) {
+      return { requestId, orcaSessionId, ...verdict, feishuReply }
+    }
+  }
+  if (
+    request.includeReply &&
+    verdict.status === 'done' &&
+    verdict.turn === 'own' &&
+    verdict.outcome === 'success'
+  ) {
+    const withReply = await readAgentSendVerdict(host, chat, true, ctx.signal, true)
+    return { requestId, orcaSessionId, ...withReply }
+  }
   return { requestId, orcaSessionId, ...verdict }
 }
 

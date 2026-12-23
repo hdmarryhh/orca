@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { CodexAccountService } from '../../codex-accounts/service'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
 import type { Store } from '../../persistence/loading-store/store'
@@ -79,8 +80,17 @@ export function registerLazyCliHandlers(): void {
 export function registerLazySetupIpcHandlers(
   store: Store,
   codexAccounts: CodexAccountService,
+  runtime: OrcaRuntimeService,
   keybindings?: KeybindingService
 ): void {
+  registerLazyIpcHandleGroup(['feishu:matterActivity'], async (ipc) => {
+    const { registerFeishuMatterActivity } = await import('../feishu/feishu-matter-activity')
+    registerFeishuMatterActivity(ipc)
+  })
+  registerLazyIpcHandleGroup(['feishu:request'], async (ipc) => {
+    const { registerFeishuHandlers } = await import('../feishu/feishu-settings')
+    registerFeishuHandlers(ipc, runtime)
+  })
   registerLazyCliHandlers()
   registerLazyIpcHandleGroup(PREFLIGHT_IPC_CHANNELS, async (ipc) => {
     const { registerPreflightHandlers } = await import('../preflight/preflight')

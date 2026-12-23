@@ -39,7 +39,12 @@ import {
 } from '../rpc/server/runtime-rpc-long-poll'
 import { MAX_RUNTIME_RPC_CONNECTIONS } from '../rpc/transports/unix-socket-transport'
 import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts/mutation-receipt-capacity'
-import { CHAT, liveTurn, writeTurn } from './agent-conversation-send-wait-turns.test-fixture'
+import {
+  CHAT,
+  liveTurn,
+  respond,
+  writeTurn
+} from './agent-conversation-send-wait-turns.test-fixture'
 
 const ADDRESS = `orca_session_id:${CHAT}`
 const h = createOrchestrationRpcHarness()
@@ -247,6 +252,19 @@ it('two same-text sends behind a live turn each end with their own turn', async 
     outcome: 'failure'
   })
   expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', outcome: 'success' })
+})
+
+it('returns only the requested turn’s reply after another turn has answered', async () => {
+  const { send, dispatch, rig: current } = await start()
+  for (const [id, turnId, answer] of [
+    [REQUEST_A, 'turn-a', 'Answer A'],
+    [REQUEST_B, 'turn-b', 'Answer B']
+  ] as const) {
+    const sent = receiptOf(await send(id, 'same question'))
+    await respond(current, sent.chat.operationId, turnId, answer)
+  }
+  const reply = await dispatch('agent.wait', { requestId: REQUEST_A, includeReply: true })
+  expect(resultOf(reply)).toMatchObject({ status: 'done', turn: 'own', reply: 'Answer A' })
 })
 
 it('an edited card never completes as the message that was sent', async () => {

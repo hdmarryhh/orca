@@ -43,12 +43,16 @@ import type { CatalogOwner } from '../model-catalog/structured-agent-model-catal
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
+import { withFeishuClassifierPolicy } from '../../../../shared/feishu-classifier'
+import { toolFreeSession } from '../../../bots/bot-look-around-policy'
+import { createFeishuMatterObserver } from '../lifecycle/feishu-matter-observer'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
   { journalDatabase, store }: OpenedAgentSessionRecordStore,
   catalogOwner: CatalogOwner
 ): Promise<InstalledRuntime> {
+  deps = { ...deps, readOnlySession: withFeishuClassifierPolicy(deps.readOnlySession) }
   let host: StructuredAgentSessionHost | null = null
   let chatFileCleanup: ChatFileCleanup | null = null
   const lifecycle = createStructuredAgentSessionLifecycleDelivery({
@@ -85,21 +89,17 @@ export async function installOnJournal(
     adapter,
     logger: deps.logger
   })
-  const isReadOnly = (sessionId: string): boolean =>
-    (deps.readOnlySession?.(sessionId) ?? null) !== null
-  const nameProvider = (record: AgentSessionRecord): void => {
+  const isReadOnly = (id: string): boolean => (deps.readOnlySession?.(id) ?? null) !== null
+  const nameProvider = (record: AgentSessionRecord, inheritance = false): void => {
     if (!isReadOnly(record.sessionId)) {
-      void providerNaming.push(record)
+      void providerNaming.push(record, inheritance)
     }
   }
+  const matters = createFeishuMatterObserver(deps, observePRWatchCommittedRows)
   host = new StructuredAgentSessionHost({
     store,
     adapter,
-    nameProviderConversation: (record) => {
-      if (!isReadOnly(record.sessionId)) {
-        void providerNaming.push(record, true)
-      }
-    },
+    nameProviderConversation: (record) => nameProvider(record, true),
     agents,
     recoveryCapsule: new AgentSessionRecoveryCapsule(deps.stateDirectory),
     journalDatabase,
@@ -140,7 +140,7 @@ export async function installOnJournal(
       const record = store.getRecord(sessionId)
       return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()
     },
-    observeCommittedRows: observePRWatchCommittedRows,
+    observeCommittedRows: matters.observe,
     onSessionStatusChanged: structuredQuestionStatusObserver(deps, store),
     bindWorkerRuntime: deps.bindWorkerRuntime,
     ...(deps.readWorkerDockPresence ? { readWorkerDockPresence: deps.readWorkerDockPresence } : {}),
@@ -165,6 +165,7 @@ export async function installOnJournal(
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
     isReadOnlySession: isReadOnly,
+    toolFreeSession: (id) => toolFreeSession(deps.readOnlySession?.(id) ?? null),
     ephemeralSession: isReadOnly,
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})
@@ -295,7 +296,7 @@ export async function installOnJournal(
     journalDatabase,
     waitForRecovery: lifecycle.drain,
     drainPendingWrites: createPendingWritesDrainer(
-      registrations.map(({ adapter }) => adapter),
+      [...registrations.map(({ adapter }) => adapter), matters],
       store,
       deps.logger
     ),

@@ -1,3 +1,5 @@
+import { feishuFinalInstructions } from '../../../../../shared/feishu-message-text'
+import { recordedWorker } from './structured-mail-sender-evidence'
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { AGENT_STATUS_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
@@ -124,8 +126,16 @@ export function withConversationNotes(
   from: ReturnType<typeof structuredMailSource>,
   {
     cliCommand,
-    conversationPlace
+    conversationPlace,
+    db,
+    sessionId,
+    message,
+    provenanceCache
   }: {
+    message?: MessageRow
+    provenanceCache?: StructuredMailProvenanceCache
+    db: OrchestrationDb
+    sessionId?: string
     cliCommand: OrchestrationCliCommand
     conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   },
@@ -133,6 +143,20 @@ export function withConversationNotes(
 ): { type: 'text'; text: string }[][] {
   const bound = conversationPlace?.(from)
   const itemMail = sender === BOT_ITEM_MAIL_SENDER
+  if (!bound && sessionId && message?.type === 'worker_done') {
+    const worker = recordedWorker(db, message, provenanceCache)
+    const dispatch = worker && db.getDispatchContextById(worker.dispatchId)
+    if (
+      dispatch &&
+      dispatch.creator_orca_session_id === sessionId &&
+      !dispatch.creator_turn_source
+    ) {
+      const key = /^feishu:([a-f0-9]{64}):/.exec(dispatch.creator_answer_delivery_id ?? '')?.[1]
+      if (key) {
+        text += `\n\n[Orca] ${feishuFinalInstructions(key)}`
+      }
+    }
+  }
   const itemAnswer = `if this needs an answer, give it on the item with \`${cliCommand} bot item comment <n> --text '...'\`, attaching any files with \`--file <path>\` on that comment.`
   const place = itemMail
     ? `[Orca: ${itemAnswer}${

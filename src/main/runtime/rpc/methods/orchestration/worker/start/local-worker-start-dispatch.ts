@@ -30,6 +30,7 @@ export function createLocalWorkerStartDispatch(
     chatLineage
   }: Parameters<typeof startLocalWorker>[0],
   {
+    answerDeliveryId,
     params,
     requestedWorktree,
     createsWorktree,
@@ -39,6 +40,7 @@ export function createLocalWorkerStartDispatch(
     agent,
     launchReceipt
   }: {
+    answerDeliveryId?: string
     params: WorkerStartInput
     requestedWorktree: string
     createsWorktree: boolean
@@ -110,8 +112,12 @@ export function createLocalWorkerStartDispatch(
         : 'orchestration_default'
       : 'existing_worktree'
   }
+  const creator = startingDispatchCreator(runtime, params.from, callerSession, callerScope)
   const started = db.createStartingWorkerDispatch({
-    creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),
+    creator:
+      answerDeliveryId && creator.kind === 'session' && !creator.turnSource
+        ? { ...creator, answerDeliveryId }
+        : creator,
     maxDepth: runtime.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,
     taskId: existingTask?.id,
