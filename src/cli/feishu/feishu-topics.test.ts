@@ -14,6 +14,9 @@ import { busyMatters, coldMatter } from './feishu-matter-recall'
 it('only revives the original cold topic after delivery, including a quiet reply', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'orca-topic-'))
   try {
+    const now = Date.UTC(2026, 0, 15)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(now)
     const config = feishuConfig.parse({
       profile: 'fixture',
       botOpenId: 'ou_bot',
@@ -59,7 +62,7 @@ it('only revives the original cold topic after delivery, including a quiet reply
       })!
     const cold = () => {
       const saved = new FeishuInbox(directory)
-      return coldMatter(saved.state.threadBindings![0]!, Date.now(), busyMatters(saved, route))
+      return coldMatter(saved.state.threadBindings![0]!, now, busyMatters(saved, route))
     }
     let refused = true
     vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
@@ -91,6 +94,7 @@ it('only revives the original cold topic after delivery, including a quiet reply
       }
     ])
   } finally {
+    vi.useRealTimers()
     rmSync(directory, { recursive: true, force: true })
   }
 })

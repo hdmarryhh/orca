@@ -195,8 +195,9 @@ describe('orchestration.send --to dispatch:<id> --item <n> for working vs finish
 
     const surfaces: Pick<
       StructuredAgentSessionHost,
-      'isSessionTabVisible' | 'revealSession' | 'send'
+      'isSessionTabVisible' | 'revealSession' | 'send' | 'currentWork'
     > = {
+      currentWork: async () => null,
       isSessionTabVisible: (sessionId) => visible.has(sessionId),
       revealSession: async (sessionId) => ({
         sessionId,
