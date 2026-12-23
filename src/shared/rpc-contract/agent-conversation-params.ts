@@ -48,6 +48,10 @@ export const AgentWaitParams = lazyZodSchema(() =>
         'The receipt is the request ID `orca agent send` printed'
       ),
     timeoutMs: z.number().int().positive().max(AGENT_WAIT_MAX_MS).optional(),
-    includeReply: z.boolean().optional()
+    includeReply: z.boolean().optional(),
+    feishuRequest: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional()
   })
 )

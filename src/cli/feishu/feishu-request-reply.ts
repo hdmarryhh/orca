@@ -1,12 +1,14 @@
+import { hasFeishuReplyControl } from '../../shared/feishu-message-text'
+import { feishuQuestionReference } from '../../shared/feishu-question-reference'
+import { activeFeishuSource } from './feishu-item-questions'
+import { matterMessage } from './feishu-matter-request'
 import { quietBotResultText } from '../../shared/bot-quiet-result'
 import type { RuntimeClient } from '../runtime/client'
 import { applyTrackingAnswer } from './feishu-tracking'
 import { processingNotice } from './feishu-processing'
 import { queueReply } from './feishu-reply'
 import type { AgentWaitResult } from '../../shared/agent-conversations/agent-conversation-contracts'
-import { historyMessageId, readHistoryBody } from './feishu-history-message'
-import { readHistoryPage } from './feishu-mention-history'
-import { mentionNoticeText } from './feishu-queued-mention'
+import { historyMessageId } from './feishu-history-message'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
 import type { FeishuConfig, FeishuRoute } from './feishu-routing'
 
@@ -58,94 +60,118 @@ function canCheckNativeReply(job: FeishuJob) {
   )
 }
 
-// Only an exact parent and the configured bot can attest to an out-of-band delivery.
-async function nativeRequestReply(
+export function workerReplyAuthorized(config: FeishuConfig, inbox: FeishuInbox, job: FeishuJob) {
+  const request = job.workerRequest
+  const source = request && inbox.state.askSources?.[request.reference]
+  const message = matterMessage(job)
+  return !!(
+    request &&
+    source &&
+    source.requestId === job.requestId &&
+    request.bot === config.botOpenId &&
+    request.topic === job.topic &&
+    source.route === job.session &&
+    source.proof.session === request.session &&
+    feishuQuestionReference(source.proof) === request.reference &&
+    source.proof.sender === message.sender_id &&
+    source.origin.chat_id === message.chat_id &&
+    source.origin.message_id === message.message_id &&
+    source.origin.chat_type === message.chat_type &&
+    source.origin.root_id === message.root_id &&
+    source.origin.thread_id === message.thread_id &&
+    historyMessageId.test(message.message_id) &&
+    activeFeishuSource(config, inbox, source) &&
+    (!job.topic ||
+      inbox.state.threadBindings?.some(
+        (t) =>
+          t.route === job.session &&
+          t.id === job.topic &&
+          t.session === request.session &&
+          !t.meeting &&
+          (!t.chat || t.chat === message.chat_id) &&
+          t.aliases.includes(message.message_id)
+      ))
+  )
+}
+
+function prepareWorkerReply(
   config: FeishuConfig,
   inbox: FeishuInbox,
   job: FeishuJob,
-  expected?: string
+  result: AgentWaitResult
 ) {
-  const { message, processing } = job
-  const ignored = new Set([
-    job.attemptedNotice,
-    job.mentionNotice,
-    job.queuedMentionText,
-    config.queuedMentionText,
-    mentionNoticeText(job, false),
-    mentionNoticeText(job, true),
-    '正在处理别的消息，请稍等。',
-    'Orca is still working on this request.',
-    '正在等待这条请求的处理结果。'
-  ])
-  const read = (suffix: string, params?: Record<string, unknown>) =>
-    readHistoryPage(config.profile, job.memberFeedbackTarget ? 'throw' : 'empty', suffix, params)
-  let thread = message.thread_id
-  if (!thread && message.chat_type === 'group') {
-    const origin = (await read(`/${message.message_id}`)).rows.find(
-      (row) => row.message_id === message.message_id && row.chat_id === message.chat_id
-    )
-    thread = origin?.thread_id
-  }
-  const since = Number(message.create_time) || job.received
-  const containers = thread ? [thread] : [message.chat_id]
-  // A group root can have ordinary replies as well as replies inside its new thread.
-  if (thread && !message.thread_id) {
-    containers.push(message.chat_id)
-  }
-  for (const container of containers) {
-    let cursor: string | undefined
-    const visited = new Set<string>()
-    for (let page = 0; job.memberFeedbackTarget || page < 3; page++) {
-      const { rows, next } = await read('', {
-        container_id_type: container === thread ? 'thread' : 'chat',
-        container_id: container,
-        with_sender_name: true,
-        sort_type: 'ByCreateTimeDesc',
-        page_size: 50,
-        ...(container === thread ? {} : { start_time: String(Math.floor(since / 1000)) }),
-        ...(cursor ? { page_token: cursor } : {})
-      })
-      for (const row of rows) {
-        if (
-          row.chat_id !== message.chat_id ||
-          row.parent_id !== message.message_id ||
-          row.deleted !== false ||
-          (message.thread_id && row.thread_id !== message.thread_id) ||
-          !['app', 'bot'].includes(row.sender.sender_type) ||
-          (row.sender.open_bot_id ?? row.sender.id) !== config.botOpenId ||
-          row.message_id === processing?.notice ||
-          row.message_id === job.mentionReceipt ||
-          (!job.memberFeedbackTarget &&
-            inbox.receipt(row.message_id, message.chat_id, job.session)?.sentTo)
-        ) {
-          continue
-        }
-        const body = readHistoryBody(row)
-        const text = body?.text.trim()
-        if (text && !ignored.has(text) && (expected === undefined || text === expected.trim())) {
-          return { id: row.message_id, type: row.msg_type, text: body?.text }
-        }
-        if (
-          expected === undefined &&
-          ['file', 'audio', 'media', 'interactive', 'image'].includes(row.msg_type)
-        ) {
-          return { id: row.message_id, type: row.msg_type }
-        }
-      }
-      if (!next || rows.some((row) => row.message_id === message.message_id)) {
-        break
-      }
-      if (visited.has(next)) {
-        if (job.memberFeedbackTarget) {
-          throw new Error('Feishu returned a repeated cursor while checking for a member reply.')
-        }
-        break
-      }
-      visited.add(next)
-      cursor = next
+  const request = job.workerRequest
+  const reply = result.status === 'done' && result.outcome === 'success' && result.feishuReply
+  if (
+    !request ||
+    !reply ||
+    !reply.item ||
+    !reply.dispatches.length ||
+    Date.now() >= job.received + 86_400_000 ||
+    reply.request !== request.reference ||
+    result.requestId !== job.requestId ||
+    `orca_session_id:${result.orcaSessionId}` !== request.session ||
+    !workerReplyAuthorized(config, inbox, job) ||
+    (job.workerReply &&
+      (reply.item !== job.workerReply.item ||
+        JSON.stringify(reply.dispatches) !== JSON.stringify(job.workerReply.dispatches)))
+  ) {
+    if (job.workerReply && (result.status === 'timed_out' || result.status === 'unproven')) {
+      job.phase = 'waiting'
+      job.workerReply.next = Date.now() + 15000
+      inbox.save()
+      return
     }
+    queueReply(inbox, job, '')
+    return
   }
-  return undefined
+  delete job.replyCheck
+  const worker = (job.workerReply ??= {
+    item: reply.item,
+    dispatches: reply.dispatches,
+    next: 0,
+    expires: job.received + 86_400_000
+  })
+  if (reply.state === 'working' || reply.state === 'settling') {
+    job.phase = 'waiting'
+    worker.next = Date.now() + 10_000
+    worker.settling = reply.state === 'settling'
+    if (reply.state === 'settling') {
+      worker.expires = Math.min(worker.expires, Date.now() + 30 * 60000)
+    }
+    inbox.save()
+    return
+  }
+  worker.next = 0
+  delete worker.settling
+  if (worker.final) {
+    // A restored outbox entry may only resume its original bytes and part number.
+    if (
+      reply.state !== 'final' ||
+      hasFeishuReplyControl(reply.text, request.reference) ||
+      quietBotResultText(reply.text) !== job.replies?.join('')
+    ) {
+      queueReply(inbox, job, '')
+      return
+    }
+    job.phase = 'replying'
+    return
+  }
+  if (reply.state === 'failure' || reply.state === 'cancellation') {
+    job.deliveryNotice = true
+    if (job.processing) {
+      job.processing.failed = reply.state === 'failure'
+    }
+    queueReply(inbox, job, requestNotice(job, reply.state))
+    return
+  }
+  const text =
+    reply.state === 'final' && !hasFeishuReplyControl(reply.text, request.reference)
+      ? quietBotResultText(reply.text)
+      : ''
+  worker.final = !!text
+  job.checkExistingReply = !!text
+  queueReply(inbox, job, text)
 }
 
 export async function prepareAgentReply(
@@ -162,10 +188,19 @@ export async function prepareAgentReply(
   ) {
     job.phase = 'waiting'
   }
-  if (job.phase === 'waiting') {
+  const resumeFinal =
+    job.workerReply?.final &&
+    job.phase === 'replying' &&
+    (job.part ?? 0) < (job.replies?.length ?? 0)
+  if (job.phase === 'waiting' || resumeFinal) {
     const { result } = await client.call<AgentWaitResult>(
       'agent.wait',
-      { requestId: job.requestId, timeoutMs: 4000, includeReply: true },
+      {
+        requestId: job.requestId,
+        timeoutMs: 4000,
+        includeReply: true,
+        feishuRequest: job.workerRequest?.reference
+      },
       { timeoutMs: 14000 }
     )
     if (
@@ -180,6 +215,10 @@ export async function prepareAgentReply(
         topic.updated = Math.max(job.received, Date.now())
         inbox.save()
       }
+    }
+    if (job.workerReply || (result.status === 'done' && result.feishuReply)) {
+      prepareWorkerReply(config, inbox, job, result)
+      return
     }
     if (result.status === 'timed_out') {
       if (job.replyCheck) {
@@ -198,6 +237,10 @@ export async function prepareAgentReply(
       result.outcome === 'success' &&
       result.reply?.trim()
     ) {
+      if (job.workerRequest && hasFeishuReplyControl(result.reply, job.workerRequest.reference)) {
+        queueReply(inbox, job, '')
+        return
+      }
       const text = quietBotResultText(
         route.tracking && !job.liveUntil
           ? applyTrackingAnswer(config, inbox, job, route.tracking, result.reply)
@@ -233,31 +276,4 @@ export async function prepareAgentReply(
   }
 }
 
-export async function reconcileQueuedReply(
-  config: FeishuConfig,
-  inbox: FeishuInbox,
-  job: FeishuJob
-) {
-  if (
-    job.checkExistingReply &&
-    !job.nativeReply &&
-    (!job.firstAttempt || job.memberFeedbackTarget) &&
-    !job.part
-  ) {
-    const existing = await nativeRequestReply(
-      config,
-      inbox,
-      job,
-      job.deliveryNotice || job.memberFeedbackTarget ? undefined : job.replies?.join('')
-    )
-    if (existing) {
-      job.nativeReply = existing.id
-      if (job.memberClarification?.invitation) {
-        job.memberClarification.existingReply = { type: existing.type, text: existing.text }
-      }
-      job.replies = []
-      delete job.deliveryNotice
-      inbox.save()
-    }
-  }
-}
+export { reconcileQueuedReply } from './feishu-native-reply'

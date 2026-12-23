@@ -81,6 +81,9 @@ async function drain(
       if (job.phase === 'checking' && job.replyCheck && job.replyCheck.after > Date.now()) {
         return false
       }
+      if (job.workerReply && job.workerReply.next > Date.now()) {
+        return false
+      }
       const lane = job.itemChoice ? `choice:${job.session}` : job.session
       if (job.phase === 'held' || sessions.has(lane)) {
         return false

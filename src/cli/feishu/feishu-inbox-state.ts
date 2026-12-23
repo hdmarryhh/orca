@@ -61,6 +61,16 @@ export type FeishuJob = MatterJob & {
   requestId: string
   received: number
   phase: 'received' | 'sending' | 'waiting' | 'checking' | 'replying' | 'held'
+  workerRequest?: { reference: string; session: string; topic?: string; bot: string }
+  workerReply?: {
+    item: string
+    dispatches: string[]
+    next: number
+    expires: number
+    settling?: boolean
+    final?: boolean
+    receipt?: string
+  }
   replyCheck?: { after: number; reason: 'shared' | 'empty' | 'unconfirmed' }
   nativeReply?: string
   checkExistingReply?: boolean
@@ -70,6 +80,7 @@ export type FeishuJob = MatterJob & {
   firstAttempt?: number
 }
 export type Receipt = {
+  workerFinal?: string
   nativeReply?: string
   requestId?: string
   sentTo?: 'group' | 'p2p'

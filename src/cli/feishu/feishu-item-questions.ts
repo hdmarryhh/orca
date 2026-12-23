@@ -21,6 +21,7 @@ import { sendFeishuTopicReply } from './feishu-transport'
 
 type Delivery = { attempted: number; receipt?: string; thread?: string; root?: string }
 export type FeishuAskSource = {
+  requestId?: string
   proof: FeishuSourceProof
   route: string
   policy: string
@@ -59,6 +60,7 @@ export function feishuAskInstructions(
   const ref = feishuQuestionReference(proof)
   const sources = (inbox.state.askSources ??= {})
   sources[ref] = {
+    requestId: job.requestId,
     proof,
     origin,
     brand: config.brand,
@@ -67,10 +69,15 @@ export function feishuAskInstructions(
     expires: Date.now() + lifetime,
     sent: {}
   }
+  job.workerRequest = { reference: ref, session, topic: job.topic, bot: config.botOpenId }
   return `\nFor this request, put decisions the Feishu requester can make in the original conversation on the Item with --status needs-you --feishu-request ${ref} and an --ask for each question. Its prompts and option labels go to everyone in that conversation. Use plain public wording. Keep private information, owner-only decisions, and permission requests in Orca by omitting --feishu-request. Do not repeat the published questions in your final reply.`
 }
 
-function active(config: FeishuConfig, inbox: FeishuInbox, source: FeishuAskSource) {
+export function activeFeishuSource(
+  config: FeishuConfig,
+  inbox: FeishuInbox,
+  source: FeishuAskSource
+) {
   const route = selectFeishuRoute(groupConfig(config, inbox, source.origin.chat_id), {
     ...source.origin,
     content: ''
@@ -108,7 +115,7 @@ export async function publishItemQuestions(
     if (source.expires <= Date.now()) {
       delete sources[ref]
       inbox.save()
-    } else if (active(config, inbox, source)) {
+    } else if (activeFeishuSource(config, inbox, source)) {
       live.push(source.proof)
     }
   }
@@ -119,7 +126,7 @@ export async function publishItemQuestions(
     })
     for (const q of result) {
       const source = sources[q.request]
-      if (!source || !active(config, inbox, source)) {
+      if (!source || !activeFeishuSource(config, inbox, source)) {
         continue
       }
       const id = `e${q.event}.${q.line + 1}`
@@ -197,7 +204,7 @@ export function itemChoice(config: FeishuConfig, inbox: FeishuInbox, raw: unknow
       msg.chat_type !== source.origin.chat_type ||
       msg.sender_id !== source.proof.sender ||
       route.session !== source.route ||
-      !active(config, inbox, source)
+      !activeFeishuSource(config, inbox, source)
     ) {
       continue
     }

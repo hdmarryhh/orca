@@ -118,6 +118,15 @@ export type AgentSendResult =
 /** Only `done` says the turn that took this message ended, and only `success` that it answered. */
 export type AgentWaitResult = { orcaSessionId?: string; requestId: string } & AgentWaitVerdict
 
+export type FeishuWorkerReply = {
+  request: string
+  item: string
+  dispatches: string[]
+} & (
+  | { state: 'working' | 'settling' | 'failure' | 'cancellation' | 'silent' }
+  | { state: 'final'; text: string }
+)
+
 export type AgentWaitVerdict =
   | {
       status: 'done'
@@ -126,6 +135,8 @@ export type AgentWaitVerdict =
       outcome: 'success' | 'failure' | 'cancellation'
       /** Requested final prose from a successful, exclusively attributed turn. */
       reply?: string
+      /** Separate from the original turn's prose. Requires a proven Feishu worker lineage. */
+      feishuReply?: FeishuWorkerReply
     }
   | { status: 'unproven'; reason: string }
   | {

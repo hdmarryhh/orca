@@ -46,6 +46,7 @@ let inbox: FeishuInbox
 let client: RuntimeClient
 let history: ReturnType<typeof reply>[]
 let verdict: AgentWaitVerdict
+let workerWait: ((id: string) => AgentWaitVerdict) | undefined
 let waits: number
 let sends: number
 let posted: string[]
@@ -59,14 +60,18 @@ beforeEach(() => {
   history = []
   posted = []
   accepted = new Map()
+  workerWait = undefined
   waits = 0
   sends = 0
   loseReceipt = false
   verdict = { status: 'done', turn: 'shared', outcome: 'success', reply: '另一位读者的书单' }
   client = new RuntimeClient(dir)
-  vi.spyOn(client, 'call').mockImplementation(async (method) => {
+  vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
     if (method === 'agent.wait') {
       waits++
+      if (workerWait && params && typeof params === 'object' && 'requestId' in params) {
+        verdict = workerWait(String(params.requestId))
+      }
     } else if (method === 'agent.send') {
       sends++
     } else {
@@ -112,6 +117,107 @@ async function deliver(id = event.message_id) {
     }
   )
 }
+
+function workerStatus(shared: string) {
+  const status = new Map<string, 'settling' | 'final'>()
+  workerWait = (requestId) => {
+    const job = inbox.state.jobs.find((j) => j.requestId === requestId)!
+    const binding = {
+      request: job.workerRequest!.reference,
+      item: job.message.message_id,
+      dispatches: [requestId]
+    }
+    const state = status.get(requestId) ?? 'working'
+    return {
+      requestId,
+      orcaSessionId: 'catalogue',
+      status: 'done',
+      outcome: 'success',
+      turn: requestId === shared ? 'shared' : 'own',
+      reply: 'Progress only',
+      feishuReply:
+        state === 'final' ? { ...binding, state, text: 'Shelf 42' } : { ...binding, state }
+    }
+  }
+  return status
+}
+
+it('retains independent pending requests past the fallback and resumes only the matching final receipt', async () => {
+  const a = inbox.receive(config, event)!
+  const second = {
+    ...event,
+    message_id: 'om_other',
+    thread_id: 'omt_other',
+    root_id: 'om_other_root'
+  }
+  const b = inbox.receive(config, second)!
+  const status = workerStatus(a.requestId)
+  await Promise.all([deliver(), deliver(second.message_id)])
+  vi.setSystemTime(Date.now() + 180000)
+  status.set(a.requestId, 'settling')
+  history.push(reply('om_progress', event.message_id, 'In progress'), {
+    ...reply('om_direct', second.message_id, 'Shelf 42'),
+    thread_id: second.thread_id
+  })
+  inbox = new FeishuInbox(dir)
+  await deliver()
+  expect(inbox.state.jobs).toHaveLength(2)
+  expect(inbox.state.jobs.find((j) => j.requestId === a.requestId)?.workerReply?.settling).toBe(
+    true
+  )
+  expect(inbox.state.receipts.om_shelves).toBeUndefined()
+  expect(posted).toEqual([])
+  status.set(b.requestId, 'final')
+  await deliver(second.message_id)
+  expect(inbox.state.receipts.om_other?.nativeReply).toBe('om_direct')
+  expect(inbox.state.receipts.om_other?.workerFinal).toBe('om_direct')
+  inbox.finish(b)
+  expect(inbox.state.jobs.map((j) => j.requestId)).toEqual([a.requestId])
+  expect(inbox.state.receipts.om_other?.workerFinal).toBe('om_direct')
+  status.set(a.requestId, 'final')
+  loseReceipt = true
+  await expect(deliver()).rejects.toThrow('connection lost')
+  inbox = new FeishuInbox(dir)
+  await deliver()
+  expect(inbox.state.receipts.om_shelves?.workerFinal).toBe(`om_sent_${[...accepted.keys()][0]}`)
+  expect(Array.from(accepted.values())).toEqual([JSON.stringify(['om_shelves', 'Shelf 42'])])
+  expect(sends).toBe(2)
+  expect(new FeishuInbox(dir).receive(config, event)).toBeUndefined()
+  expect(inbox.state.jobs).toEqual([])
+})
+
+it.each(['expired', 'different worker', 'different parent'])(
+  'drops an unsafe restored final (%s)',
+  async (reason) => {
+    const a = inbox.receive(config, event)!
+    const status = workerStatus(a.requestId)
+    await deliver()
+    status.set(a.requestId, 'final')
+    inbox = new FeishuInbox(dir)
+    const pending = inbox.state.jobs[0]!
+    if (reason === 'expired') {
+      vi.setSystemTime(Date.now() + 86_400_001)
+    } else if (reason === 'different worker') {
+      pending.workerReply!.dispatches = ['another']
+    } else {
+      inbox.state.askSources![pending.workerRequest!.reference]!.origin.message_id = 'om_changed'
+    }
+    await deliver()
+    expect(inbox.state.jobs).toEqual([])
+    expect(posted).toEqual([])
+    expect(inbox.state.receipts.om_shelves?.workerFinal).toBeUndefined()
+  }
+)
+
+it.each(['FEISHU_PENDING', `Internal note\nFEISHU_FINAL ${'b'.repeat(64)}\nPrivate`])(
+  'keeps control lines out of an ordinary reply (%s)',
+  async (reply) => {
+    inbox.receive(config, event)
+    verdict = { status: 'done', turn: 'own', outcome: 'success', reply }
+    await deliver()
+    expect(posted).toEqual([])
+  }
+)
 
 it('reconciles delayed direct progress with its own request across redelivery, restart and a shared turn', async () => {
   const a = inbox.receive(config, event)!

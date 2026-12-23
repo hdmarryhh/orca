@@ -286,17 +286,17 @@ export class FeishuInbox {
     return job
   }
   finish(job: FeishuJob, linked = true): void {
-    this.state.receipts[
-      job.eventKey ?? this.receiptKey(job.message.message_id, job.message.chat_id, job.session)
-    ] = {
-      nativeReply: job.nativeReply,
-      requestId: job.requestId,
-      linked,
-      chat: job.message.chat_id,
-      session: job.session,
-      at: Date.now()
+    const { message, session, nativeReply, requestId, workerReply } = job
+    const index = this.state.jobs.indexOf(job)
+    if (index === -1) {
+      return
     }
-    this.state.jobs.splice(this.state.jobs.indexOf(job), 1)
+    const chat = message.chat_id
+    const key = job.eventKey ?? this.receiptKey(message.message_id, chat, session)
+    const workerFinal = workerReply?.final ? (nativeReply ?? workerReply.receipt) : undefined
+    const at = Date.now()
+    this.state.receipts[key] = { workerFinal, nativeReply, requestId, linked, chat, session, at }
+    this.state.jobs.splice(index, 1)
     this.save()
   }
 }

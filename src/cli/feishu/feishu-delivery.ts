@@ -1,4 +1,10 @@
-import { prepareAgentReply, reconcileQueuedReply, requestNotice } from './feishu-request-reply'
+import { feishuFinalInstructions } from '../../shared/feishu-message-text'
+import {
+  workerReplyAuthorized,
+  prepareAgentReply,
+  reconcileQueuedReply,
+  requestNotice
+} from './feishu-request-reply'
 import { deliverItemChoice, feishuAskInstructions } from './feishu-item-questions'
 import { answerMemberMention } from './feishu-member-mention'
 import { deliverMemberFeedback } from './feishu-member-feedback'
@@ -69,6 +75,14 @@ export async function deliverFeishuJob(
       sharingDomain(config, inbox, authorized.destination, message) !== job.sharingDomain) ||
     (job.policy && routeFingerprint(authorized.destination) !== job.policy)
   ) {
+    inbox.finish(job, false)
+    return
+  }
+  if (
+    job.workerReply &&
+    (Date.now() >= job.workerReply.expires || !workerReplyAuthorized(config, inbox, job))
+  ) {
+    await endProcessing(config.profile, inbox, job)
     inbox.finish(job, false)
     return
   }
@@ -217,6 +231,9 @@ export async function deliverFeishuJob(
     if (!replay && authorized.destination.tracking && !job.liveUntil) {
       job.prompt = trackingPrompt(config, inbox, job, job.prompt, authorized.destination.tracking)
     }
+    if (!replay && job.workerRequest) {
+      job.prompt += `\nFor ordinary replies without workers, answer normally. If delegating, start workers with --item on one Item in this chat. While waiting, end with FEISHU_PENDING. After worker_done, finish the Item if the work is complete. ${feishuFinalInstructions(job.workerRequest.reference)}\nFeishu worker reply key ${job.workerRequest.reference}`
+    }
     job.phase = 'sending'
     inbox.save()
     const response = await client
@@ -254,9 +271,7 @@ export async function deliverFeishuJob(
       queueReply(inbox, job, requestNotice(job, 'refused'))
     }
   }
-  if (job.phase === 'checking' || job.phase === 'waiting') {
-    await prepareAgentReply(config, authorized.destination, inbox, job, client)
-  }
+  await prepareAgentReply(config, authorized.destination, inbox, job, client)
   if (job.phase !== 'replying') {
     return
   }

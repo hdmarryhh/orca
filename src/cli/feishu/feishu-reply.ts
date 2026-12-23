@@ -14,7 +14,8 @@ export function confirmedFeishuMessage(chat: string, result: unknown) {
     message_id: z.string().regex(/^om_[\w-]+$/),
     chat_id: z.literal(chat).optional(),
     root_id: z.string().optional(),
-    thread_id: z.string().optional()
+    thread_id: z.string().optional(),
+    parent_id: z.string().optional()
   })
   const parsed = z.object({ data: message }).safeParse(result)
   const receipt = parsed.success
@@ -25,6 +26,16 @@ export function confirmedFeishuMessage(chat: string, result: unknown) {
 
 export function confirmedMessage(job: FeishuJob, result: unknown) {
   const receipt = confirmedFeishuMessage(job.message.chat_id, result)
+  if (job.workerReply?.final) {
+    const target = matterMessage(job)
+    if (
+      (receipt.parent_id && receipt.parent_id !== target.message_id) ||
+      (receipt.thread_id && target.thread_id && receipt.thread_id !== target.thread_id) ||
+      (receipt.root_id && target.root_id && receipt.root_id !== target.root_id)
+    ) {
+      throw new Error('Feishu final reply receipt has a different destination.')
+    }
+  }
   if (job.meetingId && !job.liveUntil) {
     job.published ??= receipt.message_id
   }
@@ -61,7 +72,8 @@ export async function publishFeishuReply(
   job: FeishuJob,
   reply?: typeof sendFeishuReply
 ) {
-  const { message, requestId } = job
+  const { requestId } = job
+  const message = job.workerReply?.final ? matterMessage(job) : job.message
   const chunks = job.replies ?? []
   while ((job.part ?? 0) < chunks.length) {
     const index = job.part ?? 0
@@ -74,7 +86,10 @@ export async function publishFeishuReply(
     }
     job.firstAttempt ??= Date.now()
     inbox.save()
-    const key = createHash('sha256').update(`${requestId}/${index}`).digest('hex').slice(0, 40)
+    const key = createHash('sha256')
+      .update(job.workerReply?.final ? `${requestId}/final/${index}` : `${requestId}/${index}`)
+      .digest('hex')
+      .slice(0, 40)
     if (job.liveUntil && job.meetingId) {
       if (
         Date.now() > job.liveUntil ||
@@ -116,7 +131,9 @@ export async function publishFeishuReply(
         }
       }
     } else {
-      const threaded = message.chat_type === 'group' && (!!message.thread_id || !job.groupReply)
+      const threaded =
+        message.chat_type === 'group' &&
+        (!!message.thread_id || !job.groupReply || !!job.workerReply?.final)
       const response =
         index === 0 && job.mentions?.length
           ? await sendMeetingPost(config, job, chunks[index]!, key)
@@ -128,6 +145,9 @@ export async function publishFeishuReply(
               key
             )
       const receipt = confirmedMessage(job, response)
+      if (job.workerReply?.final && index === chunks.length - 1) {
+        job.workerReply.receipt = receipt.message_id
+      }
       const memberReply = job.memberMention || !!job.memberFeedbackTarget
       if (job.memberFeedbackTarget) {
         job.nativeReply = receipt.message_id
