@@ -4,7 +4,7 @@ import { spawnProcess, runProcess } from '@orca/process-host'
 import { z } from 'zod'
 import type { FeishuConfig } from './feishu-routing'
 
-import { feishuBotOpenId } from '../../shared/feishu-bot-identity'
+import { feishuBotIdentity } from '../../shared/feishu-bot-identity'
 
 export class FeishuApiError extends Error {
   constructor(
@@ -65,11 +65,13 @@ export async function larkRequest(
   return value
 }
 
-export async function checkFeishuBot(config: FeishuConfig): Promise<void> {
+export async function checkFeishuBot(config: FeishuConfig) {
   const result = await larkRequest(config.profile, ['api', 'GET', '/open-apis/bot/v3/info/'])
-  if (feishuBotOpenId(result) !== config.botOpenId) {
+  const bot = feishuBotIdentity(result)
+  if (bot?.open_id !== config.botOpenId) {
     throw new Error('The profile returned a different Feishu bot. Check botOpenId.')
   }
+  return bot.app_name
 }
 
 export async function listenFeishu(

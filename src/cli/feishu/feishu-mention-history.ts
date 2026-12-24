@@ -5,6 +5,8 @@ import { FeishuApiError, larkRequest } from './feishu-transport'
 
 import {
   historyAddressee,
+  historyBot,
+  matchesReceivedText,
   historyMessageId,
   historyMessageSchema,
   readHistoryBody,
@@ -120,26 +122,16 @@ export async function readMentionHistory(
   )
 }
 
-function matchesReceivedText(trigger: HistoryMessage, message: FeishuMessage) {
-  return (
-    trigger.msg_type === 'text' &&
-    message.message_type === 'text' &&
-    !trigger.mentions?.length &&
-    !message.mentions?.length &&
-    (!message.root_id || trigger.root_id === message.root_id) &&
-    (!message.reply_to || trigger.parent_id === message.reply_to) &&
-    readHistoryBody(trigger)?.text === message.content
-  )
-}
+type HistoryMode = 'mention' | 'member' | { botReplies: string[]; memberFeedback?: true }
 
-export async function readConversationHistory(
+export async function readHistoryRows(
   config: FeishuConfig,
   message: FeishuMessage,
   received: number,
-  mode: 'mention' | { botReplies: string[]; memberFeedback?: true }
+  mode: HistoryMode
 ) {
   const { profile } = config
-  const verifyThreadTrigger = mode !== 'mention'
+  const verifyThreadTrigger = typeof mode === 'object'
   const feedback = verifyThreadTrigger && mode.memberFeedback
   const limit = verifyThreadTrigger ? 30 : 8
   const route = selectFeishuRoute(config, message)
@@ -163,9 +155,21 @@ export async function readConversationHistory(
   }
   // CLI events can omit the native root and creation time, especially on delayed delivery.
   const trigger =
-    verifyThreadTrigger || !message.create_time || (message.thread_id && !message.root_id)
+    mode !== 'mention' || !message.create_time || (message.thread_id && !message.root_id)
       ? await one(message.message_id)
       : undefined
+  const { root_id, thread_id } = trigger ?? message
+  if (
+    mode === 'member' &&
+    trigger &&
+    (trigger.sender.sender_type !== 'user' ||
+      trigger.sender.id !== message.sender_id ||
+      trigger.updated ||
+      (message.thread_id && trigger.thread_id !== message.thread_id) ||
+      selectFeishuRoute(config, { ...message, root_id, thread_id }) !== route)
+  ) {
+    return
+  }
   if (
     verifyThreadTrigger &&
     (!message.thread_id ||
@@ -190,7 +194,8 @@ export async function readConversationHistory(
   const root = trigger?.root_id || message.root_id
   const quote = trigger?.parent_id || message.reply_to
   const thread = trigger?.thread_id || message.thread_id
-  const anchors = [...new Set([root, quote].filter((id): id is string => !!id))]
+  const priority = mode === 'member' ? [quote, root] : [root, quote]
+  const anchors = [...new Set(priority.filter((id): id is string => !!id))]
   const [direct, list] = await Promise.all([
     Promise.all(anchors.map(one)),
     route.thread && !thread
@@ -200,7 +205,7 @@ export async function readConversationHistory(
           {
             container_id_type: thread ? 'thread' : 'chat',
             container_id: thread || message.chat_id,
-            ...(verifyThreadTrigger ? { with_sender_name: true } : {}),
+            ...(mode !== 'mention' ? { with_sender_name: true } : {}),
             ...(thread
               ? {}
               : {
@@ -254,19 +259,22 @@ export async function readConversationHistory(
     seen.add(row.message_id)
     eligible.push(row)
   }
-  // Raw history can identify an app by app_id while the configuration stores its open_id.
-  const knownReplies = new Set(verifyThreadTrigger ? mode.botReplies : [])
-  const verifiedApps = new Set<string>()
-  for (const { message_id, sender } of eligible) {
-    if (
-      verifyThreadTrigger &&
-      sender.sender_type === 'app' &&
-      sender.id_type === 'app_id' &&
-      (sender.open_bot_id ? sender.open_bot_id === config.botOpenId : knownReplies.has(message_id))
-    ) {
-      verifiedApps.add(sender.id)
-    }
+  return { eligible, trigger, root, quote, cutoff, limit, feedback }
+}
+
+export async function readConversationHistory(
+  config: FeishuConfig,
+  message: FeishuMessage,
+  received: number,
+  mode: Exclude<HistoryMode, 'member'>
+) {
+  const history = await readHistoryRows(config, message, received, mode)
+  if (!history) {
+    return
   }
+  const { eligible, trigger, root, quote, cutoff, limit, feedback } = history
+  const replies = mode === 'mention' ? undefined : new Set(mode.botReplies)
+  const own = historyBot(eligible, config.botOpenId, replies && ((id) => replies.has(id)))
   const speakers = new Map([[`user:${message.sender_id}`, 'trigger']])
   const lines: MentionLine[] = []
   for (const row of eligible) {
@@ -275,22 +283,14 @@ export async function readConversationHistory(
       continue
     }
     const sender = row.sender
-    const bot = sender.sender_type === 'app' || sender.sender_type === 'bot'
     const key = `${sender.sender_type}:${sender.id}`
-    const identifiedApp =
-      sender.sender_type === 'app' && sender.id_type === 'app_id' && verifiedApps.has(sender.id)
-    const own =
-      bot &&
-      (sender.open_bot_id
-        ? sender.open_bot_id === config.botOpenId
-        : sender.id === config.botOpenId || knownReplies.has(row.message_id) || identifiedApp)
     const label =
       speakers.get(key) ?? `${sender.sender_type === 'user' ? 'member' : 'bot'}${speakers.size}`
     speakers.set(key, label)
     lines.push({
       relation: row.message_id === root ? 'root' : row.message_id === quote ? 'quote' : 'previous',
       id: row.message_id,
-      speaker: own ? 'HAL' : label,
+      speaker: own(row) ? 'HAL' : label,
       ...(feedback
         ? {
             parentId: row.parent_id,
@@ -298,9 +298,7 @@ export async function readConversationHistory(
             mentions: historyAddressee(row, message.sender_id, config.botOpenId)
           }
         : {}),
-      ...(verifyThreadTrigger
-        ? { minutesBefore: Math.floor((cutoff - row.create_time) / 60_000) }
-        : {}),
+      ...(replies ? { minutesBefore: Math.floor((cutoff - row.create_time) / 60_000) } : {}),
       ...body
     })
     if (lines.length >= limit) {

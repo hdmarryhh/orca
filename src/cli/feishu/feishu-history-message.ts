@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { FeishuMessage } from './feishu-routing'
 
 export const historyMessageId = /^om_[\w-]+$/
 export const historyMessageSchema = z.object({
@@ -16,7 +17,8 @@ export const historyMessageSchema = z.object({
     id: z.string().min(1),
     id_type: z.string().optional(),
     sender_type: z.string(),
-    open_bot_id: z.string().optional()
+    open_bot_id: z.string().optional(),
+    name: z.string().trim().min(1).max(100).optional().catch(undefined)
   }),
   msg_type: z.string(),
   body: z.object({ content: z.string() })
@@ -97,4 +99,47 @@ export function readHistoryBody(row: HistoryMessage) {
     return undefined
   }
   return { text, images }
+}
+
+export function matchesReceivedText(trigger: HistoryMessage, message: FeishuMessage) {
+  return (
+    trigger.msg_type === 'text' &&
+    message.message_type === 'text' &&
+    !trigger.mentions?.length &&
+    !message.mentions?.length &&
+    (!message.root_id || trigger.root_id === message.root_id) &&
+    (!message.reply_to || trigger.parent_id === message.reply_to) &&
+    readHistoryBody(trigger)?.text === message.content
+  )
+}
+
+export function historyBot(
+  eligible: HistoryMessage[],
+  botOpenId: string,
+  sent?: (id: string) => boolean
+) {
+  // Raw history can identify an app by app_id while the configuration stores its open_id.
+  const verifiedApps = new Set<string>()
+  for (const { message_id, sender } of eligible) {
+    if (
+      sent &&
+      sender.sender_type === 'app' &&
+      sender.id_type === 'app_id' &&
+      (sender.open_bot_id ? sender.open_bot_id === botOpenId : sent(message_id))
+    ) {
+      verifiedApps.add(sender.id)
+    }
+  }
+  return (row: HistoryMessage) => {
+    const { sender } = row
+    const bot = sender.sender_type === 'app' || sender.sender_type === 'bot'
+    const identifiedApp =
+      sender.sender_type === 'app' && sender.id_type === 'app_id' && verifiedApps.has(sender.id)
+    return (
+      bot &&
+      (sender.open_bot_id
+        ? sender.open_bot_id === botOpenId
+        : sender.id === botOpenId || sent?.(row.message_id) || identifiedApp)
+    )
+  }
 }

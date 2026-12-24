@@ -146,7 +146,7 @@ export const feishuConfig = z
     'Each Feishu destination needs its own dedicated Orca session.'
   )
 
-export type FeishuConfig = z.infer<typeof feishuConfig>
+export type FeishuConfig = z.infer<typeof feishuConfig> & { verifiedBotName?: string }
 export type FeishuRoute = z.infer<typeof route>
 
 export const classifierSession = (route: FeishuRoute) =>

@@ -149,7 +149,7 @@ async function serve(config: FeishuConfig, client: RuntimeClient, file: string):
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   try {
-    await checkFeishuBot(config)
+    config.verifiedBotName = await checkFeishuBot(config)
     await verifyTemplateTenant(config)
     if (controller.signal.aborted) {
       return
@@ -222,7 +222,7 @@ async function serve(config: FeishuConfig, client: RuntimeClient, file: string):
           console.error(error instanceof Error ? error.message : 'Feishu listener disconnected.')
           await delay(3000, undefined, { signal: controller.signal }).catch(() => {})
           if (!controller.signal.aborted) {
-            await checkFeishuBot(config)
+            config.verifiedBotName = await checkFeishuBot(config)
             await verifyTemplateTenant(config)
           }
         }

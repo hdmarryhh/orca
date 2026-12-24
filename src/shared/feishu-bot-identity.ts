@@ -2,12 +2,22 @@ import { lazyZodSchema } from './schema/lazy-zod-schema'
 import { z } from 'zod'
 
 const id = lazyZodSchema(() => z.string().regex(/^ou_[\w-]+$/))
-const bot = lazyZodSchema(() => z.object({ bot: z.object({ open_id: id }) }))
+const identity = lazyZodSchema(() =>
+  z.object({
+    open_id: id,
+    app_name: z.string().trim().min(1).max(100).optional().catch(undefined)
+  })
+)
+const bot = lazyZodSchema(() => z.object({ bot: identity }))
+
+export function feishuBotIdentity(result: unknown) {
+  return (
+    bot.safeParse(result).data?.bot ??
+    z.object({ data: bot }).safeParse(result).data?.data.bot ??
+    z.object({ data: identity }).safeParse(result).data?.data
+  )
+}
 
 export function feishuBotOpenId(result: unknown): string | undefined {
-  return (
-    bot.safeParse(result).data?.bot.open_id ??
-    z.object({ data: bot }).safeParse(result).data?.data.bot.open_id ??
-    z.object({ data: z.object({ open_id: id }) }).safeParse(result).data?.data.open_id
-  )
+  return feishuBotIdentity(result)?.open_id
 }
