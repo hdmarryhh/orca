@@ -254,14 +254,31 @@ export async function prepareAgentReply(
       result.outcome === 'success' &&
       result.reply?.trim()
     ) {
-      if (job.workerRequest && hasFeishuReplyControl(result.reply, job.workerRequest.reference)) {
-        queueReply(inbox, job, '')
-        return
+      let answer = result.reply
+      const request = job.workerRequest
+      if (request && hasFeishuReplyControl(answer, request.reference)) {
+        // An ordinary, non-delegated turn may echo its own public answer header.
+        // Only unwrap a full first line tied to this exact request and destination.
+        const header = `FEISHU_FINAL ${request.reference}\n`
+        const normalized = answer.replace(/\r\n/g, '\n')
+        const body = normalized.slice(header.length).trim()
+        if (
+          !normalized.startsWith(header) ||
+          !body ||
+          hasFeishuReplyControl(body, request.reference) ||
+          result.requestId !== job.requestId ||
+          `orca_session_id:${result.orcaSessionId}` !== request.session ||
+          !workerReplyAuthorized(config, inbox, job)
+        ) {
+          queueReply(inbox, job, '')
+          return
+        }
+        answer = body
       }
       const text = quietBotResultText(
         route.tracking && !job.liveUntil
-          ? applyTrackingAnswer(config, inbox, job, route.tracking, result.reply)
-          : result.reply
+          ? applyTrackingAnswer(config, inbox, job, route.tracking, answer)
+          : answer
       )
       job.checkExistingReply = Boolean(text) && canCheckNativeReply(job)
       queueReply(inbox, job, text)

@@ -8,6 +8,7 @@ import {
 } from './feishu-matter-recall'
 import { classifierSession } from './feishu-routing'
 import { randomUUID } from 'node:crypto'
+import { namedLocalRequest } from './feishu-local-provider'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
 import { findTopic, type TopicBinding } from './feishu-topics'
 import type { FeishuMessage, FeishuRoute } from './feishu-routing'
@@ -240,6 +241,7 @@ export function planGroupTurn(
     (ambient &&
       message.thread_id &&
       !bound &&
+      !namedLocalRequest(route, message.content) &&
       !recent.some((line) => line.id === message.reply_to && line.sender === bot))
   ) {
     return

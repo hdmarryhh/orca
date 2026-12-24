@@ -235,7 +235,7 @@ export async function deliverFeishuJob(
       job.prompt = trackingPrompt(config, inbox, job, job.prompt, authorized.destination.tracking)
     }
     if (!replay && job.workerRequest) {
-      job.prompt += `\nFor ordinary replies without workers, answer normally. If delegating, start workers with --item on one Item in this chat. While waiting, end with FEISHU_PENDING. After worker_done, finish the Item if the work is complete. ${feishuFinalInstructions(job.workerRequest.reference)}\nFeishu worker reply key ${job.workerRequest.reference}`
+      job.prompt += `\nOnly if you delegate to workers: start workers with --item on one Item in this chat. While waiting, end with FEISHU_PENDING. After worker_done, finish the Item if the work is complete. ${feishuFinalInstructions(job.workerRequest.reference)}\nFeishu worker reply key ${job.workerRequest.reference}\nIf you did not delegate, reply directly with the public answer only. Do not include a header, worker key or control line.`
     }
     job.phase = 'sending'
     inbox.save()

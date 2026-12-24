@@ -209,6 +209,32 @@ it.each(['expired', 'different worker', 'different parent'])(
   }
 )
 
+it.each(['valid', 'wrong key', 'wrong session', 'nested control', 'quiet'])(
+  'checks the public header on an ordinary turn (%s)',
+  async (scenario) => {
+    const job = inbox.receive(config, event)!
+    workerWait = (requestId) => {
+      const key = scenario === 'wrong key' ? 'a'.repeat(64) : job.workerRequest!.reference
+      const body =
+        scenario === 'nested control'
+          ? 'FEISHU_PENDING'
+          : scenario === 'quiet'
+            ? 'NO_REPLY'
+            : '公开回答'
+      return {
+        requestId,
+        orcaSessionId: scenario === 'wrong session' ? 'other' : 'catalogue',
+        status: 'done',
+        turn: 'own',
+        outcome: 'success',
+        reply: `FEISHU_FINAL ${key}\n\n${body}`
+      }
+    }
+    await deliver()
+    expect(posted).toEqual(scenario === 'valid' ? ['公开回答'] : [])
+  }
+)
+
 it.each(['FEISHU_PENDING', `Internal note\nFEISHU_FINAL ${'b'.repeat(64)}\nPrivate`])(
   'keeps control lines out of an ordinary reply (%s)',
   async (reply) => {

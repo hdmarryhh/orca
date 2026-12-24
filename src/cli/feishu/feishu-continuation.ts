@@ -1,3 +1,4 @@
+import { classifyFeishu } from './feishu-local-provider'
 import { FEISHU_ROUTING_TOKENS } from '../../shared/feishu-message-text'
 import { askMatter, logMatterDecision, matterAvailable } from './feishu-matter-recall'
 import { prepareMatterResolution, applyMatterResolution } from './feishu-matter-resolution'
@@ -106,15 +107,11 @@ export async function acceptsContinuation(
               }
             }
           : { legacySession: session }
-      const { result } = await client.call<{
-        reply?: string
-        inputTokens?: number
-        rebindRequired?: boolean
-      }>(
-        'feishu.classify',
-        { inputBudget: FEISHU_ROUTING_TOKENS, ...selection, prompt: classification.prompt },
-        { timeoutMs: 120000 }
-      )
+      const { result } = await classifyFeishu(client, {
+        inputBudget: FEISHU_ROUTING_TOKENS,
+        ...selection,
+        prompt: classification.prompt
+      })
       if (result.rebindRequired) {
         logMatterDecision(job, 'rebind-required', 0, 0)
         inbox.finish(job, false)
