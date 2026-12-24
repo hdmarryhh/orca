@@ -1,7 +1,9 @@
 import { realpath, rm, stat } from 'node:fs/promises'
 import { listenerOwnerFile } from '../../shared/feishu-listener-owner'
 import { readFileSync, statSync, writeFileSync, renameSync } from 'node:fs'
-import { feishuConfig, routeFingerprint, type FeishuConfig } from './feishu-routing'
+import { parseApplications } from './feishu-applications'
+import type { FeishuPhase } from '../../shared/feishu-desktop'
+import { routeFingerprint, type FeishuConfig } from './feishu-routing'
 import type { FeishuInbox } from './feishu-inbox'
 
 /** Other route edits still require a restart; a running subscription can adopt just its classifier. */
@@ -20,8 +22,13 @@ export function classifierReload(
       if (next === stamp) {
         return
       }
-      const updated = feishuConfig.parse(JSON.parse(readFileSync(file, 'utf8')))
-      if (config.botOpenId === updated.botOpenId && config.profile === updated.profile) {
+      const updated = parseApplications(JSON.parse(readFileSync(file, 'utf8'))).find(
+        (c) =>
+          c.botOpenId === config.botOpenId &&
+          c.profile === config.profile &&
+          c.brand === config.brand
+      )
+      if (updated) {
         const routes = config.routes.map((route) => {
           const match = updated.routes.find(
             (r) => r.session === route.session && routeFingerprint(r) === routeFingerprint(route)
@@ -46,11 +53,21 @@ export function classifierReload(
 export async function registerFeishuListener(dir: string, file: string, sessions: string[]) {
   const lock = await stat(`${dir}.lock`)
   const identity = { version: 2, lock: lock.birthtimeMs, file: await realpath(file) }
+  let phase: FeishuPhase = 'starting'
+  let admitted = sessions
   const acknowledge = (sessions: string[]) => {
+    admitted = sessions
     const path = listenerOwnerFile(dir)
-    writeFileSync(`${path}.new`, JSON.stringify({ ...identity, sessions }), { mode: 0o600 })
+    writeFileSync(`${path}.new`, JSON.stringify({ ...identity, sessions, phase }), { mode: 0o600 })
     renameSync(`${path}.new`, path)
   }
   acknowledge(sessions)
-  return { acknowledge, unregister: () => rm(listenerOwnerFile(dir), { force: true }) }
+  return {
+    acknowledge,
+    report: (next: FeishuPhase) => {
+      phase = next
+      acknowledge(admitted)
+    },
+    unregister: () => rm(listenerOwnerFile(dir), { force: true })
+  }
 }

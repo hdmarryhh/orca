@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 import { spawnProcess, runProcess } from '@orca/process-host'
@@ -15,7 +16,30 @@ export class FeishuApiError extends Error {
   }
 }
 
+const application = new AsyncLocalStorage<FeishuConfig>()
+
+export function withApplication<T>(config: FeishuConfig, operation: () => T) {
+  return application.run(config, operation)
+}
+
 export async function larkRequest(
+  profile: string,
+  args: string[],
+  input?: string,
+  identity: 'user' | 'bot' = 'bot',
+  cwd?: string
+): Promise<unknown> {
+  const expected = application.getStore()
+  if (expected) {
+    if (identity === 'bot' && profile !== expected.profile) {
+      throw new Error('Unexpected Feishu profile.')
+    }
+    await checkFeishuBot({ ...expected, profile })
+  }
+  return request(profile, args, input, identity, cwd)
+}
+
+async function request(
   profile: string,
   args: string[],
   input?: string,
@@ -66,7 +90,7 @@ export async function larkRequest(
 }
 
 export async function checkFeishuBot(config: FeishuConfig) {
-  const result = await larkRequest(config.profile, ['api', 'GET', '/open-apis/bot/v3/info/'])
+  const result = await request(config.profile, ['api', 'GET', '/open-apis/bot/v3/info/'])
   const bot = feishuBotIdentity(result)
   if (bot?.open_id !== config.botOpenId) {
     throw new Error('The profile returned a different Feishu bot. Check botOpenId.')
@@ -87,8 +111,10 @@ export async function listenFeishu(
   })
   const lines = createInterface({ input: child.stdout!, crlfDelay: Infinity })
   const diagnostics = child.stderr && createInterface({ input: child.stderr })
+  const deadline = onReady ? setTimeout(() => child.kill(), 60_000) : undefined
   diagnostics?.on('line', (line) => {
     if (line === '[event] ready event_key=im.message.receive_v1') {
+      clearTimeout(deadline)
       onReady?.()
     }
   })
@@ -114,6 +140,7 @@ export async function listenFeishu(
       throw new Error('Feishu event consumer disconnected.')
     }
   } finally {
+    clearTimeout(deadline)
     signal.removeEventListener('abort', stop)
     diagnostics?.close()
     lines.close()

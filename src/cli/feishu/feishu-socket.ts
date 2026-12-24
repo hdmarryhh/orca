@@ -71,7 +71,7 @@ export function socketMessage(config: FeishuConfig, raw: unknown) {
     sender_id: sender.sender_id.open_id,
     sender_type: sender.sender_type,
     reply_to: message.parent_id,
-    mentions: message.mentions?.flatMap((m) => (m.id.open_id ? [{ id: m.id.open_id }] : []))
+    mentions: message.mentions?.map((m) => ({ id: m.id.open_id ?? '' }))
   }
 }
 
@@ -112,13 +112,7 @@ export function ingestMeetingInvite(config: FeishuConfig, inbox: FeishuInbox, ra
   inbox.save()
 }
 
-export async function listenFeishuSocket(
-  config: FeishuConfig,
-  inbox: FeishuInbox,
-  signal: AbortSignal,
-  receive: (event: unknown) => void,
-  report?: (state: 'ready' | 'reconnecting' | 'error') => void
-) {
+export async function verifySocket(config: FeishuConfig) {
   const lark = await import('@larksuiteoapi/node-sdk')
   const appId = process.env.ORCA_FEISHU_APP_ID,
     appSecret = process.env.ORCA_FEISHU_APP_SECRET
@@ -143,12 +137,24 @@ export async function listenFeishuSocket(
     throw new Error('Could not verify the Feishu SDK bot identity.')
   })
   z.object({ bot: z.object({ open_id: z.literal(config.botOpenId) }) }).parse(bot)
+  return { lark, options }
+}
+
+export async function listenFeishuSocket(
+  connection: Awaited<ReturnType<typeof verifySocket>>,
+  config: FeishuConfig,
+  inbox: FeishuInbox,
+  signal: AbortSignal,
+  receive: (event: unknown) => void,
+  report: (state: 'ready' | 'reconnecting' | 'error') => void
+) {
+  const { lark, options } = connection
   const socket = new lark.WSClient({
     ...options,
-    onReady: () => report?.('ready'),
-    onReconnected: () => report?.('ready'),
-    onReconnecting: () => report?.('reconnecting'),
-    onError: () => report?.('error')
+    onReady: () => report('ready'),
+    onReconnected: () => report('ready'),
+    onReconnecting: () => report('reconnecting'),
+    onError: () => report('error')
   })
   const dispatch = new lark.EventDispatcher({ loggerLevel: lark.LoggerLevel.error }).register({
     'im.message.receive_v1': async (data) => receive(socketMessage(config, data)),

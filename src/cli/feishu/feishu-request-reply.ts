@@ -203,6 +203,23 @@ export async function prepareAgentReply(
       },
       { timeoutMs: 14000 }
     )
+    const target =
+      job.workerRequest?.session ??
+      (job.topic
+        ? inbox.state.threadBindings?.find((t) => t.id === job.topic && t.route === job.session)
+            ?.session
+        : job.session)
+    if (
+      (result.requestId && result.requestId !== job.requestId) ||
+      (result.orcaSessionId && target !== `orca_session_id:${result.orcaSessionId}`) ||
+      (inbox.subscriptions &&
+        result.status === 'done' &&
+        (!result.orcaSessionId || !result.requestId))
+    ) {
+      job.phase = 'held'
+      inbox.save()
+      return
+    }
     if (
       job.topic &&
       (result.status === 'done' ||

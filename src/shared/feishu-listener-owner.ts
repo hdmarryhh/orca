@@ -1,7 +1,7 @@
 import { realpath, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { check } from 'proper-lockfile'
-import type { FeishuListenerOwner } from './feishu-desktop'
+import type { FeishuListenerOwner, FeishuPhase } from './feishu-desktop'
 import { isDefinitiveAbsence } from './errors/definitive-filesystem-absence'
 
 export const listenerOwnerFile = (dir: string) => join(dir, 'listener-owner.json')
@@ -34,6 +34,22 @@ export async function externalFeishuListener(
     // A listener without this protocol must be updated before changing its classifier.
   }
   return 'incompatible'
+}
+
+export async function feishuSubscriptionPhase(dir: string): Promise<FeishuPhase | undefined> {
+  try {
+    const { phase, lock } = JSON.parse(await readFile(listenerOwnerFile(dir), 'utf8'))
+    if (
+      ['starting', 'ready', 'reconnecting', 'error'].includes(phase) &&
+      lock === (await stat(`${dir}.lock`)).birthtimeMs &&
+      (await check(dir))
+    ) {
+      return phase
+    }
+  } catch {
+    // The subscription has not registered or just stopped.
+  }
+  return undefined
 }
 
 export async function waitForClassifier(dir: string, file: string, session: string) {

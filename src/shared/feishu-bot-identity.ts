@@ -1,3 +1,4 @@
+import type { BotChatRow } from './bots/bot-chat-row'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 import { z } from 'zod'
 
@@ -20,4 +21,15 @@ export function feishuBotIdentity(result: unknown) {
 
 export function feishuBotOpenId(result: unknown): string | undefined {
   return feishuBotIdentity(result)?.open_id
+}
+
+export function acceptsBotChat(
+  chat: Pick<BotChatRow, 'id' | 'closed' | 'homeOf'>,
+  session: string
+) {
+  return (
+    chat.closed === false &&
+    (chat.homeOf === undefined || chat.homeOf === 'owner') &&
+    `orca_session_id:${chat.id}` === session
+  )
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type {
   FeishuProblem,
   FeishuRequest,
@@ -22,7 +23,12 @@ export const requestFeishu = (cmd: FeishuRequest) => window.api.feishu.request(c
 export function useFeishuConfiguration() {
   const [fields, setFields] = useState(blank)
   const [operators, setOperators] = useState('')
-  const [saved, setSaved] = useState<FeishuSaved | null>(null)
+  const [document, setDocument] = useState<FeishuSaved | null>(null)
+  const [index, setIndex] = useState(0)
+  const [rebuild, setRebuild] = useState(false)
+  const [bots, setBots] = useState<NonNullable<FeishuResponse['bots']>>([])
+  const [phases, setPhases] = useState<FeishuResponse['phases']>()
+  const saved = document?.bots[index]
   const [status, setStatus] = useState<FeishuStatus | null>(null)
   const [profiles, setProfiles] = useState<string[]>([])
   const [sessions, setSessions] = useState<NonNullable<FeishuResponse['sessions']>>([])
@@ -32,23 +38,61 @@ export function useFeishuConfiguration() {
   const [busy, setBusy] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const lock = useRef(false)
-  const apply = (s: FeishuSaved | null) => {
-    setSaved(s)
-    setFields(s?.fields ?? blank)
-    setOperators(s?.fields.operators.join(', ') ?? '')
+  const apply = (value: FeishuSaved | null, selected = 0) => {
+    const next = value?.bots[selected]?.fields ?? blank
+    setRebuild(false)
+    setDocument(value)
+    setIndex(selected)
+    setFields(next)
+    setOperators(next.operators.join(', '))
+    setProblem(undefined)
+    setNotice(undefined)
   }
   useEffect(() => {
+    if (!loaded || !document) {
+      return
+    }
     let cancelled = false
-    const unsubscribe = window.api.feishu.onStatus(setStatus)
+    const stop = installWindowVisibilityInterval({
+      intervalMs: 3000,
+      slowWhileUnfocused: true,
+      run: () => {
+        if (!lock.current) {
+          void requestFeishu({ action: 'status' })
+            .then((r) => {
+              if (!cancelled && !lock.current && !r.problem) {
+                setOwner(r.owner)
+                setStatus(r.status)
+                setPhases(r.phases)
+              }
+            })
+            .catch(() => {})
+        }
+      }
+    })
+    return () => {
+      cancelled = true
+      stop()
+    }
+  }, [loaded, document])
+  useEffect(() => {
+    let cancelled = false
+    const unsubscribe = window.api.feishu.onStatus((next) => {
+      if (next.phase === 'stopped' || next.phase === 'starting') {
+        setPhases(undefined)
+      }
+      setStatus(next)
+    })
     void requestFeishu({ action: 'read' })
       .then((r) => {
         if (cancelled) {
           return
         }
         setStatus(r.status)
+        apply(r.saved ?? null)
         setProblem(r.problem)
         setOwner(r.owner)
-        apply(r.saved ?? null)
+        setPhases(r.phases)
         setLoaded(!r.problem)
       })
       .catch(() => {
@@ -61,6 +105,7 @@ export function useFeishuConfiguration() {
         if (cancelled) {
           return
         }
+        setBots(r.bots ?? [])
         setSessions(r.sessions ?? [])
         setProfiles(r.profiles ?? [])
         if (r.problem) {
@@ -93,7 +138,7 @@ export function useFeishuConfiguration() {
           return
         }
         if (r.saved) {
-          apply(r.saved)
+          apply(r.saved, cmd.action === 'import' ? 0 : index)
         }
         if (r.botOpenId) {
           setFields((f) => ({ ...f, botOpenId: r.botOpenId! }))
@@ -115,11 +160,25 @@ export function useFeishuConfiguration() {
     setProblem(undefined)
   }
   const draft = { ...fields, operators: operators.split(/[\s,，]+/).filter(Boolean) }
-  const dirty = !saved || JSON.stringify(draft) !== JSON.stringify(saved.fields)
+  const dirty = rebuild || !saved || JSON.stringify(draft) !== JSON.stringify(saved.fields)
   const running = !!status && !['stopped', 'error'].includes(status.phase)
   const displayedError = problem ?? status?.problem
   return {
     fields,
+    rebuild,
+    resetIdentity: () => {
+      setRebuild(true)
+      setFields({ ...blank, profile: fields.profile, botOpenId: fields.botOpenId })
+      setOperators('')
+      setProblem(undefined)
+      setNotice(undefined)
+    },
+    index,
+    bots,
+    phases,
+    applications: document?.bots ?? [],
+    revision: document?.revision,
+    select: (i: number) => apply(document, i),
     external: owner === 'external' || owner === 'incompatible',
     incompatible: owner === 'incompatible',
     set,

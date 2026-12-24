@@ -244,11 +244,14 @@ it('routes a verified thread decision to the existing chat once and keeps reject
     verdict = 'IGNORE'
     expect(await run('om_chat', '小林，你把文件私聊发我。')).toBe(false)
     expect(
-      await run('om_mixed', '@小林 请你整理样稿，@HAL 只供参考。', 'om_confirmed', [
-        { id: 'ou_peer' },
-        { id: config.botOpenId }
-      ])
-    ).toBe(false)
+      await receiveGroupEvent(template, inbox, {
+        ...message,
+        message_id: 'om_mixed',
+        reply_to: 'om_confirmed',
+        content: '@小林 请你整理样稿，@HAL 只供参考。',
+        mentions: [{ id: 'ou_peer' }, { id: config.botOpenId }]
+      })
+    ).toBeUndefined()
     expect(await run('om_unclear', '这样也行。')).toBe(false)
     offer.sender.open_bot_id = 'ou_other_bot'
     expect(await run('om_other_bot', message.content)).toBe(false)
@@ -310,7 +313,7 @@ it('routes a verified thread decision to the existing chat once and keeps reject
     ).toMatch(/^bot/)
     verdict = 'R4'
     expect(await run('om_echo', request)).toBe(false)
-    expect(prompts).toHaveLength(10)
+    expect(prompts).toHaveLength(9)
     expect(targets).toEqual(Array(3).fill('orca_session_id:booklet'))
 
     root.sender = { sender_type: 'user', id: 'ou_colleague' }

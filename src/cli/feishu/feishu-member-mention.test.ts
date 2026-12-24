@@ -101,11 +101,9 @@ it('keeps public member answers tool-free and stops self-referrals even without 
 
 it('binds app_id via same-group outbound receipts only and distinguishes mentions by open_id', async () => {
   const { inbox } = fixture()
-  const job = inbox.receive(config, {
-    ...event,
-    reply_to: 'om_reply',
-    mentions: [{ id: 'ou_peer' }, { id: 'ou_bot' }]
-  })!
+  const job = inbox.receive(config, event)!
+  // Previously queued member turns can contain mixed mentions.
+  job.message = { ...event, reply_to: 'om_reply', mentions: [{ id: 'ou_peer' }, { id: 'ou_bot' }] }
   const receipt = {
     chat: 'oc_demo',
     session: job.session,

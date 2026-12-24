@@ -20,6 +20,7 @@ const route = z
     chat: chatId,
     kind: z.enum(['p2p', 'group']).optional(),
     thread: z.string().min(1).optional(),
+    orcaBotId: z.string().trim().min(1).max(256).optional(),
     operators: z.array(openId).min(1),
     memberMentions: z.boolean().optional(),
     session: z.string().regex(/^orca_session_id:[a-zA-Z0-9_-]+$/),
@@ -201,6 +202,14 @@ export function memberMentionSession(config: FeishuConfig, route: FeishuRoute) {
   ])
 }
 
+export function foreignMention(config: FeishuConfig, message: FeishuMessage) {
+  return (
+    message.sender_type === 'user' &&
+    message.chat_type === 'group' &&
+    message.mentions?.some((m) => m.id !== config.botOpenId)
+  )
+}
+
 export function routeFeishuMessage(
   config: FeishuConfig,
   input: unknown,
@@ -212,6 +221,7 @@ export function routeFeishuMessage(
   }
   const message = parsed.data
   if (
+    foreignMention(config, message) ||
     message.sender_id === config.botOpenId ||
     (config.defaultGroup &&
       message.tenant_key &&

@@ -44,7 +44,15 @@ export const feishuSettingsRequest = lazyZodSchema(() =>
         brand: z.enum(['feishu', 'lark'])
       })
       .strict(),
-    z.object({ action: z.literal('save'), fields: editable, revision }).strict(),
+    z
+      .object({
+        action: z.literal('save'),
+        bot: z.number().int().nonnegative().optional(),
+        rebuild: z.boolean().optional(),
+        fields: editable,
+        revision
+      })
+      .strict(),
     z
       .object({
         action: z.literal('import'),

@@ -97,7 +97,10 @@ export type Inbox = {
   questions?: Record<string, MatterQuestion>
   host?: string
   profile?: string
+  botOpenId?: string
+  brand?: string
   defaultGroups?: Record<string, string>
+  routeStarts?: Record<string, number>
   destinations?: Record<string, string>
   statusCleanup?: StatusCleanup[]
   incidents?: AlertIncident[]

@@ -575,7 +575,7 @@ it('records only the confirmed public clarification in its bound session across 
     await deliverFeishuJob(config, inbox, await receive('om_peer_question'), client)
     verdict = 'CLARIFY R1'
     row.parent_id = peer.message_id
-    await deliverFeishuJob(config, inbox, await receive('om_quoted_peer'), client)
+    expect(await receive('om_quoted_peer')).toBeUndefined()
     expect([...posted.values()]).toEqual([confirmedAnswer, answer])
     expect(records.size).toBe(3)
     expect(inbox.state.threadBindings).toEqual([topic])

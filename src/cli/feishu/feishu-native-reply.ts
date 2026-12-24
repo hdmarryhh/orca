@@ -60,6 +60,7 @@ async function nativeRequestReply(
           row.parent_id !== message.message_id ||
           row.deleted !== false ||
           (message.thread_id && row.thread_id !== message.thread_id) ||
+          (message.root_id && row.root_id && row.root_id !== message.root_id) ||
           !['app', 'bot'].includes(row.sender.sender_type) ||
           (row.sender.open_bot_id ?? row.sender.id) !== config.botOpenId ||
           row.message_id === processing?.notice ||
@@ -102,6 +103,7 @@ export async function reconcileQueuedReply(
   inbox: FeishuInbox,
   job: FeishuJob
 ) {
+  inbox.assertIdentity(config)
   if (
     job.checkExistingReply &&
     !job.nativeReply &&

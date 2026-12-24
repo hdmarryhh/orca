@@ -43,9 +43,43 @@ export function feishuCopy(t: Translate) {
     title: t('feishu.title', 'Feishu connector'),
     description: t(
       'feishu.description',
-      'Route messages from a Feishu or Lark bot to a dedicated Orca chat on this computer.'
+      'Connect Feishu or Lark bots to dedicated Orca chats on this computer.'
     ),
     configure: t('feishu.configure', 'Configure'),
+    botMismatch: t(
+      'feishu.botMismatch',
+      'Select an available chat that belongs to the chosen Orca Bot.'
+    ),
+    identityMismatch: t(
+      'feishu.identityMismatch',
+      'The bot ID does not match the CLI profile. Read the bot ID before saving.'
+    ),
+    resetIdentity: t('feishu.resetIdentity', 'Rebuild binding'),
+    rebuildHelp: t(
+      'feishu.rebuildHelp',
+      'Saving replaces all routes for this bot. Set the chat and permissions again. Discard edits to cancel.'
+    ),
+    changedIdentity: t(
+      'feishu.changedIdentity',
+      'The identity changed. Rebuild to start with empty routes and permissions.'
+    ),
+    partial: t('feishu.partial', 'Partially connected'),
+    subscriptionHelp: t(
+      'feishu.subscriptionHelp',
+      'Check the affected profile, bot identity, chat binding and subscription.'
+    ),
+    applications: t('feishu.applications', 'Feishu bots'),
+    addApplication: t('feishu.addApplication', 'Add bot'),
+    discard: t('feishu.discard', 'Discard edits'),
+    orcaBot: t('feishu.orcaBot', 'Orca Bot ID'),
+    botHelp: t(
+      'feishu.botHelp',
+      'Optional. Select the Bot that owns the dedicated chat. The listener checks the pairing before delivery.'
+    ),
+    routingHelp: t(
+      'feishu.routingHelp',
+      'In shared groups, mention one bot at a time. Unmentioned replies need a unique thread owner. Start and stop apply to all bots.'
+    ),
     profile: t('feishu.profile', 'CLI profile'),
     profileHelp: t('feishu.profileHelp', 'Choose a saved profile or enter its name.'),
     setup: t('feishu.setup', 'Set up a bot profile'),
@@ -90,7 +124,7 @@ export function feishuCopy(t: Translate) {
     import: t('feishu.import', 'Import a CLI configuration copy'),
     importHelp: t(
       'feishu.importHelp',
-      'Import replaces the desktop configuration. The form edits the first route and retains all other routes and advanced options.'
+      'Import replaces the desktop configuration. The form edits the selected bot’s first route and preserves other routes and advanced options.'
     ),
     routes: t('feishu.routes', 'Saved routes'),
     save: t('feishu.save', 'Save configuration'),

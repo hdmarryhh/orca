@@ -25,6 +25,7 @@ export type FeishuAskSource = {
   proof: FeishuSourceProof
   route: string
   policy: string
+  botOpenId?: string
   brand: FeishuConfig['brand']
   origin: Omit<FeishuMessage, 'content'>
   expires: number
@@ -63,6 +64,7 @@ export function feishuAskInstructions(
     requestId: job.requestId,
     proof,
     origin,
+    botOpenId: config.botOpenId,
     brand: config.brand,
     route: route.session,
     policy: routeFingerprint(route),
@@ -83,6 +85,7 @@ export function activeFeishuSource(
     content: ''
   })
   return (
+    (!source.botOpenId || source.botOpenId === config.botOpenId) &&
     source.brand === config.brand &&
     source.expires > Date.now() &&
     route &&
@@ -109,6 +112,7 @@ export async function publishItemQuestions(
   client: Client,
   send = sendFeishuTopicReply
 ) {
+  inbox.assertIdentity(config)
   const sources = inbox.state.askSources ?? {}
   const live: FeishuSourceProof[] = []
   for (const [ref, source] of Object.entries(sources)) {
@@ -159,6 +163,15 @@ export async function publishItemQuestions(
           key
         )
         const receipt = confirmedFeishuMessage(source.origin.chat_id, sent)
+        if (
+          (receipt.parent_id && receipt.parent_id !== source.origin.message_id) ||
+          (receipt.thread_id &&
+            source.origin.thread_id &&
+            receipt.thread_id !== source.origin.thread_id) ||
+          (receipt.root_id && source.origin.root_id && receipt.root_id !== source.origin.root_id)
+        ) {
+          throw new Error('Unexpected Feishu question destination.')
+        }
         Object.assign(delivery, {
           receipt: receipt.message_id,
           thread: receipt.thread_id,

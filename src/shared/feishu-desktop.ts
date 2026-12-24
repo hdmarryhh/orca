@@ -8,6 +8,7 @@ export type FeishuProvider = {
 export type FeishuClassifier = FeishuModel & { session: string }
 export type FeishuClassifierRoute = {
   index: number
+  routeIndex: number
   chat: string
   businessSession: string
   workspace?: string
@@ -20,6 +21,7 @@ export type FeishuClassifierRoute = {
 export type FeishuListenerOwner = 'desktop' | 'external' | 'incompatible'
 
 export type FeishuRouteFields = {
+  orcaBotId?: string
   profile: string
   botOpenId: string
   queuedMentionText: string
@@ -44,6 +46,8 @@ export type FeishuProblem =
   | 'cli'
   | 'profile'
   | 'identity'
+  | 'identityMismatch'
+  | 'botMismatch'
   | 'check'
   | 'listener'
   | 'timeout'
@@ -52,9 +56,13 @@ export type FeishuProblem =
   | 'updateListener'
 export type FeishuStatus = { phase: FeishuPhase; problem?: FeishuProblem }
 export type FeishuSaved = {
-  fields: FeishuRouteFields
   revision: string
+  bots: FeishuApplication[]
+}
+export type FeishuApplication = {
+  fields: FeishuRouteFields
   routes: number
+  bindings: { botId: string; session: string }[]
   classifiers: FeishuClassifierRoute[]
 }
 
@@ -65,7 +73,13 @@ export type FeishuRequest =
   | { action: 'applyModel'; route: number; revision: string; selection: FeishuModel }
   | { action: 'identity'; profile: string }
   | { action: 'profile'; profile: string; appId: string; secret: string; brand: 'feishu' | 'lark' }
-  | { action: 'save'; fields: FeishuRouteFields; revision: string | null }
+  | {
+      action: 'save'
+      bot?: number
+      rebuild?: boolean
+      fields: FeishuRouteFields
+      revision: string | null
+    }
   | { action: 'import'; contents: string; revision: string | null }
 
 export type FeishuResponse = {
@@ -75,6 +89,8 @@ export type FeishuResponse = {
   models?: (FeishuModel & { label: string })[]
   verified?: boolean
   saved?: FeishuSaved | null
+  phases?: Record<string, FeishuPhase>
+  bots?: { id: string; label: string }[]
   profiles?: string[]
   sessions?: { id: string; label: string }[]
   botOpenId?: string

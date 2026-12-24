@@ -1,15 +1,19 @@
 import { choices } from './feishu-choices'
 import { feishuSettingsRequest } from './feishu-settings-request'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { externalFeishuListener, waitForClassifier } from '../../../shared/feishu-listener-owner'
+import {
+  feishuSubscriptionPhase,
+  externalFeishuListener,
+  waitForClassifier
+} from '../../../shared/feishu-listener-owner'
 import { routingProviders, routingProviderRequest } from '../../feishu/feishu-provider-accounts'
 import { describeRoute, prepareClassifier } from './feishu-models'
 import { app } from 'electron'
 import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { feishuBotOpenId } from '../../../shared/feishu-bot-identity'
-import type { FeishuResponse } from '../../../shared/feishu-desktop'
+import { readBotIdentity, verifyApplications } from './feishu-identity'
+import type { FeishuResponse, FeishuSaved, FeishuPhase } from '../../../shared/feishu-desktop'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
   writeAgentConfigIfUnchanged,
@@ -36,10 +40,28 @@ async function readConfig(file: string) {
 export function registerFeishuHandlers(ipc: IpcHandleRegistrar, runtime: OrcaRuntimeService) {
   const dir = join(app.getPath('userData'), 'feishu')
   const file = join(dir, 'desktop.json')
-  const owner = (bot: string) =>
-    listener.active
-      ? Promise.resolve('desktop' as const)
-      : externalFeishuListener(join(dir, bot), file)
+  const owner = async (saved: FeishuSaved) => {
+    if (listener.active) {
+      return 'desktop' as const
+    }
+    const owners = await Promise.all(
+      saved.bots.map((b) => externalFeishuListener(join(dir, b.fields.botOpenId), file))
+    )
+    return owners.includes('incompatible') ? ('incompatible' as const) : owners.find(Boolean)
+  }
+  const snapshot = async (saved: FeishuSaved) => {
+    const phases: Record<string, FeishuPhase> = {}
+    const manager = await owner(saved)
+    await Promise.all(
+      saved.bots.map(async ({ fields }) => {
+        const phase = await feishuSubscriptionPhase(join(dir, fields.botOpenId))
+        if (phase) {
+          phases[fields.botOpenId] = phase
+        }
+      })
+    )
+    return { status: listener.status, owner: manager, phases }
+  }
   let writing = false
   ipc.handle('feishu:request', async (event, raw: unknown): Promise<FeishuResponse> => {
     if (
@@ -63,8 +85,10 @@ export function registerFeishuHandlers(ipc: IpcHandleRegistrar, runtime: OrcaRun
     let ownsWrite = false
     try {
       switch (cmd.action) {
-        case 'status':
-          break
+        case 'status': {
+          const saved = await readConfig(file)
+          return saved ? await snapshot(projectConfiguration(saved)) : { status: listener.status }
+        }
         case 'stop':
           listener.stop()
           break
@@ -74,11 +98,12 @@ export function registerFeishuHandlers(ipc: IpcHandleRegistrar, runtime: OrcaRun
             return { status: listener.status, saved: null }
           }
           const config = projectConfiguration(saved)
-          await Promise.all(config.classifiers.map((r) => describeRoute(runtime, r)))
+          await Promise.all(
+            config.bots.flatMap((b) => b.classifiers).map((r) => describeRoute(runtime, r))
+          )
           return {
-            status: listener.status,
-            saved: config,
-            owner: await owner(config.fields.botOpenId)
+            ...(await snapshot(config)),
+            saved: config
           }
         }
         case 'providers':
@@ -98,8 +123,12 @@ export function registerFeishuHandlers(ipc: IpcHandleRegistrar, runtime: OrcaRun
           if (saved.revision !== cmd.revision) {
             throw new FeishuFailure('conflict')
           }
-          const target = saved.classifiers.find((r) => r.index === cmd.route)
-          if (!target) {
+          const index = saved.bots.findIndex((b) =>
+            b.classifiers.some((r) => r.index === cmd.route)
+          )
+          const application = saved.bots[index]
+          const target = application?.classifiers.find((r) => r.index === cmd.route)
+          if (!application || !target) {
             throw new FeishuFailure('config')
           }
           if (cmd.action === 'providers') {
@@ -122,7 +151,7 @@ export function registerFeishuHandlers(ipc: IpcHandleRegistrar, runtime: OrcaRun
             }
           }
           const ensureListener = async () => {
-            if ((await owner(saved.fields.botOpenId)) === 'incompatible') {
+            if ((await owner(saved)) === 'incompatible') {
               throw new FeishuFailure('updateListener')
             }
           }
@@ -130,13 +159,14 @@ export function registerFeishuHandlers(ipc: IpcHandleRegistrar, runtime: OrcaRun
           const binding = await prepareClassifier(runtime, cmd.selection)
           await ensureListener()
           const raw = JSON.parse(contents)
-          raw.routes[target.index].classifier = binding
+          const selected = index === 0 ? raw : raw.additionalBots[index - 1]
+          selected.routes[target.routeIndex].classifier = binding
           const candidate = `${JSON.stringify(raw, null, 2)}\n`
           if (!(await writeAgentConfigIfUnchanged(file, candidate, contents))) {
             throw new FeishuFailure('conflict')
           }
           const applied = await waitForClassifier(
-            join(dir, saved.fields.botOpenId),
+            join(dir, application.fields.botOpenId),
             file,
             binding.session
           ).catch(() => false)
@@ -147,22 +177,19 @@ export function registerFeishuHandlers(ipc: IpcHandleRegistrar, runtime: OrcaRun
             throw new FeishuFailure('updateListener')
           }
           const published = projectConfiguration(candidate)
-          await Promise.allSettled(published.classifiers.map((r) => describeRoute(runtime, r)))
+          await Promise.allSettled(
+            published.bots.flatMap((b) => b.classifiers).map((r) => describeRoute(runtime, r))
+          )
           return { status: listener.status, saved: published }
         }
         case 'choices':
-          return { ...(await choices()), status: listener.status }
-        case 'identity': {
-          const data = JSON.parse(
-            await runLark(
-              ['--profile', cmd.profile, 'api', 'GET', '/open-apis/bot/v3/info/', '--as', 'bot'],
-              'identity'
-            )
-          )
-          const botOpenId = feishuBotOpenId(data)
-          if (!botOpenId) {
-            throw new FeishuFailure('identity')
+          return {
+            ...(await choices()),
+            status: listener.status,
+            bots: runtime.bots.list().map((b) => ({ id: b.id, label: b.name }))
           }
+        case 'identity': {
+          const botOpenId = await readBotIdentity(cmd.profile)
           return { status: listener.status, botOpenId }
         }
         case 'start':
@@ -170,14 +197,16 @@ export function registerFeishuHandlers(ipc: IpcHandleRegistrar, runtime: OrcaRun
           const previous = await readConfig(file)
           if (
             writing ||
-            (cmd.action === 'start' &&
-              previous &&
-              (await owner(projectConfiguration(previous).fields.botOpenId)))
+            (cmd.action === 'start' && previous && (await owner(projectConfiguration(previous))))
           ) {
             throw new FeishuFailure('busy')
           }
           return {
-            verified: await listener.start(file, cmd.action === 'check'),
+            verified: await listener.start(
+              file,
+              cmd.action === 'check',
+              !!previous && projectConfiguration(previous).bots.length > 1
+            ),
             status: listener.status
           }
         }
@@ -188,6 +217,10 @@ export function registerFeishuHandlers(ipc: IpcHandleRegistrar, runtime: OrcaRun
             throw new FeishuFailure('busy')
           }
           ownsWrite = writing = true
+          const previous = await readConfig(file)
+          if (previous && (await owner(projectConfiguration(previous)))) {
+            throw new FeishuFailure('busy')
+          }
           if (cmd.action === 'profile') {
             await runLark(
               [
@@ -206,23 +239,31 @@ export function registerFeishuHandlers(ipc: IpcHandleRegistrar, runtime: OrcaRun
             )
             break
           }
-          const previous = await readConfig(file)
-          if (previous && (await owner(projectConfiguration(previous).fields.botOpenId))) {
-            throw new FeishuFailure('busy')
-          }
           if (
             (previous === null ? null : projectConfiguration(previous).revision) !== cmd.revision
           ) {
             throw new FeishuFailure('conflict')
           }
           const contents =
-            cmd.action === 'import' ? cmd.contents : editConfiguration(previous, cmd.fields)
+            cmd.action === 'import'
+              ? cmd.contents
+              : editConfiguration(previous, cmd.fields, cmd.bot, cmd.rebuild)
           const saved = projectConfiguration(contents)
+          if (await owner(saved)) {
+            throw new FeishuFailure('busy')
+          }
           await mkdir(dir, { recursive: true, mode: 0o700 })
           const candidate = join(dir, `${randomUUID()}.json`)
           await writeFile(candidate, contents, { flag: 'wx', mode: 0o600 })
           try {
             await runOrca(['feishu', 'check', '--dry-run', '--config', candidate], 'config')
+            await verifyApplications(
+              cmd.action === 'save' ? [saved.bots[cmd.bot ?? 0]!] : saved.bots,
+              new Set(runtime.bots.list().map((b) => b.id))
+            )
+            if (await owner(saved)) {
+              throw new FeishuFailure('busy')
+            }
             const published =
               previous === null
                 ? await linkWithoutReplacing(candidate, file)

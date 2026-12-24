@@ -1,3 +1,4 @@
+import { verifyBotChat } from './feishu-check-routes'
 import { isMemberFeedbackCandidate } from './feishu-members'
 import type { AgentSendResult } from '../../shared/agent-conversations/agent-conversation-contracts'
 import { quietBotResultText } from '../../shared/bot-quiet-result'
@@ -247,6 +248,7 @@ export async function deliverMemberFeedback(
     inbox.save()
   }
   if (job.phase === 'sending') {
+    await verifyBotChat(client, bound.destination, bound.feedback.session)
     const { result } = await client.call<AgentSendResult>(
       'agent.send',
       { id: bound.feedback.session, text: job.prompt },

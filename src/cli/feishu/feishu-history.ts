@@ -9,6 +9,7 @@ const page = z.object({
     messages: z.array(
       z.object({
         message_id: z.string(),
+        create_time: z.coerce.string().optional(),
         msg_type: z.string(),
         content: z.unknown(),
         deleted: z.boolean().optional(),
@@ -19,6 +20,7 @@ const page = z.object({
           type: z.string().optional(),
           sender_type: z.string().optional()
         }),
+        root_id: z.string().optional(),
         thread_id: z.string().optional(),
         reply_to: z.string().optional(),
         mentions: z.array(z.object({ id: z.string() })).optional()
@@ -77,12 +79,14 @@ export async function recoverFeishuHistory(
       chat_type: 'group',
       chat_id: route.chat,
       message_id: row.message_id,
+      create_time: row.create_time,
       sender_id: bot
         ? (row.sender.open_bot_id ?? row.sender.id)
         : (row.sender.open_id ?? row.sender.id),
       sender_type: bot ? 'bot' : senderType,
       message_type: row.msg_type,
       content: typeof row.content === 'string' ? row.content : JSON.stringify(row.content),
+      root_id: row.root_id,
       thread_id: row.thread_id,
       reply_to: row.reply_to,
       mentions: row.mentions

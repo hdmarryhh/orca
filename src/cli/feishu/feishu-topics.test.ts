@@ -1,3 +1,4 @@
+import { receiveGroupEvent } from './feishu-default-groups'
 import { runProcess } from '@orca/process-host'
 import type * as ProcessHost from '@orca/process-host'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -355,7 +356,17 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
     delete old.botReplies
     delete inbox.state.receipts.om_first_reply
     inbox.save()
-    ingest('still-quoted', false, { reply_to: 'om_first_reply' })
+    await receiveGroupEvent(config, inbox, {
+      type: 'im.message.receive_v1',
+      chat_type: 'group',
+      chat_id: 'oc_room',
+      message_id: 'om_still-quoted',
+      sender_type: 'user',
+      sender_id: 'ou_owner',
+      message_type: 'text',
+      content: 'still-quoted',
+      reply_to: 'om_first_reply'
+    })
     await deliver()
     expect(targets.slice(count)).toEqual(['orca_session_id:topic0'])
     expect(old.botReplies).toContain('om_first_reply')

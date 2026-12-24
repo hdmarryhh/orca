@@ -1,3 +1,6 @@
+import { withinAuthorization } from './feishu-authorization-time'
+import { assertIdentity, bindIdentity } from './feishu-binding'
+import { addressedTo, type Subscription } from './feishu-audience'
 import { itemChoice, itemChoiceJob } from './feishu-item-questions'
 import { memberFeedbackBinding } from './feishu-member-feedback'
 import { sharingDomain } from './feishu-default-groups'
@@ -10,7 +13,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  classifierSession,
+  feishuEvent,
   memberMentionSession,
   routeFingerprint,
   routeFeishuMessage,
@@ -23,6 +26,7 @@ import type { FeishuJob, Inbox, Receipt } from './feishu-inbox-state'
 export type { FeishuJob } from './feishu-inbox-state'
 
 export class FeishuInbox {
+  subscriptions?: Subscription[]
   readonly file: string
   private readonly replyAnchors = new Set<string>()
   readonly state: Inbox
@@ -45,32 +49,11 @@ export class FeishuInbox {
       }
     }
   }
-  bind(config: FeishuConfig, host: string): void {
-    if (this.state.host && this.state.host !== host) {
-      throw new Error('This Feishu inbox belongs to a different Orca host.')
-    }
-    if (this.state.profile && this.state.profile !== config.profile) {
-      throw new Error('This Feishu inbox belongs to a different CLI profile.')
-    }
-    const saved = { ...this.state.destinations }
-    for (const route of config.routes) {
-      const audience = JSON.stringify([route.chat, route.thread ?? null])
-      for (const session of [route.session, classifierSession(route)]) {
-        if (!session) {
-          continue
-        }
-        if (this.state.threadBindings?.some((t) => t.session === session)) {
-          throw new Error('A topic chat cannot be reused as a route session.')
-        }
-        if (saved[session] && saved[session] !== audience) {
-          throw new Error('Use a fresh Orca chat for a new Feishu audience.')
-        }
-        saved[session] = audience
-      }
-    }
-    this.state.profile = config.profile
-    this.state.host = host
-    this.state.destinations = saved
+  assertIdentity(config: FeishuConfig) {
+    assertIdentity(this.state, config)
+  }
+  bind(config: FeishuConfig, host: string, published?: number): void {
+    bindIdentity(this.state, config, host, published)
     this.save()
   }
   save(): void {
@@ -140,6 +123,15 @@ export class FeishuInbox {
     raw: unknown,
     source: 'live' | 'history' = 'live'
   ): FeishuJob | undefined {
+    this.assertIdentity(config)
+    const event = feishuEvent.safeParse(raw)
+    if (
+      !event.success ||
+      !addressedTo(config, this, event.data) ||
+      !withinAuthorization(config, this.state, event.data, source)
+    ) {
+      return
+    }
     const choice = itemChoice(config, this, raw)
     if (choice === null) {
       return

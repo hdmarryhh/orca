@@ -17,7 +17,7 @@ import { matchingTopics } from './feishu-topics'
 import { textEditRequest } from './feishu-text-request'
 import { sendFeishuReply, sendFeishuTopicReply } from './feishu-transport'
 
-const noticeSlots = new PrioritySemaphore(4)
+const queues = new WeakMap<FeishuInbox, PrioritySemaphore>()
 
 function hasActiveFeishuTurn(job: FeishuJob) {
   return (
@@ -111,6 +111,8 @@ export async function deliverMentionNotice(
     return
   }
   const key = createHash('sha256').update(`${job.requestId}/queued`).digest('hex').slice(0, 40)
+  const noticeSlots = queues.get(inbox) ?? new PrioritySemaphore(4)
+  queues.set(inbox, noticeSlots)
   let attempts = 0
   let backoff = 1000
   while (!signal.aborted) {

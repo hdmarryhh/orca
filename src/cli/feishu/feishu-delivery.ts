@@ -1,3 +1,4 @@
+import { verifyBotChat } from './feishu-check-routes'
 import { feishuFinalInstructions } from '../../shared/feishu-message-text'
 import {
   workerReplyAuthorized,
@@ -50,6 +51,7 @@ export async function deliverFeishuJob(
   client: Pick<RuntimeClient, 'call'>,
   reply?: typeof sendFeishuReply
 ): Promise<void> {
+  inbox.assertIdentity(config)
   const { message, requestId } = job
   if (job.memberFeedbackTarget) {
     return deliverMemberFeedback(config, inbox, job, client, reply)
@@ -201,6 +203,7 @@ export async function deliverFeishuJob(
   }
   if (job.phase === 'received' || job.phase === 'sending') {
     const target = await resolveTopicSession(inbox, job, authorized.destination, client)
+    await verifyBotChat(client, authorized.destination, target)
     if (
       authorized.destination.processingStatus &&
       message.sender_type === 'user' &&

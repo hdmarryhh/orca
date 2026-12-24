@@ -24,7 +24,7 @@ export const getIntegrationsPaneSearchEntries = createLocalizedCatalog(() => [
     title: translate('feishu.title', 'Feishu connector'),
     description: translate(
       'feishu.description',
-      'Route messages from a Feishu or Lark bot to a dedicated Orca chat on this computer.'
+      'Connect Feishu or Lark bots to dedicated Orca chats on this computer.'
     ),
     keywords: [
       ...translateSearchKeyword('feishu.brandFeishu', 'Feishu'),

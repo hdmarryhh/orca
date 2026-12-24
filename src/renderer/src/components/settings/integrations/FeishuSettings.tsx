@@ -4,16 +4,12 @@ import { requestFeishu, useFeishuConfiguration } from './use-feishu-configuratio
 import { Button } from '../../ui/button'
 import { DEFAULT_FEISHU_QUEUED_MENTION_TEXT } from '../../../../../shared/feishu-message-text'
 import { Textarea } from '../../ui/textarea'
-import { Input } from '../../ui/input'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import {
-  SettingsBadge,
-  SettingsRow,
-  SettingsSegmentedControl
-} from '../form-controls/SettingsFormControls'
+import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
 import { useTranslate } from '@/i18n/use-translate'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { FeishuSubscriptions, FeishuSummary } from './FeishuSubscriptions'
+import { FeishuProfileSetup, feishuInput } from './FeishuProfileSetup'
 import { FeishuRouteModel } from './FeishuRouteModel'
 import { feishuCopy, errorText } from './feishu-copy'
 import { INTEGRATION_SETTING_TARGET_IDS } from './integrations-search'
@@ -39,12 +35,15 @@ export function FeishuSettings() {
 }
 
 function FeishuForm({ copy }: { copy: Copy }) {
-  const [brand, setBrand] = useState<'feishu' | 'lark'>('feishu')
-  const [appId, setAppId] = useState('')
-  const [secret, setSecret] = useState('')
   const file = useRef<HTMLInputElement>(null)
+  const form = useFeishuConfiguration()
   const {
     fields,
+    rebuild,
+    resetIdentity,
+    bots,
+    index,
+    revision,
     external,
     incompatible,
     set,
@@ -65,26 +64,8 @@ function FeishuForm({ copy }: { copy: Copy }) {
     dirty,
     running,
     displayedError
-  } = useFeishuConfiguration()
-  const input = (
-    id: string,
-    value: string,
-    change: (v: string) => void,
-    placeholder?: string,
-    type = 'text'
-  ) => (
-    <Input
-      id={`feishu-${id}`}
-      value={value}
-      type={type}
-      autoComplete="off"
-      spellCheck={false}
-      density="compact"
-      className="w-56 max-w-full"
-      onChange={(e) => change(e.target.value)}
-      placeholder={placeholder}
-    />
-  )
+  } = form
+  const differentBot = !rebuild && !!saved && fields.botOpenId !== saved.fields.botOpenId
   const picker = (
     label: string,
     options: { id: string; label: string }[],
@@ -112,6 +93,7 @@ function FeishuForm({ copy }: { copy: Copy }) {
     ) : null
   return (
     <div className="pb-3">
+      <FeishuSubscriptions copy={copy} form={form} />
       <fieldset disabled={busy || external || running || !loaded}>
         <SettingsRow
           label={copy.profile}
@@ -119,7 +101,7 @@ function FeishuForm({ copy }: { copy: Copy }) {
           description={copy.profileHelp}
           control={
             <div className="flex flex-wrap items-center gap-1">
-              {input('profile', fields.profile, (v) => set('profile', v))}
+              {feishuInput('profile', fields.profile, (v) => set('profile', v))}
               {picker(
                 copy.profile,
                 profiles.map((id) => ({ id, label: id })),
@@ -128,68 +110,14 @@ function FeishuForm({ copy }: { copy: Copy }) {
             </div>
           }
         />
-        <details className="py-2 text-settings-detail">
-          <summary className="cursor-pointer font-medium">{copy.setup}</summary>
-          <p className="pt-2 text-muted-foreground">{copy.guide}</p>
-          <div className="flex flex-wrap gap-2 py-2">
-            {[
-              [
-                copy.console,
-                brand === 'feishu' ? 'https://open.feishu.cn/app' : 'https://open.larksuite.com/app'
-              ],
-              [copy.install, 'https://github.com/larksuite/cli']
-            ].map(([label, url]) => (
-              <Button key={url} size="sm" variant="link" onClick={() => openAppHttpLink(url!)}>
-                {label}
-              </Button>
-            ))}
-          </div>
-          <SettingsRow
-            label={copy.brand}
-            control={
-              <SettingsSegmentedControl
-                ariaLabel={copy.brand}
-                value={brand}
-                onChange={setBrand}
-                options={[
-                  { value: 'feishu', label: copy.brandFeishu },
-                  { value: 'lark', label: copy.lark }
-                ]}
-              />
-            }
-          />
-          <SettingsRow
-            htmlFor="feishu-app"
-            label={copy.appId}
-            control={input('app', appId, setAppId, 'cli_…')}
-          />
-          <SettingsRow
-            htmlFor="feishu-secret"
-            label={copy.secret}
-            description={copy.secretHelp}
-            control={input('secret', secret, setSecret, undefined, 'password')}
-          />
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!fields.profile || !appId || !secret}
-            onClick={() => {
-              void action(
-                { action: 'profile', profile: fields.profile, appId, secret, brand },
-                'added'
-              )
-              setSecret('')
-            }}
-          >
-            {copy.add}
-          </Button>
-        </details>
+        <FeishuProfileSetup key={index} copy={copy} profile={fields.profile} action={action} />
         <SettingsRow
           label={copy.identity}
           htmlFor="feishu-identity"
+          description={rebuild ? copy.rebuildHelp : differentBot ? copy.changedIdentity : undefined}
           control={
             <div className="flex flex-wrap items-center gap-1">
-              {input('identity', fields.botOpenId, (v) => set('botOpenId', v), 'ou_…')}
+              {feishuInput('identity', fields.botOpenId, (v) => set('botOpenId', v), 'ou_…')}
               <Button
                 size="sm"
                 variant="outline"
@@ -198,6 +126,11 @@ function FeishuForm({ copy }: { copy: Copy }) {
               >
                 {copy.detect}
               </Button>
+              {differentBot && (
+                <Button size="sm" variant="outline" onClick={resetIdentity}>
+                  {copy.resetIdentity}
+                </Button>
+              )}
             </div>
           }
         />
@@ -222,7 +155,20 @@ function FeishuForm({ copy }: { copy: Copy }) {
           label={copy.chat}
           htmlFor="feishu-chat"
           description={copy.chatHelp}
-          control={input('chat', fields.chat, (v) => set('chat', v), 'oc_…')}
+          control={feishuInput('chat', fields.chat, (v) => set('chat', v), 'oc_…')}
+        />
+        <SettingsRow
+          label={copy.orcaBot}
+          htmlFor="feishu-orca-bot"
+          description={copy.botHelp}
+          control={
+            <div className="flex flex-wrap items-center gap-1">
+              {feishuInput('orca-bot', fields.orcaBotId ?? '', (v) =>
+                set('orcaBotId', v || undefined)
+              )}
+              {picker(copy.orcaBot, bots, (v) => set('orcaBotId', v))}
+            </div>
+          }
         />
         <SettingsRow
           label={copy.session}
@@ -230,7 +176,12 @@ function FeishuForm({ copy }: { copy: Copy }) {
           description={copy.sessionHelp}
           control={
             <div className="flex flex-wrap items-center gap-1">
-              {input('session', fields.session, (v) => set('session', v), 'orca_session_id:…')}
+              {feishuInput(
+                'session',
+                fields.session,
+                (v) => set('session', v),
+                'orca_session_id:…'
+              )}
               {picker(copy.session, sessions, (v) => set('session', v))}
             </div>
           }
@@ -239,7 +190,7 @@ function FeishuForm({ copy }: { copy: Copy }) {
           label={copy.operators}
           htmlFor="feishu-operators"
           description={copy.operatorsHelp}
-          control={input(
+          control={feishuInput(
             'operators',
             operators,
             (v) => {
@@ -289,7 +240,7 @@ function FeishuForm({ copy }: { copy: Copy }) {
                       {
                         action: 'import',
                         contents: await item.text(),
-                        revision: saved?.revision ?? null
+                        revision: revision ?? null
                       },
                       'imported'
                     )
@@ -305,43 +256,37 @@ function FeishuForm({ copy }: { copy: Copy }) {
           }
         />
       </fieldset>
-      {saved?.classifiers.map((route) => (
-        <FeishuRouteModel
-          key={`${saved.revision}:${route.index}`}
-          route={route}
-          revision={saved.revision}
-          copy={copy}
-          disabled={busy || dirty || incompatible}
-          apply={(selection) =>
-            void action(
-              { action: 'applyModel', route: route.index, revision: saved.revision, selection },
-              'modelApplied'
-            )
-          }
-        />
-      ))}
+      {revision &&
+        !rebuild &&
+        saved?.classifiers.map((route) => (
+          <FeishuRouteModel
+            key={`${revision}:${route.index}`}
+            route={route}
+            revision={revision}
+            copy={copy}
+            disabled={busy || dirty || incompatible}
+            apply={(selection) =>
+              void action(
+                { action: 'applyModel', route: route.index, revision: revision, selection },
+                'modelApplied'
+              )
+            }
+          />
+        ))}
       {incompatible && (
         <p role="status" className="text-settings-detail text-muted-foreground">
           {copy.updateListener}
         </p>
       )}
-      <SettingsRow
-        label={copy.status}
-        description={saved ? `${copy.routes} · ${saved.routes}` : undefined}
-        control={
-          <SettingsBadge tone={status?.phase === 'ready' ? 'accent' : 'muted'}>
-            {external ? copy.externalListener : status ? copy[status.phase] : copy.loading}
-          </SettingsBadge>
-        }
-      />
+      <FeishuSummary copy={copy} form={form} />
       <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
           variant={dirty ? 'default' : 'outline'}
-          disabled={!loaded || busy || external || running || !dirty}
+          disabled={!loaded || busy || external || running || !dirty || differentBot}
           onClick={() =>
             void action(
-              { action: 'save', fields: draft, revision: saved?.revision ?? null },
+              { action: 'save', bot: index, rebuild, fields: draft, revision: revision ?? null },
               'saved'
             )
           }

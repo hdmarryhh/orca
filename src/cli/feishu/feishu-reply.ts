@@ -26,14 +26,14 @@ export function confirmedFeishuMessage(chat: string, result: unknown) {
 
 export function confirmedMessage(job: FeishuJob, result: unknown) {
   const receipt = confirmedFeishuMessage(job.message.chat_id, result)
-  if (job.workerReply?.final) {
-    const target = matterMessage(job)
+  if (!job.meetingId && !job.inviter) {
+    const target = job.workerReply?.final ? matterMessage(job) : job.message
     if (
       (receipt.parent_id && receipt.parent_id !== target.message_id) ||
       (receipt.thread_id && target.thread_id && receipt.thread_id !== target.thread_id) ||
       (receipt.root_id && target.root_id && receipt.root_id !== target.root_id)
     ) {
-      throw new Error('Feishu final reply receipt has a different destination.')
+      throw new Error('Feishu reply receipt has a different destination.')
     }
   }
   if (job.meetingId && !job.liveUntil) {

@@ -1,3 +1,6 @@
+import { withCreationTime, withinAuthorization } from './feishu-authorization-time'
+import { ownQuote } from './feishu-quoted-reply'
+import { addressedTo } from './feishu-audience'
 import { isGroupMemberMention } from './feishu-members'
 import { isProviderBinding } from '../../shared/feishu-classifier'
 import { createHash } from 'node:crypto'
@@ -70,6 +73,7 @@ export function groupConfig(config: FeishuConfig, inbox: FeishuInbox, chat: stri
       chat,
       session: `feishu-group-${createHash('sha256').update(key).digest('hex')}`,
       operators: source.operators,
+      ...(source.orcaBotId ? { orcaBotId: source.orcaBotId } : {}),
       memberMentions: source.memberMentions,
       classifier: source.classifier,
       autoTopics: source.autoTopics,
@@ -93,16 +97,51 @@ export async function receiveGroupEvent(
   raw: unknown,
   tenant = groupTenant
 ) {
-  if (!config.defaultGroup) {
-    return inbox.receive(config, raw)
-  }
   const parsed = feishuEvent.safeParse(raw)
   if (!parsed.success) {
     return
   }
-  const message = parsed.data
-  if (message.tenant_key && message.tenant_key !== config.defaultGroup.tenantKey) {
+  const event = parsed.data
+  if (
+    config.defaultGroup &&
+    event.tenant_key &&
+    event.tenant_key !== config.defaultGroup.tenantKey
+  ) {
     return
+  }
+  if (!addressedTo(config, inbox, event)) {
+    const parent = event.reply_to
+    const route = selectFeishuRoute(groupConfig(config, inbox, event.chat_id), event)
+    if (
+      !parent ||
+      event.mentions?.length ||
+      event.sender_type !== 'user' ||
+      !route?.autoTopics ||
+      !route.operators.includes(event.sender_id)
+    ) {
+      return
+    }
+    const topic = inbox.state.threadBindings?.find(
+      (t) =>
+        t.route === route.session &&
+        !t.meeting &&
+        (!t.chat || t.chat === event.chat_id) &&
+        t.aliases.includes(parent)
+    )
+    if (!topic || !(await ownQuote(config, route.chat, parent))) {
+      return
+    }
+    topic.botReplies = [...new Set([...(topic.botReplies ?? []), parent])]
+    if (!addressedTo(config, inbox, event)) {
+      return
+    }
+  }
+  const message = await withCreationTime(config, inbox.state, parsed.data)
+  if (!message || !withinAuthorization(config, inbox.state, message, 'live')) {
+    return
+  }
+  if (!config.defaultGroup) {
+    return inbox.receive(config, message)
   }
   const chat = message.chat_id
   const effective = groupConfig(config, inbox, chat)

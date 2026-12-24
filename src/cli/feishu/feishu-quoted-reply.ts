@@ -45,6 +45,19 @@ export async function recoverQuotedBot(
   ) {
     return
   }
+  if (!(await ownQuote(config, route.chat, quote))) {
+    return
+  }
+  topic.botReplies = [...new Set([...(topic.botReplies ?? []), quote])]
+  delete job.classification
+  logMatterDecision(job, 'native', 0, 0)
+  inbox.save()
+}
+
+export async function ownQuote(config: FeishuConfig, chat: string, quote: string) {
+  if (!/^om_[\w-]+$/.test(quote)) {
+    return false
+  }
   const raw = await larkRequest(config.profile, [
     'im',
     '+messages-mget',
@@ -54,15 +67,9 @@ export async function recoverQuotedBot(
   ]).catch(() => null)
   const message = z.object({
     message_id: z.literal(quote),
-    chat_id: z.literal(job.message.chat_id),
+    chat_id: z.literal(chat),
     deleted: z.literal(false).optional(),
     sender: z.object({ open_bot_id: z.literal(config.botOpenId) })
   })
-  if (!z.object({ data: z.object({ messages: z.tuple([message]) }) }).safeParse(raw).success) {
-    return
-  }
-  topic.botReplies = [...new Set([...(topic.botReplies ?? []), quote])]
-  delete job.classification
-  logMatterDecision(job, 'native', 0, 0)
-  inbox.save()
+  return z.object({ data: z.object({ messages: z.tuple([message]) }) }).safeParse(raw).success
 }

@@ -22,7 +22,7 @@ export class FeishuListener {
     return !!(this.pending || this.child)
   }
 
-  async start(config: string, checkOnly: boolean) {
+  async start(config: string, checkOnly: boolean, multi: boolean) {
     if (this.active) {
       throw new FeishuFailure('busy')
     }
@@ -31,7 +31,13 @@ export class FeishuListener {
     this.status = { phase: 'checking' }
     try {
       const env = await connectorEnv()
-      await runOrca(['feishu', 'check', '--config', config], 'check', env, controller.signal)
+      // The multi-bot listener verifies each subscription independently before admission.
+      await runOrca(
+        ['feishu', 'check', '--config', config, ...(multi && !checkOnly ? ['--dry-run'] : [])],
+        'check',
+        env,
+        controller.signal
+      )
       if (controller.signal.aborted || checkOnly) {
         this.status = { phase: 'stopped' }
         return !controller.signal.aborted

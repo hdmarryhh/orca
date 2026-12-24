@@ -115,6 +115,11 @@ export async function feishuContext(
   mentionHistory?: string
 ): Promise<string> {
   const prompt = [feishuPrompt(message, config.profile)]
+  if (message.sender_type === 'user') {
+    prompt.push(
+      `Use only this request’s verified bot identity ${config.botOpenId} and explicit --profile ${config.profile} --as bot for Feishu attachments and direct replies. Reply to the original message in its own conversation. Never switch profiles or fall back to a user account.`
+    )
+  }
   if (mentionHistory !== undefined) {
     prompt.push(mentionHistory)
   } else if (route.history && message.sender_type === 'user') {
