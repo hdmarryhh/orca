@@ -1,6 +1,14 @@
+import { recoverQuotedBot } from './feishu-quoted-reply'
+import { prepareMentionHistory } from './feishu-group-prompt'
+import { prepareThreadRecipient } from './feishu-thread-recipient'
 import { classifyFeishu } from './feishu-local-provider'
 import { FEISHU_ROUTING_TOKENS } from '../../shared/feishu-message-text'
-import { askMatter, logMatterDecision, matterAvailable } from './feishu-matter-recall'
+import {
+  answerMatterQuestion,
+  askMatter,
+  logMatterDecision,
+  matterAvailable
+} from './feishu-matter-recall'
 import { prepareMatterResolution, applyMatterResolution } from './feishu-matter-resolution'
 import { classifierSession, type FeishuConfig, type FeishuRoute } from './feishu-routing'
 import { isProviderBinding } from '../../shared/feishu-classifier'
@@ -9,7 +17,7 @@ import type {
   AgentSendResult,
   AgentWaitResult
 } from '../../shared/agent-conversations/agent-conversation-contracts'
-import { groupTopicOption } from './feishu-group-context'
+import { groupTopicOption, upgradePendingGroupTurn } from './feishu-group-context'
 import type { RuntimeClient } from '../runtime/client'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
 
@@ -52,6 +60,38 @@ async function legacyAnswer(
     return false
   }
   return result.reply?.trim() ?? ''
+}
+
+export async function acceptsGroupTurn(
+  config: FeishuConfig,
+  inbox: FeishuInbox,
+  job: FeishuJob,
+  client: Pick<RuntimeClient, 'call'>,
+  route: FeishuRoute,
+  ambient: boolean
+) {
+  if (!upgradePendingGroupTurn(inbox, job, route, config.botOpenId, ambient)) {
+    return false
+  }
+  await recoverQuotedBot(config, inbox, job, route)
+  if (answerMatterQuestion(inbox, route, job, config.botOpenId, config) === 'finished') {
+    return false
+  }
+  if (!(await prepareThreadRecipient(config, inbox, job, route))) {
+    return false
+  }
+  await prepareMentionHistory(config, inbox, job)
+  return acceptsContinuation(
+    inbox,
+    job,
+    job.classification?.phase === 'sending' && !job.classification.session
+      ? route.continuationSession
+      : classifierSession(route),
+    client,
+    route.classifier,
+    route,
+    config
+  )
 }
 
 export async function acceptsContinuation(
@@ -191,7 +231,10 @@ export async function acceptsContinuation(
         if (job.groupDecision === 'topics') {
           job.topic ??= topic
         }
-      } else if (!(decision === 'NEW' && job.groupDecision === 'topics') && !job.newTopicAllowed) {
+      } else if (
+        !(decision === 'NEW' && (job.groupDecision === 'topics' || classification.named)) &&
+        !job.newTopicAllowed
+      ) {
         inbox.finish(job, false)
         return false
       }

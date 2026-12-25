@@ -1,3 +1,4 @@
+import { localRecipientRule, localRoutingName } from './feishu-local-provider'
 import { FEISHU_ROUTING_BYTES } from '../../shared/feishu-message-text'
 import { excerpt, fitGroupPrompt } from './feishu-group-prompt'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
@@ -111,18 +112,17 @@ export async function prepareThreadRecipient(
   const openingPhrase = identifySource
     ? /^([^,，:：\n]{1,48})[,，:：]/u.exec(message.content.trim())?.[1]
     : undefined
-  const protocol = recipientProtocol(
-    hasBotTurn,
-    identifySource,
-    !!message.mentions?.length,
-    openingPhrase
-  )
+  const botName = localRoutingName(config, route)
+  const protocol =
+    (botName ? `${localRecipientRule} ` : '') +
+    recipientProtocol(hasBotTurn, identifySource, !!message.mentions?.length, openingPhrase)
   const withSource = (line: MentionLine, turn: string) => ({
     ...summarize(line),
     turn: identifySource && line.speaker !== 'trigger' ? turn : undefined
   })
   const selectedTurns: ReturnType<typeof withSource>[] = []
   const snapshot = {
+    botName,
     startedByTrigger: topic.operator === message.sender_id,
     mentions: message.mentions?.length ? ['HAL', 'other'] : undefined,
     parent: parent && { relation: parent.relation, ...withSource(parent, 'R0') },

@@ -1,3 +1,4 @@
+import { localRecipientRule, localRoutingName } from './feishu-local-provider'
 import { z } from 'zod'
 import { FEISHU_ROUTING_BYTES } from '../../shared/feishu-message-text'
 import { sharedMatterSource } from './feishu-default-groups'
@@ -82,6 +83,8 @@ export async function prepareMatterResolution(
     })
     .slice(0, 8)
   const data = {
+    botName: config && localRoutingName(config, route),
+    namedBot: classification.named,
     mentionsBot: !!job.newTopicAllowed,
     mentionsOthers: message.mentions?.some((m) => m.id !== config?.botOpenId) || undefined,
     quotedSender: snapshot.quotedSender,
@@ -105,8 +108,10 @@ export async function prepareMatterResolution(
   }
   const recipient = direct
     ? 'The operator explicitly mentioned HAL alone. The addressee is verified.'
-    : 'First judge the addressee. Without a direct address to HAL or a specific answer to HAL addressing this operator, return IGNORE, even for actionable tasks. IGNORE human-to-human conversation and uncertain recipients. For verified speech to HAL, prefix the entire decision with "HAL ".'
-  const instructions = `${recipient} ${protocol}`
+    : data.botName
+      ? 'Return IGNORE unless the operator addresses botName directly or specifically answers that bot. For verified speech to that bot, prefix the entire decision with "HAL ".'
+      : 'First judge the addressee. Without a direct address to HAL or a specific answer to HAL addressing this operator, return IGNORE, even for actionable tasks. IGNORE human-to-human conversation and uncertain recipients. For verified speech to HAL, prefix the entire decision with "HAL ".'
+  const instructions = `${data.botName ? `${localRecipientRule} ` : ''}${recipient} ${protocol}`
   // Keep the candidate identities in view before spending the budget on past exchanges.
   for (const topic of data.topics.toReversed()) {
     if (Buffer.byteLength(`${instructions}\n${JSON.stringify(data)}`) <= FEISHU_ROUTING_BYTES) {

@@ -1,3 +1,4 @@
+import { replyTarget } from './feishu-matter-request'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -58,12 +59,13 @@ export async function resolveTopicSession(
   if (!workspace) {
     return job.session
   }
+  const message = replyTarget(job)
   const bindings = (inbox.state.threadBindings ??= [])
   let topic = job.topic
     ? bindings.find((t) => t.route === route.session && t.id === job.topic)
     : job.meetingId
       ? bindings.find((t) => t.route === route.session && t.meeting === job.meetingId)
-      : findTopic(inbox, route.session, job.message)
+      : findTopic(inbox, route.session, message)
   if (
     topic &&
     !topic.meeting &&
@@ -92,17 +94,11 @@ export async function resolveTopicSession(
   }
   const ids = job.meetingId
     ? []
-    : job.groupDecision && job.groupReply
-      ? [job.message.message_id]
-      : [
-          job.message.message_id,
-          job.message.root_id,
-          job.message.thread_id,
-          job.message.reply_to
-        ].filter((id): id is string => Boolean(id))
-  if (job.questionOrigin) {
-    ids.push(job.questionOrigin.message.message_id)
-  }
+    : job.groupDecision && job.groupReply && !job.questionOrigin && !message.thread_id
+      ? [message.message_id]
+      : [message.message_id, message.root_id, message.thread_id, message.reply_to].filter(
+          (id): id is string => Boolean(id)
+        )
   if (
     bindings.some(
       (t) => t !== topic && t.route === route.session && ids.some((id) => t.aliases.includes(id))

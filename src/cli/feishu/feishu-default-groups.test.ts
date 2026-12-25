@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { expect, it, vi } from 'vitest'
+import * as transport from './feishu-transport'
 import { RuntimeClient } from '../runtime/client'
 import { groupConfig, receiveGroupEvent } from './feishu-default-groups'
 import { deliverFeishuJob } from './feishu-delivery'
@@ -59,6 +60,7 @@ it('admits an owner mention once and recalls source history into a separate dest
     oc_b: ['ou_owner', 'ou_designer']
   }
   const sent: { id: string; text: string }[] = []
+  const history = vi.spyOn(transport, 'larkRequest').mockResolvedValue({ data: { items: [] } })
   let launches = 0
   let classification = 'HAL NEW'
   const client = new RuntimeClient(dir)
@@ -82,6 +84,8 @@ it('admits an owner mention once and recalls source history into a separate dest
       result = { status: 'accepted' }
     } else if (method === 'agent.wait') {
       result = {
+        requestId: z.object({ requestId: z.string() }).parse(params).requestId,
+        orcaSessionId: sent.at(-1)?.id.split(':')[1],
         status: 'done',
         turn: 'own',
         outcome: 'success',
@@ -96,7 +100,7 @@ it('admits an owner mention once and recalls source history into a separate dest
     return { ok: true, id: 'fixture', _meta: { runtimeId: 'fixture' }, result }
   })
   const delivered: { anchor: string; viewers: string[] }[] = []
-  const deliver = async (m: FeishuMessage) => {
+  const deliver = async (m: FeishuMessage, expectedAnchor = m.message_id) => {
     const job = await receive(m)
     expect(job).toBeDefined()
     job!.mentionHistory = []
@@ -106,10 +110,16 @@ it('admits an owner mention once and recalls source history into a separate dest
       job!,
       client,
       async (_profile, anchor) => {
-        expect(anchor).toBe(m.message_id)
+        expect(anchor).toBe(expectedAnchor)
         const chat = m.chat_id
         delivered.push({ anchor, viewers: members[chat]! })
-        return { data: { chat_id: chat, message_id: `${anchor}_reply` } }
+        return {
+          data: {
+            chat_id: chat,
+            message_id: `${anchor}_reply_${delivered.length}`,
+            parent_id: anchor
+          }
+        }
       }
     )
   }
@@ -172,13 +182,19 @@ it('admits an owner mention once and recalls source history into a separate dest
     expect(sent).toHaveLength(3)
     const question = Object.values(inbox.state.questions!)[0]!
     expect(question.options).toHaveLength(2)
-    await deliver(event('oc_b', 'om_out_of_range', { content: '3', mentions: [] }))
+    await deliver(
+      event('oc_b', 'om_out_of_range', { content: '3', mentions: [] }),
+      ambiguous.message_id
+    )
     expect(sent).toHaveLength(3)
     expect(Object.values(inbox.state.questions!)[0]?.options).toEqual(question.options)
     const number = question.options.indexOf(source.id) + 1
     expect(number).toBeGreaterThan(0)
     inbox = new FeishuInbox(dir)
-    await deliver(event('oc_b', 'om_choice', { content: String(number), mentions: [] }))
+    await deliver(
+      event('oc_b', 'om_choice', { content: String(number), mentions: [] }),
+      ambiguous.message_id
+    )
     expect(sent.at(-1)?.id).toBe('orca_session_id:matter3')
     expect(sent.at(-1)?.text).toContain(JSON.stringify(ambiguous.content))
     expect(sent.at(-1)?.text).toContain('"message":"om_unclear"')
@@ -239,6 +255,7 @@ it('admits an owner mention once and recalls source history into a separate dest
       )
     ).toBeUndefined()
   } finally {
+    history.mockRestore()
     rmSync(dir, { recursive: true, force: true })
   }
 })

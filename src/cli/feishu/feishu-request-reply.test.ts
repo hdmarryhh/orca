@@ -6,6 +6,7 @@ import type { AgentWaitVerdict } from '../../shared/agent-conversations/agent-co
 import { RuntimeClient } from '../runtime/client'
 import { deliverFeishuJob } from './feishu-delivery'
 import { FeishuInbox } from './feishu-inbox'
+import { askMatter } from './feishu-matter-recall'
 import { feishuConfig } from './feishu-routing'
 import * as transport from './feishu-transport'
 
@@ -134,7 +135,7 @@ function workerStatus(shared: string) {
       status: 'done',
       outcome: 'success',
       turn: requestId === shared ? 'shared' : 'own',
-      reply: 'Progress only',
+      reply: 'FEISHU_PENDING',
       feishuReply:
         state === 'final' ? { ...binding, state, text: 'Shelf 42' } : { ...binding, state }
     }
@@ -209,31 +210,186 @@ it.each(['expired', 'different worker', 'different parent'])(
   }
 )
 
-it.each(['valid', 'wrong key', 'wrong session', 'nested control', 'quiet'])(
-  'checks the public header on an ordinary turn (%s)',
-  async (scenario) => {
-    const job = inbox.receive(config, event)!
-    workerWait = (requestId) => {
-      const key = scenario === 'wrong key' ? 'a'.repeat(64) : job.workerRequest!.reference
-      const body =
-        scenario === 'nested control'
-          ? 'FEISHU_PENDING'
-          : scenario === 'quiet'
-            ? 'NO_REPLY'
-            : '公开回答'
-      return {
-        requestId,
-        orcaSessionId: scenario === 'wrong session' ? 'other' : 'catalogue',
-        status: 'done',
-        turn: 'own',
-        outcome: 'success',
-        reply: `FEISHU_FINAL ${key}\n\n${body}`
-      }
+it.each([
+  'valid',
+  'wrong key',
+  'wrong request',
+  'wrong session',
+  'wrong bot',
+  'nested control',
+  'quiet'
+])('checks the public header on an ordinary turn (%s)', async (scenario) => {
+  const job = inbox.receive(config, event)!
+  workerWait = (requestId) => {
+    if (scenario === 'wrong bot') {
+      job.workerRequest!.bot = 'ou_other'
     }
-    await deliver()
-    expect(posted).toEqual(scenario === 'valid' ? ['公开回答'] : [])
+    const key = scenario === 'wrong key' ? 'a'.repeat(64) : job.workerRequest!.reference
+    const body =
+      scenario === 'nested control'
+        ? 'FEISHU_PENDING'
+        : scenario === 'quiet'
+          ? 'NO_REPLY'
+          : '公开回答'
+    return {
+      requestId: scenario === 'wrong request' ? 'different' : requestId,
+      orcaSessionId: scenario === 'wrong session' ? 'other' : 'catalogue',
+      status: 'done',
+      turn: 'own',
+      outcome: 'success',
+      reply: `FEISHU_FINAL ${key}\r\n\r\n${body}`
+    }
   }
-)
+  await deliver()
+  expect(posted).toEqual(scenario === 'valid' ? ['公开回答'] : [])
+})
+
+it.each([
+  'ordinary',
+  'worker',
+  'native',
+  'missing',
+  'conflict',
+  'different bot',
+  'different thread',
+  'retry conflict'
+])('keeps a group choice bound to the original thread across restart (%s)', async (scenario) => {
+  const app = feishuConfig.parse({
+    ...config,
+    routes: [
+      {
+        ...config.routes[0],
+        kind: 'group',
+        continuationSession: 'orca_session_id:judge',
+        autoTopics: { workspace: 'fixture', agent: 'codex' }
+      }
+    ]
+  })
+  const route = app.routes[0]!
+  const original = inbox.receive(app, event)!
+  const topic = {
+    id: 'shelf',
+    route: route.session,
+    session: 'orca_session_id:catalogue_topic',
+    title: 'Shelf',
+    operator: event.sender_id,
+    answered: true,
+    aliases: [],
+    updated: Date.now(),
+    operationId: 'op'
+  }
+  inbox.state.threadBindings = [topic]
+  askMatter(original, [topic])
+  await deliverFeishuJob(app, inbox, original, client, async (_, anchor, threaded) => {
+    expect([anchor, threaded]).toEqual(['om_shelves', true])
+    return { data: { message_id: 'om_ask', thread_id: event.thread_id, parent_id: anchor } }
+  })
+  const choice = {
+    ...event,
+    message_id: 'om_choice',
+    mentions: [],
+    thread_id: undefined,
+    root_id: undefined,
+    content: '1'
+  }
+  const job = inbox.receive(app, choice)!
+  const pending = Object.values(inbox.state.questions!)[0]!
+  if (scenario === 'missing') {
+    delete pending.origin
+  }
+  if (scenario === 'different bot') {
+    pending.origin!.bot = 'ou_other'
+  }
+  if (scenario === 'different thread') {
+    delete pending.origin!.message.thread_id
+  }
+  if (scenario === 'conflict') {
+    inbox.state.threadBindings.push({
+      ...topic,
+      id: 'other',
+      session: 'orca_session_id:other',
+      aliases: ['omt_library']
+    })
+  }
+  const text = scenario === 'native' ? 'Shelf 42' : `${'x'.repeat(8000)}end`
+  if (scenario === 'native') {
+    history.push(reply('om_direct', event.message_id, text))
+  }
+  history.push(reply('om_wrong', 'om_choice', text))
+  workerWait = (requestId) => {
+    const request = inbox.state.jobs[0]!.workerRequest!.reference
+    return {
+      status: 'done',
+      turn: 'own',
+      outcome: 'success',
+      requestId,
+      orcaSessionId: 'catalogue_topic',
+      reply: scenario === 'worker' ? 'FEISHU_PENDING' : `FEISHU_FINAL ${request}\n${text}`,
+      feishuReply:
+        scenario === 'worker'
+          ? { state: 'final', request, item: 'item', dispatches: ['d1'], text }
+          : undefined
+    }
+  }
+  const parts: string[] = []
+  const send = () =>
+    deliverFeishuJob(
+      app,
+      inbox,
+      inbox.state.jobs[0]!,
+      client,
+      async (_, anchor, threaded, part, key) => {
+        expect([anchor, threaded]).toEqual(['om_shelves', true])
+        parts.push(part)
+        expect(accepted.get(key) ?? part).toBe(part)
+        accepted.set(key, part)
+        if (parts.length === 2) {
+          throw new Error('lost last receipt')
+        }
+        return {
+          data: {
+            message_id: `om_part_${parts.length}`,
+            thread_id: event.thread_id,
+            parent_id: anchor
+          }
+        }
+      }
+    )
+  if (['missing', 'conflict', 'different bot', 'different thread'].includes(scenario)) {
+    await send()
+    expect(job.phase).toBe('held')
+    expect(parts).toEqual([])
+    expect(sends).toBe(0)
+    return
+  }
+  if (scenario === 'native') {
+    await send()
+    expect(parts).toEqual([])
+    expect(inbox.state.receipts.om_shelves?.nativeReply).toBe('om_direct')
+  } else {
+    await expect(send()).rejects.toThrow('lost last receipt')
+    inbox = new FeishuInbox(dir)
+    if (scenario === 'retry conflict') {
+      const source = inbox.state.askSources![job.workerRequest!.reference]!
+      source.origin.thread_id = 'omt_other'
+      await send()
+      expect(parts).toHaveLength(2)
+      return
+    }
+    await send()
+    expect(parts).toEqual(['x'.repeat(8000), 'end', 'end'])
+    expect(accepted.size).toBe(2)
+    if (scenario === 'worker') {
+      expect(inbox.state.receipts.om_shelves?.workerFinal).toBe('om_part_3')
+    }
+  }
+  expect(inbox.state.receipts.om_choice?.linked).toBe(false)
+  expect(inbox.state.receipts.om_shelves?.requestId).toBe(job.requestId)
+  expect(inbox.receive(app, choice)).toBeUndefined()
+  expect(inbox.receive(app, event)).toBeUndefined()
+  expect(inbox.state.jobs).toEqual([])
+  expect(sends).toBe(1)
+})
 
 it.each(['FEISHU_PENDING', `Internal note\nFEISHU_FINAL ${'b'.repeat(64)}\nPrivate`])(
   'keeps control lines out of an ordinary reply (%s)',

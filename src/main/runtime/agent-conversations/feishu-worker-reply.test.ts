@@ -1,3 +1,4 @@
+import { feishuWorkerInstructions } from '../../../shared/feishu-message-text'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { expect, it } from 'vitest'
 import { structuredMailMessage } from '../orchestration/mailbox/structured-mail/structured-mail-source'
@@ -6,7 +7,12 @@ import type { MessageRow } from '../orchestration/db/orchestration-records'
 import { BotItemsStore } from '../../bots/bot-items-store'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_THREAD } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { CHAT, respond, writeTurn } from './agent-conversation-send-wait-turns.test-fixture'
+import {
+  CHAT,
+  completeTurnWithAnswer,
+  respond,
+  writeTurn
+} from './agent-conversation-send-wait-turns.test-fixture'
 import { readAgentSendVerdict } from './agent-conversation-wait-verdict'
 import { feishuWorkerStamp } from './feishu-worker-stamp'
 import { feishuWorkerReply } from './feishu-worker-reply'
@@ -46,7 +52,7 @@ it.each([
   const items = BotItemsStore.open(':memory:')
   try {
     const ref = 'b'.repeat(64)
-    const request = rig.send(`Verify the shelves\nFeishu worker reply key ${ref}`)
+    const request = rig.send(`Verify the shelves${feishuWorkerInstructions(ref)}`)
     await request.result
     await eventually(() =>
       expect(rig.dispatch.mock.calls.some(([c]) => c.clientMessageId === request.id)).toBe(true)
@@ -121,7 +127,7 @@ it.each([
         answeredInTurn: { turn, via: 'steer' }
       })
     }
-    await writeTurn(rig, request.id, 'first', 'completed', 'success')
+    await completeTurnWithAnswer(rig, request.id, 'first', 'FEISHU_PENDING')
     const { epoch } = await (await rig.host.journalReads(CHAT)).cursor()
     const chat = {
       sessionId: CHAT,
@@ -183,6 +189,9 @@ it.each([
       ? { state: 'final', text: 'Shelf 42' }
       : { state: scenario === 'unproven sender' ? 'settling' : 'silent' }
     expect(await read()).toMatchObject(expected)
+    if (scenario === 'none') {
+      expect(await read()).toMatchObject({ request: ref, item: uid, dispatches: [dispatch.id] })
+    }
     await rig.quitRestartHostProcess()
     expect(await read()).toMatchObject(expected)
   } finally {

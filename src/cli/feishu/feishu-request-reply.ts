@@ -1,7 +1,6 @@
 import { hasFeishuReplyControl } from '../../shared/feishu-message-text'
-import { feishuQuestionReference } from '../../shared/feishu-question-reference'
-import { activeFeishuSource } from './feishu-item-questions'
-import { matterMessage } from './feishu-matter-request'
+import { workerReplyAuthorized } from './feishu-reply-authorization'
+import { replyTarget } from './feishu-matter-request'
 import { quietBotResultText } from '../../shared/bot-quiet-result'
 import type { RuntimeClient } from '../runtime/client'
 import { applyTrackingAnswer } from './feishu-tracking'
@@ -51,46 +50,13 @@ function missingReplyReason(result: Exclude<AgentWaitResult, { status: 'timed_ou
 }
 
 function canCheckNativeReply(job: FeishuJob) {
+  const message = replyTarget(job)
   return (
-    job.message.sender_type === 'user' &&
-    historyMessageId.test(job.message.message_id) &&
+    message.sender_type === 'user' &&
+    historyMessageId.test(message.message_id) &&
     !job.meetingId &&
     !job.eventKey &&
     !job.inviter
-  )
-}
-
-export function workerReplyAuthorized(config: FeishuConfig, inbox: FeishuInbox, job: FeishuJob) {
-  const request = job.workerRequest
-  const source = request && inbox.state.askSources?.[request.reference]
-  const message = matterMessage(job)
-  return !!(
-    request &&
-    source &&
-    source.requestId === job.requestId &&
-    request.bot === config.botOpenId &&
-    request.topic === job.topic &&
-    source.route === job.session &&
-    source.proof.session === request.session &&
-    feishuQuestionReference(source.proof) === request.reference &&
-    source.proof.sender === message.sender_id &&
-    source.origin.chat_id === message.chat_id &&
-    source.origin.message_id === message.message_id &&
-    source.origin.chat_type === message.chat_type &&
-    source.origin.root_id === message.root_id &&
-    source.origin.thread_id === message.thread_id &&
-    historyMessageId.test(message.message_id) &&
-    activeFeishuSource(config, inbox, source) &&
-    (!job.topic ||
-      inbox.state.threadBindings?.some(
-        (t) =>
-          t.route === job.session &&
-          t.id === job.topic &&
-          t.session === request.session &&
-          !t.meeting &&
-          (!t.chat || t.chat === message.chat_id) &&
-          t.aliases.includes(message.message_id)
-      ))
   )
 }
 
@@ -212,7 +178,7 @@ export async function prepareAgentReply(
     if (
       (result.requestId && result.requestId !== job.requestId) ||
       (result.orcaSessionId && target !== `orca_session_id:${result.orcaSessionId}`) ||
-      (inbox.subscriptions &&
+      ((inbox.subscriptions || job.questionRequest !== undefined) &&
         result.status === 'done' &&
         (!result.orcaSessionId || !result.requestId))
     ) {
@@ -256,9 +222,11 @@ export async function prepareAgentReply(
     ) {
       let answer = result.reply
       const request = job.workerRequest
-      if (request && hasFeishuReplyControl(answer, request.reference)) {
-        // An ordinary, non-delegated turn may echo its own public answer header.
-        // Only unwrap a full first line tied to this exact request and destination.
+      if (hasFeishuReplyControl(answer, request?.reference)) {
+        if (!request) {
+          queueReply(inbox, job, '')
+          return
+        }
         const header = `FEISHU_FINAL ${request.reference}\n`
         const normalized = answer.replace(/\r\n/g, '\n')
         const body = normalized.slice(header.length).trim()
@@ -273,6 +241,7 @@ export async function prepareAgentReply(
           queueReply(inbox, job, '')
           return
         }
+        job.replyAnchor = replyTarget(job).message_id
         answer = body
       }
       const text = quietBotResultText(

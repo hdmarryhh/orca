@@ -90,6 +90,13 @@ export const feishuConfig = z
     brand: z.enum(['feishu', 'lark']).default('feishu'),
     profile: z.string().regex(/^[\w.-]+$/),
     botOpenId: openId,
+    localName: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(/^[^@＠\r\n]+$/u)
+      .optional(),
     queuedMentionText: z
       .string()
       .trim()

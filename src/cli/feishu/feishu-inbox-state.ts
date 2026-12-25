@@ -41,6 +41,7 @@ export type FeishuJob = MatterJob & {
   published?: string
   classification?: {
     halSourceTurns?: string[]
+    named?: string
     stateless?: boolean
     session?: string
     id: string
@@ -77,6 +78,7 @@ export type FeishuJob = MatterJob & {
   deliveryNotice?: boolean
   replies?: string[]
   part?: number
+  replyAnchor?: string
   firstAttempt?: number
 }
 export type Receipt = {
