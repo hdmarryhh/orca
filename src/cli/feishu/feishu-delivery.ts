@@ -1,22 +1,16 @@
+import { workerReplyAuthorized, restoredRequestAuthorized } from './feishu-reply-authorization'
+import { addressedTo } from './feishu-audience'
+import { localRoutingName } from './feishu-local-provider'
 import { verifyBotChat } from './feishu-check-routes'
-import { feishuFinalInstructions } from '../../shared/feishu-message-text'
-import {
-  workerReplyAuthorized,
-  prepareAgentReply,
-  reconcileQueuedReply,
-  requestNotice
-} from './feishu-request-reply'
+import { feishuWorkerInstructions } from '../../shared/feishu-message-text'
+import { prepareAgentReply, reconcileQueuedReply, requestNotice } from './feishu-request-reply'
 import { deliverItemChoice, feishuAskInstructions } from './feishu-item-questions'
 import { answerMemberMention } from './feishu-member-mention'
 import { deliverMemberFeedback } from './feishu-member-feedback'
 import { sharingDomain } from './feishu-default-groups'
 import { sharedGroupHistory } from './feishu-shared-history'
-import { recoverQuotedBot } from './feishu-quoted-reply'
-import { prepareMentionHistory } from './feishu-group-prompt'
-import { prepareThreadRecipient } from './feishu-thread-recipient'
-import { upgradePendingGroupTurn } from './feishu-group-context'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { answerMatterQuestion, askMatter } from './feishu-matter-recall'
+import { askMatter } from './feishu-matter-recall'
 import { currentAlertStage } from './feishu-alert-rules'
 import { advanceMinutes } from './feishu-meeting-minutes'
 import { startProcessing, endProcessing } from './feishu-processing'
@@ -24,7 +18,7 @@ import { resolveTopicSession } from './feishu-topics'
 import { queueFeishuChatName } from './feishu-chat-names'
 import { feishuAlertCommand } from './feishu-alerts'
 import { meetingDocumentContext } from './feishu-meeting-documents'
-import { acceptsContinuation, rememberContinuation } from './feishu-continuation'
+import { acceptsGroupTurn, rememberContinuation } from './feishu-continuation'
 import { trackingPrompt } from './feishu-tracking'
 import { meetingCommand } from './feishu-meetings'
 import type { sendFeishuReply } from './feishu-transport'
@@ -34,12 +28,7 @@ import { publishFeishuReply, queueReply } from './feishu-reply'
 import type { AgentSendResult } from '../../shared/agent-conversations/agent-conversation-contracts'
 import type { RuntimeClient } from '../runtime/client'
 import { feishuJobContext } from './feishu-context'
-import {
-  classifierSession,
-  routeFingerprint,
-  routeFeishuMessage,
-  type FeishuConfig
-} from './feishu-routing'
+import { routeFingerprint, routeFeishuMessage, type FeishuConfig } from './feishu-routing'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
 
 export { splitFeishuReply } from './feishu-reply'
@@ -73,6 +62,9 @@ export async function deliverFeishuJob(
   if (
     authorized?.memberMention ||
     authorized?.destination.session !== job.session ||
+    (job.classification?.named &&
+      (localRoutingName(config, authorized.destination) !== job.classification.named ||
+        !addressedTo(config, inbox, message))) ||
     (job.sharingDomain &&
       sharingDomain(config, inbox, authorized.destination, message) !== job.sharingDomain) ||
     (job.policy && routeFingerprint(authorized.destination) !== job.policy)
@@ -103,40 +95,23 @@ export async function deliverFeishuJob(
     return
   }
   if (
-    !upgradePendingGroupTurn(
+    !(await acceptsGroupTurn(
+      config,
       inbox,
       job,
-      authorized.destination,
-      config.botOpenId,
-      authorized.ambient
-    )
-  ) {
-    return
-  }
-  await recoverQuotedBot(config, inbox, job, authorized.destination)
-  if (
-    answerMatterQuestion(inbox, authorized.destination, job, config.botOpenId, config) ===
-    'finished'
-  ) {
-    return
-  }
-  if (!(await prepareThreadRecipient(config, inbox, job, authorized.destination))) {
-    return
-  }
-  await prepareMentionHistory(config, inbox, job)
-  if (
-    !(await acceptsContinuation(
-      inbox,
-      job,
-      job.classification?.phase === 'sending' && !job.classification.session
-        ? authorized.destination.continuationSession
-        : classifierSession(authorized.destination),
       client,
-      authorized.destination.classifier,
       authorized.destination,
-      config
+      authorized.ambient
     ))
   ) {
+    return
+  }
+  if (
+    (job.questionRequest !== undefined || job.questionOrigin) &&
+    !restoredRequestAuthorized(config, inbox, job)
+  ) {
+    job.phase = 'held'
+    inbox.save()
     return
   }
   if (
@@ -150,7 +125,7 @@ export async function deliverFeishuJob(
   ) {
     return
   }
-  if (job.phase === 'received' && !job.prompt) {
+  if (job.phase === 'received' && !job.prompt && job.questionRequest === undefined) {
     const words = message.content.replace(/^(@\S+\s+)+/u, '').trim()
     if (words.startsWith('/meeting ')) {
       try {
@@ -221,6 +196,11 @@ export async function deliverFeishuJob(
         job.prompt += `\nPrior matter summary (background): ${JSON.stringify(job.recreationSummary)}`
       }
     }
+    if (job.questionRequest !== undefined && !workerReplyAuthorized(config, inbox, job)) {
+      job.phase = 'held'
+      inbox.save()
+      return
+    }
     if (!replay && job.meetingId) {
       const documents = inbox.state.meetings.find((m) => m.id === job.meetingId)?.documents
       if (documents?.length) {
@@ -235,7 +215,7 @@ export async function deliverFeishuJob(
       job.prompt = trackingPrompt(config, inbox, job, job.prompt, authorized.destination.tracking)
     }
     if (!replay && job.workerRequest) {
-      job.prompt += `\nFor ordinary replies without workers, answer normally. If delegating, start workers with --item on one Item in this chat. While waiting, end with FEISHU_PENDING. After worker_done, finish the Item if the work is complete. ${feishuFinalInstructions(job.workerRequest.reference)}\nFeishu worker reply key ${job.workerRequest.reference}`
+      job.prompt += feishuWorkerInstructions(job.workerRequest.reference)
     }
     job.phase = 'sending'
     inbox.save()
@@ -282,6 +262,16 @@ export async function deliverFeishuJob(
     job.alertStage && currentAlertStage(inbox, job, authorized.destination, Date.now())
   if (job.alertStage && !incident) {
     inbox.finish(job, false)
+    return
+  }
+  if (
+    (job.replyAnchor &&
+      job.questionRequest === undefined &&
+      (job.replyAnchor !== message.message_id || !workerReplyAuthorized(config, inbox, job))) ||
+    (job.questionRequest !== undefined && !restoredRequestAuthorized(config, inbox, job))
+  ) {
+    job.phase = 'held'
+    inbox.save()
     return
   }
   await reconcileQueuedReply(config, inbox, job)

@@ -1,6 +1,7 @@
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { acceptsBotChat } from '../../shared/feishu-bot-identity'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
+import { classifyFeishu } from './feishu-local-provider'
 import { isProviderBinding } from '../../shared/feishu-classifier'
 import { FEISHU_ROUTING_TOKENS } from '../../shared/feishu-message-text'
 import type { RuntimeClient } from '../runtime/client'
@@ -62,7 +63,7 @@ export async function checkFeishuRoutes(
     }
     if (route.classifier && isProviderBinding(route.classifier.session)) {
       const { agent, model, connection } = route.classifier
-      await client.call('feishu.classify', { selection: { agent, model, connection } })
+      await classifyFeishu(client, { selection: { agent, model, connection } })
     }
   }
   for (const id of config.routes.flatMap((r) => [

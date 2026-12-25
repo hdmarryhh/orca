@@ -1,4 +1,4 @@
-import { matterMessage } from './feishu-matter-request'
+import { replyTarget } from './feishu-matter-request'
 import { readHistoryBody } from './feishu-history-message'
 import { readHistoryPage } from './feishu-mention-history'
 import { mentionNoticeText } from './feishu-queued-mention'
@@ -13,8 +13,9 @@ async function nativeRequestReply(
   expected?: string
 ) {
   const { processing } = job
-  const strict = job.memberFeedbackTarget || job.workerReply?.final
-  const message = job.workerReply?.final ? matterMessage(job) : job.message
+  const strict =
+    job.memberFeedbackTarget || job.workerReply?.final || job.questionRequest !== undefined
+  const message = replyTarget(job)
   const ignored = new Set([
     job.attemptedNotice,
     job.mentionNotice,
@@ -107,7 +108,10 @@ export async function reconcileQueuedReply(
   if (
     job.checkExistingReply &&
     !job.nativeReply &&
-    (!job.firstAttempt || job.memberFeedbackTarget || job.workerReply?.final) &&
+    (!job.firstAttempt ||
+      job.memberFeedbackTarget ||
+      job.workerReply?.final ||
+      job.questionRequest !== undefined) &&
     !job.part
   ) {
     const existing = await nativeRequestReply(

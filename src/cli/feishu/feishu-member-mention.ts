@@ -1,3 +1,4 @@
+import { classifyFeishu } from './feishu-local-provider'
 import { FEISHU_ROUTING_TOKENS } from '../../shared/feishu-message-text'
 import { isProviderBinding } from '../../shared/feishu-classifier'
 import type { RuntimeClient } from '../runtime/client'
@@ -22,11 +23,11 @@ export async function classifyMemberMessage(
   const binding = isProviderBinding(session)
     ? { selection: { agent, model, connection } }
     : { legacySession: session }
-  const { result } = await client.call<{ reply?: string; inputTokens?: number }>(
-    'feishu.classify',
-    { ...binding, inputBudget: FEISHU_ROUTING_TOKENS, prompt },
-    { timeoutMs: 120000 }
-  )
+  const { result } = await classifyFeishu(client, {
+    ...binding,
+    inputBudget: FEISHU_ROUTING_TOKENS,
+    prompt
+  })
   return result.inputTokens && result.inputTokens > 0 && result.inputTokens <= FEISHU_ROUTING_TOKENS
     ? result.reply?.trim()
     : undefined

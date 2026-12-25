@@ -61,6 +61,15 @@ export async function respond(
 ): Promise<void> {
   await current.settleAccepted(operationId, turnId)
   await writeTurn(current, operationId, turnId, 'running')
+  await completeTurnWithAnswer(current, operationId, turnId, answer)
+}
+
+export async function completeTurnWithAnswer(
+  current: QueuedMessageTestRig,
+  operationId: string,
+  turnId: string,
+  answer: string
+): Promise<void> {
   const root = { provider: 'codex' as const, threadId: HOST_TEST_THREAD, turnId, ordinal: 0 }
   current.providerEvents().appendLifecycleBatch!(
     `${turnId}-answer`,

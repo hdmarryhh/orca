@@ -1,3 +1,4 @@
+import { localRoutingName } from './feishu-local-provider'
 import { withinAuthorization } from './feishu-authorization-time'
 import { assertIdentity, bindIdentity } from './feishu-binding'
 import { addressedTo, type Subscription } from './feishu-audience'
@@ -190,13 +191,11 @@ export class FeishuInbox {
             message.content.includes(rule.phrase)
         )
       ) {
-        this.state.receipts[
-          this.receiptKey(message.message_id, message.chat_id, destination.session)
-        ] = {
+        this.recordReply(message.message_id, {
           chat: message.chat_id,
           session: destination.session,
           at: Date.now()
-        }
+        })
         this.save()
         return
       }
@@ -221,17 +220,16 @@ export class FeishuInbox {
       admitted.ambient,
       source === 'live',
       policy,
-      destination.autoTopics ? findTopic(this, destination.session, message) : undefined
+      destination.autoTopics ? findTopic(this, destination.session, message) : undefined,
+      localRoutingName(config, destination)
     )
     if (!plan) {
-      this.state.receipts[
-        this.receiptKey(message.message_id, message.chat_id, destination.session)
-      ] = {
+      this.recordReply(message.message_id, {
         chat: message.chat_id,
         session: destination.session,
         at: Date.now(),
         linked: false
-      }
+      })
       this.save()
       return
     }
@@ -287,7 +285,15 @@ export class FeishuInbox {
     const key = job.eventKey ?? this.receiptKey(message.message_id, chat, session)
     const workerFinal = workerReply?.final ? (nativeReply ?? workerReply.receipt) : undefined
     const at = Date.now()
-    this.state.receipts[key] = { workerFinal, nativeReply, requestId, linked, chat, session, at }
+    const receipt = { workerFinal, nativeReply, requestId, linked, chat, session, at }
+    if (job.clarifying) {
+      this.state.receipts[key] = { ...receipt, thread: message.thread_id, root: message.root_id }
+    } else if (linked && job.questionOrigin && job.questionRequest !== undefined) {
+      this.recordReply(job.questionOrigin.message.message_id, receipt)
+      this.state.receipts[key] = { requestId, linked: false, chat, session, at }
+    } else {
+      this.state.receipts[key] = receipt
+    }
     this.state.jobs.splice(index, 1)
     this.save()
   }

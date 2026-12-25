@@ -1,3 +1,4 @@
+import { replyTarget } from './feishu-matter-request'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { FeishuInbox, FeishuJob } from './feishu-inbox'
@@ -21,7 +22,7 @@ export async function startProcessing(profile: string, inbox: FeishuInbox, job: 
   job.processing = { started: Date.now() }
   inbox.save()
   try {
-    const raw = await addReaction(profile, job.message.message_id, 'Typing')
+    const raw = await addReaction(profile, replyTarget(job).message_id, 'Typing')
     const id = z.object({ data: reaction }).safeParse(raw)
     job.processing.reaction = id.success
       ? id.data.data.reaction_id
@@ -64,10 +65,12 @@ export async function processingNotice(profile: string, inbox: FeishuInbox, job:
       .update(`${job.requestId}/processing`)
       .digest('hex')
       .slice(0, 40)
+    const target = replyTarget(job)
     const raw = await sendFeishuReply(
       profile,
-      job.message.message_id,
-      job.message.chat_type === 'group' && (!!job.message.thread_id || !job.groupReply),
+      target.message_id,
+      target.chat_type === 'group' &&
+        (!!target.thread_id || !job.groupReply || job.questionRequest !== undefined),
       status.noticeText ?? 'Orca is still working on this request.',
       key
     )
@@ -155,7 +158,7 @@ export async function endProcessing(profile: string, inbox: FeishuInbox, job: Fe
     await processingNotice(profile, inbox, job)
   }
   const pending = {
-    message: job.message.message_id,
+    message: replyTarget(job).message_id,
     session: job.session,
     policy: job.policy,
     status

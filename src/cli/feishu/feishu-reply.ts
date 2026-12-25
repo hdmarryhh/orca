@@ -1,4 +1,4 @@
-import { matterMessage } from './feishu-matter-request'
+import { replyTarget, requestOrigin } from './feishu-matter-request'
 import { FEISHU_REPLY_CHUNK_BYTES } from '../../shared/feishu-message-text'
 import { questionKey, updateMatterCard } from './feishu-matter-recall'
 import { rememberGroupLine, usesGroupContext } from './feishu-group-context'
@@ -25,9 +25,9 @@ export function confirmedFeishuMessage(chat: string, result: unknown) {
 }
 
 export function confirmedMessage(job: FeishuJob, result: unknown) {
-  const receipt = confirmedFeishuMessage(job.message.chat_id, result)
+  const target = replyTarget(job)
+  const receipt = confirmedFeishuMessage(target.chat_id, result)
   if (!job.meetingId && !job.inviter) {
-    const target = job.workerReply?.final ? matterMessage(job) : job.message
     if (
       (receipt.parent_id && receipt.parent_id !== target.message_id) ||
       (receipt.thread_id && target.thread_id && receipt.thread_id !== target.thread_id) ||
@@ -73,7 +73,7 @@ export async function publishFeishuReply(
   reply?: typeof sendFeishuReply
 ) {
   const { requestId } = job
-  const message = job.workerReply?.final ? matterMessage(job) : job.message
+  const message = replyTarget(job)
   const chunks = job.replies ?? []
   while ((job.part ?? 0) < chunks.length) {
     const index = job.part ?? 0
@@ -83,6 +83,9 @@ export async function publishFeishuReply(
       throw new Error(
         'Feishu delivery is uncertain after its deduplication window. Inspect the original conversation.'
       )
+    }
+    if (job.questionRequest !== undefined) {
+      job.replyAnchor ??= message.message_id
     }
     job.firstAttempt ??= Date.now()
     inbox.save()
@@ -133,7 +136,10 @@ export async function publishFeishuReply(
     } else {
       const threaded =
         message.chat_type === 'group' &&
-        (!!message.thread_id || !job.groupReply || !!job.workerReply?.final)
+        (!!message.thread_id ||
+          !job.groupReply ||
+          !!job.workerReply?.final ||
+          job.questionRequest !== undefined)
       const response =
         index === 0 && job.mentions?.length
           ? await sendMeetingPost(config, job, chunks[index]!, key)
@@ -175,7 +181,6 @@ export async function publishFeishuReply(
         })
       }
       if (job.clarifying) {
-        const { content, ...metadata } = matterMessage(job)
         const questions = (inbox.state.questions ??= {})
         for (const [key, q] of Object.entries(questions)) {
           if (q.expires < Date.now()) {
@@ -187,8 +192,8 @@ export async function publishFeishuReply(
           chat: message.chat_id,
           operator: message.sender_id,
           policy: job.policy ?? '',
-          request: content,
-          origin: job.questionOrigin ?? { message: metadata, history: job.mentionHistory },
+          request: message.content,
+          origin: requestOrigin(job, config.botOpenId),
           options: job.questionOptions ?? job.topicOptions ?? [],
           receipt: receipt.message_id,
           askedAt: Date.now(),
@@ -217,20 +222,19 @@ export async function publishFeishuReply(
         topic.updated = Math.max(topic.updated, Date.now())
         topic.botReplies = [...new Set([...(topic.botReplies ?? []), receipt.message_id])]
         if (!topic.meeting && message.sender_type === 'user') {
-          const request = matterMessage(job)
-          updateMatterCard(topic, request.content, chunks[index]!)
+          updateMatterCard(topic, message.content, chunks[index]!)
           if (config.defaultGroup?.shareContext) {
             const exchange = {
-              request: request.content.slice(0, 600),
+              request: message.content.slice(0, 600),
               answer: chunks
                 .slice(0, index + 1)
                 .join('')
                 .slice(0, 1200),
-              message: request.message_id,
+              message: message.message_id,
               reply: receipt.message_id
             }
             topic.exchanges = [
-              ...(topic.exchanges ?? []).filter((e) => e.message !== request.message_id).slice(-7),
+              ...(topic.exchanges ?? []).filter((e) => e.message !== message.message_id).slice(-7),
               exchange
             ]
           }

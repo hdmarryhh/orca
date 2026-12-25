@@ -1,3 +1,4 @@
+import { localRoutingName, namedLocalRequest } from './feishu-local-provider'
 import { isMemberFeedbackCandidate } from './feishu-members'
 import { groupConfig } from './feishu-default-groups'
 import type { FeishuInbox } from './feishu-inbox'
@@ -106,17 +107,46 @@ export function addressedTo(config: FeishuConfig, inbox: FeishuInbox, message: F
       ).length === 1
     )
   }
-  if (message.mentions?.length) {
-    return true
-  }
   const candidates = subscriptions.filter(
     (s) =>
       s.config.defaultGroup ||
       s.config.routes.some((r) => r.chat === message.chat_id && r.kind !== 'p2p')
   )
+  const names = candidates.flatMap((s) => {
+    const route = selectFeishuRoute(groupConfig(s.config, s.inbox, message.chat_id), message)
+    const name = route && localRoutingName(s.config, route)
+    return name ? [{ name, bot: s.config.botOpenId }] : []
+  })
+  const targets = names.filter(({ name }) => namedLocalRequest(name, message.content))
+  if (targets.length) {
+    const own = targets.find((t) => t.bot === config.botOpenId)
+    if (!own || (targets.length !== 1 && !message.mentions?.length)) {
+      return false
+    }
+    const remainder = message.content
+      .trimStart()
+      .replace(/^[@＠]/u, '')
+      .slice(own.name.length)
+    const words = remainder.split(/[\s，,、：:和与]+/u)
+    if (
+      /[@＠]/u.test(remainder) ||
+      names.some(
+        ({ name, bot }) =>
+          bot !== config.botOpenId && words.some((word) => namedLocalRequest(name, word))
+      )
+    ) {
+      return false
+    }
+  }
+  if (message.mentions?.length) {
+    return true
+  }
   if (!message.reply_to && candidates.length <= 1) {
     return true
   }
   const owners = candidates.filter((s) => ownsThread(s, message))
+  if (!owners.length && !message.reply_to && targets.length === 1) {
+    return true
+  }
   return owners.length === 1 && owners[0]?.config.botOpenId === config.botOpenId
 }

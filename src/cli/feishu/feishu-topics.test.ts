@@ -175,6 +175,8 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
         result = { status: 'accepted' }
       } else {
         result = {
+          requestId: row.requestId,
+          orcaSessionId: targets.at(-1)?.split(':')[1],
           status: 'done',
           turn: 'own',
           outcome: 'success',
@@ -261,6 +263,7 @@ it('isolates two roots, recovers a lost launch receipt and continues by quote, n
       const receipt = {
         chat_id: 'oc_room',
         message_id: `${id}_reply`,
+        parent_id: id,
         ...(id === 'om_first' ? { thread_id: 'omt_first' } : {})
       }
       return {
